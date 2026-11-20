@@ -112,20 +112,71 @@ above. Remote task:
 and actual launch acceptance. The registry is authoritative for live state.
 
 
-## Execution-cost clarification
+## Execution cost and same-math speedup
 
-The sealed runtime's `_tm_slabs`, `_tm_fill_keys` and reverse coordinate
-passes iterate over `range(cdim)`, where cdim is40 or60. Forward scratch
-includes `(cdim * tile, rows)`; reverse has several further cdim-dependent
-buffers. Thus kernel VPU work and scratch also grow, independently of any
-MXU instruction alignment. `_to_tokens` explicitly pads its row slab to128
-for an XLU transpose; that is not a uniform64-column M representation.
+Equal parameters do not mean equal step time: V60 makes every token-major read/write operand 1.5x
+larger, and R480 enlarges the rank projections. Paired profiles of the original runtime (v5p-8,
+`55c704f`): V alone -8.4%, R alone -0.6%, both -10.2%. The excess was implementation, not traffic
+(the extra HBM bytes cost about 25 ms/step):
 
-Read/address-up matrix sizes change400x800 to480x1200 (+80%); their
-logical output volume increases50%. Keeping total parameters constant by
-shrinking MLPs preserves neither operation shapes nor memory traffic.
-These source facts explain why equal-alignment intuition underestimated
-cost. The observed -10.2% startup throughput falls below the -5% prior;
-source inspection alone does not quantify each phase's measured contribution.
-No kernel, model setting, AOT or running training process was changed by
-this clarification.
+- V60 is not a multiple of 8, so the read reverse's per-token scratch reshapes were unaligned
+  (reverse 1.47 ms/call at V40, 4.36 at V60). Fixed by a row stride rounded up to 8.
+- The padded stride 64 then hit v5p's slow multiple-of-32 stride for the per-coordinate strided
+  stores (read F+R 6.04 -> 5.08 ms/call at stride 72; `bam_pallas_read_stride_skew`).
+- The M-shift boundary cotangents were added to dM in XLA with several whole-dM copies per layer
+  (read glue 48 -> 8 ms/step with `bam_pallas_shift_carry`).
+- On v5p-32 the R480 up projections ran as 16-way FSDP windowed matmuls over 30-row shards
+  (`bam_replicate_rank_up`).
+
+Hot-switch class `BamXLPropV5SiTU47M60R480FastRead` (same parameter and optimizer trees, verified
+1,432,395,236 parameters) enables these plus `PallasReadTunedXL`. v5p-32 on one VM against the SiTU
+parent: original runtime .469 step/s (device 2083.6 ms) -> .546 (1787.3 ms), +16.6%; the parent with
+the same changes is .565 (1727.8 ms), so the remaining architecture cost is 3.3%. Measurements and
+classes: `experiments/xlprop_v5.md` (read-kernel and sharding speedups); runtime `749b14a`.
+
+The formal same-RUN handoff on 2026-11-17 retained TPU `xd-v5p-32-311046-maxtext` in UC1a.
+All four workers loaded `749b14ad6c80cc80d6af11cb2023a5497d216508` and its supplied AOT,
+restoring checkpoint 39,250 with seed 9876, global batch 128 and four infeed hosts.
+The old post-checkpoint tail was frozen before replacing the trainer; replay of the same
+39,251--39,270 batches gave maximum absolute loss difference .000058 and mean difference
+-.00000005. Stable steps 39,260--39,290 measured .462806 -> .538226 step/s (+16.30%).
+The parameter tree, optimizer state, 50,000-step schedule, RUN prefix and comparison calendar
+were retained. Evidence: `/data0/xd/bam_diagnostics/xlprop-v5-m60-r480-config-20261116/fastread-handoff.json`
+and `fastread-overlap.json`; remote copies are under
+`tpu-ag:/home/lishengping/xd/projects/logs/xlprop-v5-m60-r480-20261116/`.
+
+## Final result and closeout
+
+Completed 50,000 steps at 2026-11-17 23:08:49 UTC. Against
+`BamXLPropV5FastKernelFullRematSiTU47`, the final five complete native windows
+(47.5k, 48k, 48.5k, 49k, 49.5k) average a loss gap of **-.00348212** and
+MHA-referenced gain multiplier **1.02866871**; the final window is -.0039714 / 1.03311896.
+The pre-run gain bet of 1.03 was close. Early advantages were strongly affected by
+the two runs' loss disturbances; in the later stable phase the advantage grew after
+20k and then fluctuated near 1.03. The equal-parameter M60/R480 tradeoff has a small
+persistent benefit over M40/R400, including normal-gradient intervals. This does not
+isolate memory-column capacity from rank or the compensating MLP allocation.
+Late isolated raw-gradient excursions did not produce sustained loss damage.
+
+The original .467 step/s was -10.2% against the parent's recorded .520 (unpaired),
+worse than the -5% speed bet. The same-math FastRead handoff recovered +16.3% on the
+same VM; subsequent training sustained roughly .534--.540 step/s. The original
+speed loss should not be attributed entirely to architecture; the paired optimized
+parent profile above remains the relevant kernel-matched cost comparison.
+
+Checkpoint 50,000 has `commit_success.txt` and a matching cursor: seed 9876,
+global batch 128, four infeed hosts and the UC1a TruePile4096 files. Local TensorBoard
+sync returned `SYNC_OK`. Both the node and queued resource for `xd-v5p-32-311046-maxtext`
+were independently verified absent in UE5a and UC1a. The native registry records
+14 preemptions and 16 formal READY leases. Saved state observations add three setup
+READY intervals without FIRST_STEP; their true READY starts/durations remain unknown.
+All 19 observed intervals and every assignment are recorded in
+`/data0/xd/bam_diagnostics/xlprop-v5-m60-r480-config-20261116/final/resource-history.md`
+and `resource-audit.json`, and entered in the shared regional history.
+
+The earlier clean exit at step 28,799 was a maintenance/controller classification bug,
+not a research stop. It was resumed after orchestration fix `9134036`; the full plan
+was completed. Final native comparison JSON, cumulative/late comparison figures,
+full recorded loss/raw/clipped-gradient data, registry, cursor and resource proofs are
+under the same local `final/` directory. Runtime lineage remains initial `b5f5271`
+through checkpoint 39,250, then `749b14a` under the unchanged RUN name.

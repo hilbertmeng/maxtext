@@ -18,6 +18,15 @@ class SplashTunedBlocks1024:
     sa_use_fused_bwd_kernel = True
 
 
+class PallasReadTunedXL:
+    """v8t read chunk16 and forward tile256 (reverse stays 128: 256 exceeds v5p VMEM).
+
+    XL V5 (B8 T4096 N20 K96) read kernel on v5p: V40 forward+reverse -3.6% (chunk16), forward -7%
+    (tile256); M60/R480 v5p-8 step +0.8% together. Not verified at 2.8B or Medium shapes."""
+    bam_pallas_read_chunk = 16
+    bam_pallas_read_tile = 256
+
+
 class Common:
     enable_goodput_recording = False # true is slower then false, decend 15%
     monitor_goodput = False
@@ -21750,6 +21759,155 @@ class BamMediumPropV5L24TotalBudgetSwiGLUTruePile(
                     'Llama2MediumPropL24TotalBudgetTruePile']
 
 
+class BamMediumPropV5L18TotalBudgetAttentionMLP1to2SwiGLUTruePile(BamMediumPropV5):
+    """Rebalance the all-in Medium budget toward attention, retaining V5/R256.
+
+    L18/D1520=16x95, M95x32, RoPE22 + full NoPE95. Ordinary/memory/tail
+    1501/631/2269; complete body ordinary:memory is 1.999930:1.
+    Attention includes its M reads/writes and input norm; MLP includes both
+    branches, memory-write address/gate projections and its input norm.
+    Token tables, embedding-to-M and final norm stay separate fixed overhead.
+    Total432119828 (-1372 vs432121200); attention:MLP=1:2.031172.
+    D is the closest 16-head-compatible split at the fixed all-in budget,
+    with even RoPE width near one quarter of the head. Historical runs unchanged.
+    """
+    # code_commit: 3c7579d; UC1a v5p-16 /311180, startup ~.746 step/s;
+    # +10.2% vs historical same-depth SwiGLU V5 .677145 (unpaired, matched health).
+    # Completed 13,500 / P0 in UC1a, ~.739 step/s; runtime 3c7579d unchanged.
+    # vs original same-depth V5: early lead faded near 5k, then a small deficit grew;
+    # final five 12.6k-13.4k: gap +.003526, MHA-referenced gain .98031 (prior .98).
+    # vs same-depth post-norm/fixed-router Mudd: gap -.083851, gain 1.91484.
+    # CP13500/cursor, TB SYNC_OK and all regional TPU/queue teardown verified.
+    model_name = 'BamMediumPropV5L18TotalBudgetAttentionMLP1to2SwiGLUTruePile'
+    base_num_decoder_layers = 18
+    base_emb_dim = 1520
+    head_dim = 95
+    bam_k = 95
+    bam_local_qk_col_output_dim = 95
+    bam_partial_rope_nope_dim = 95
+    bam_standard_qk_dim = 22
+    bam_layer_modes = ['local_qk+local_v+local_o'] * 18
+    bam_attention_write_layers = list(range(17))
+    bam_mlp_write_layers = list(range(17))
+    base_mlp_dim = 1501
+    bam_memory_mlp_dim = 631
+    bam_last_mlp_dim = 2269
+    bam_embedding_write_content_divisor = .0016052833 * math.sqrt(1520 / 1200)
+    # BamMediumPropV5 is a configuration alias; use its completed historical RUN.
+    compare_runs = ['BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedReadScaleInitOneMPreNormQKScaleTruePile',
+                    'BamMHAMediumPropC256TruePile']
+
+
+class BamMediumPropV5L24TotalBudgetAttentionMLP1to2SwiGLUTruePile(
+    BamMediumPropV5L18TotalBudgetAttentionMLP1to2SwiGLUTruePile):
+    """L24/D1312=16x82 at the same all-in budget and complete-branch split.
+
+    M82x32, all ranks256; RoPE20 + full NoPE82. Ordinary/memory/tail
+    1404/578/2126; complete body ordinary:memory is 1.999711:1.
+    Total432120128 (-1072 vs432121200); attention:MLP=1:2.020615.
+    Single-layer scan over L0--22; neither terminal branch writes M.
+    """
+    # code_commit: 3c7579d; UC1a v5p-16 /311181, startup ~.606 step/s;
+    # +11.0% vs historical same-depth SwiGLU parent .546 (unpaired, matched health).
+    # Completed 13,500 / P0 in UC1a, ~.600 step/s; runtime 3c7579d unchanged.
+    # vs original same-depth V5: large early lead shrank to a persistent small lead;
+    # final five 12.6k-13.4k: gap -.000935, MHA-referenced gain 1.00514 (prior 1.00).
+    # vs same-depth post-norm/fixed-router Mudd: gap -.078218, gain 1.74116.
+    # Matched-MHA G24/G18 = 1.04702; reallocation interaction = 1.02533 (prior 1.02).
+    # Depth effect includes harming L18; it does not isolate an intrinsic depth improvement.
+    # CP13500/cursor, TB SYNC_OK and all regional TPU/queue teardown verified.
+    model_name = 'BamMediumPropV5L24TotalBudgetAttentionMLP1to2SwiGLUTruePile'
+    base_num_decoder_layers = 24
+    base_emb_dim = 1312
+    head_dim = 82
+    bam_k = 82
+    bam_local_qk_col_output_dim = 82
+    bam_partial_rope_nope_dim = 82
+    bam_standard_qk_dim = 20
+    bam_layer_modes = ['local_qk+local_v+local_o'] * 24
+    bam_attention_write_layers = list(range(23))
+    bam_mlp_write_layers = list(range(23))
+    base_mlp_dim = 1404
+    bam_memory_mlp_dim = 578
+    bam_last_mlp_dim = 2126
+    bam_embedding_write_content_divisor = .0016052833 * math.sqrt(1312 / 1200)
+    compare_runs = ['BamMediumPropV5L24TotalBudgetSwiGLUTruePile',
+                    'Llama2MediumPropL24TotalBudgetTruePile']
+
+
+class BamMediumPropV5L24TotalBudgetSwiGLUR256ControlTruePile(
+    BamMediumPropV5L24TotalBudgetSwiGLUTruePile):
+    """Fresh L24 M66x32/R256 control for fixed-rank capacity scaling.
+
+    Preserve the completed parent's432120064 parameters and all training
+    settings. A distinct RUN keeps the new paired control independent.
+    """
+    # code_commit: a03c7ea; cancelled as redundant before accepted FIRST_STEP.
+    # Historical L24 SwiGLU parent already uses all four address ranks256.
+    model_name = 'BamMediumPropV5L24TotalBudgetSwiGLUR256ControlTruePile'
+    compare_runs = ['BamMediumPropV5L24TotalBudgetSwiGLUTruePile']
+
+
+class BamMediumPropV5L24TotalBudgetSwiGLUM48R256TruePile(
+    BamMediumPropV5L24TotalBudgetSwiGLUTruePile):
+    """L24 fixed-total capacity control: M66x48, all address ranks256.
+
+    Keep D1056/16x66 and ordinary/private SwiGLU. Repay the enlarged
+    read/write projections locally at approximately2:1 ordinary/complete
+    memory-branch parameters: widths2128/911, terminal3319.
+    Total432118976, parent-1088 and MHA18/24 target-2224.
+    Reproduction: experiments/bam_llama2_medium/mediumprop_bam24_m48_r256.md.
+    """
+    # code_commit: a03c7ea; UE5a v5p-16 /311047, startup ~.526 step/s.
+    # Completed 13,500 / P1; final CP/cursor, TB SYNC_OK and UE5a/UC1a teardown verified.
+    # ~-3.7% vs completed M32/R256 parent .546 (unpaired; generic ON/internal OFF).
+    # M32-parent gap held near -.007 after the transient; gain rose gently to last-five 1.038571.
+    # Final five 12.6k--13.4k: parent gap -.007049; vs BAM18 M48 gap -.008104,
+    # paired-MHA gain 1.035644; vs Mudd24-post gap -.084332 / gain 1.799133.
+    # Depth response improves modestly vs BAM32 (K_capacity 1.011747), still trails Mudd
+    # (K_mudd .899448). Larger M helps loss but does not resolve depth-gain flattening.
+    # Capacity-gain prior 1.025 was conservative; ~-4% speed prior matched.
+    model_name = 'BamMediumPropV5L24TotalBudgetSwiGLUM48R256TruePile'
+    bam_v = 48
+    base_mlp_dim = 2128
+    bam_memory_mlp_dim = 911
+    bam_last_mlp_dim = 3319
+    compare_runs = ['BamMediumPropV5L24TotalBudgetSwiGLUTruePile',
+                    'BamMediumPropV5SiTU47M48R384',
+                    'MuddLlama2MediumPropL24TotalBudgetRouterFixedPostNormTruePile']
+
+
+class BamMediumPropV5L24TotalBudgetSwiGLUM48R384TruePile(
+    BamMediumPropV5L24TotalBudgetSwiGLUTruePile):
+    """L24 fixed-total M66x48 control with all four address ranks384.
+
+    Ordinary/private/terminal widths1968/757/3075; complete branch
+    ratio2.000667:1. Total432121088, target-112 and parent+1024.
+    """
+    # code_commit: 1a3b1d0; UE5a v5p-16 /311048 retained, launcher311049.
+    # User-stopped5579/P0; CP5579/cursor and TB SYNC_OK; UE5a/UC1a resources absent.
+    # ~.524 step/s, -4.0% vs M32 parent .546 (unpaired); no speed benefit vs R256 .526.
+    # Early M32-parent gain weakened, briefly crossed into a deficit, then held a small lead.
+    # Final five4600--5400: vs M32 parent gap-.002134/gain1.008968;
+    # vs enlarged18-layer BAM gap-.000598/paired-MHA gain1.026055;
+    # vs Mudd24-post gap-.108724/gain1.831352. Against R256, deficit persisted:
+    # last-five gap+.005680/gain.976789; shrinking absolute gap did not recover relative gains.
+    # Depth-specific rank choices are allowed; retain stronger R256 for the scaling study.
+    model_name = 'BamMediumPropV5L24TotalBudgetSwiGLUM48R384TruePile'
+    bam_v = 48
+    bam_local_full_m_read_bottleneck_dim = 384
+    bam_write_v_bottleneck_dim = 384
+    bam_mlp_write_address_rank = 384
+    emb_bam_v_bottleneck_dim = 384
+    base_mlp_dim = 1968
+    bam_memory_mlp_dim = 757
+    bam_last_mlp_dim = 3075
+    compare_runs = ['BamMediumPropV5L24TotalBudgetSwiGLUTruePile',
+                    'BamMediumPropV5SiTU47M48R384',
+                    'BamMediumPropV5L24TotalBudgetSwiGLUM48R256TruePile',
+                    'MuddLlama2MediumPropL24TotalBudgetRouterFixedPostNormTruePile']
+
+
 class BamMediumPropV5SiTU47M16R128(BamMediumPropV5SiTU47):
     """Ledger only: L18 capacity scaling, M75x16 and all read/write ranks128.
 
@@ -21993,6 +22151,16 @@ class BamXLPropV5FastKernelFullRematSiTU47(BamXLPropV5FastKernelFullRemat):
     compare_runs = ['BamXLPropV5FastKernelFullRemat']
 
 
+class BamXLPropV5FastKernelFullRematSiTU47FastRead(PallasReadTunedXL, BamXLPropV5FastKernelFullRematSiTU47):
+    """SiTU parent on main with the read/sharding speedups: same math, parameter and optimizer trees.
+
+    'auto' carry and rank-up replication (v5p-16/32) plus PallasReadTunedXL; skew is a no-op at V40.
+    v5p-32 same-VM pairs: as trained .519 step/s (device 1885 ms) -> .565 (1728 ms); MHA as trained
+    .549 (1808 ms), MHA with SplashTunedBlocks1024 .624 (1593 ms) (experiments/xlprop_v5.md).
+    """
+    model_name = 'BamXLPropV5FastKernelFullRematSiTU47FastRead'
+
+
 class BamXLPropV5SiTU47M60R480(BamXLPropV5FastKernelFullRematSiTU47):
     """XL V5 SiTU capacity control: M96x60 and all read/write ranks 480.
 
@@ -22004,10 +22172,13 @@ class BamXLPropV5SiTU47M60R480(BamXLPropV5FastKernelFullRematSiTU47):
     Address-coordinate loops, scratch sizes and I/O still scale with actual V;
     hardware tile alignment does not imply equal kernel or training-step cost.
     """
-    # code_commit: b5f5271; UC1a v5p-32 /311046, startup55--99 ~.467 step/s.
-    # -10.2% vs SiTU parent ~.520 (unpaired); generic health ON/internal OFF.
-    # All four worker hashes/AOT/data verified; FIRST_STEP/step14 and fresh-step100 passed.
-    # Plan 50,000; direct SiTU-parent contrast, 2k reporting, no elimination reviews.
+    # code_commit: b5f5271 initially; continued as FastRead / 749b14a at checkpoint 39,250.
+    # Completed 50,000, UE5a/UC1a v5p-32 /311046; .467 -> .538 step/s paired (+16.3%).
+    # vs SiTU M40/R400 parent: early spike-driven oscillations; normal-phase gain grew
+    # after 20k, then fluctuated near 1.03. Final 47.5k--49.5k five windows: gap -.0034821,
+    # MHA-referenced gain 1.028669 (pre-run bet 1.03). M, R and MLP allocation change together.
+    # Final CP/cursor/TB and all regional resource teardown verified; native P14.
+    # Three additional setup READY intervals are documented separately in the resource history.
     model_name = 'BamXLPropV5SiTU47M60R480'
     bam_v = 60
     bam_local_full_m_read_bottleneck_dim = 480
@@ -22020,13 +22191,34 @@ class BamXLPropV5SiTU47M60R480(BamXLPropV5FastKernelFullRematSiTU47):
     compare_runs = ['BamXLPropV5FastKernelFullRematSiTU47']
 
 
+class BamXLPropV5SiTU47M60R480FastRead(PallasReadTunedXL, BamXLPropV5SiTU47M60R480):
+    """Hot-switch runtime for the M60/R480 RUN: same math, parameter and optimizer trees.
+
+    Read kernel: padded/skewed scratch strides, in-kernel M-shift boundary carry, chunk16/tile256;
+    rank-input up projections replicated on v5p-32 (bam_replicate_rank_up 'auto').
+    v5p-32 (8/device, same-VM pairs against the SiTU parent): original runtime .469 step/s, device step
+    2083.6 ms -> .546 step/s, 1787.3 ms (experiments/bam_llama2_medium/xlprop_v5_m60_r480.md).
+    """
+    # code_commit: 749b14a; same RUN above, checkpoint 39,250 -> completed 50,000.
+    # UE5a/UC1a .534--.540 step/s. 20-batch replay from the same CP: max |loss delta| .000058.
+    # Paired .4628 -> .5382 step/s (+16.3%); final gain 1.028669 vs parent, same model math.
+    # Full AOT, replay, loss/health and resource evidence: xlprop_v5_m60_r480.md.
+    model_name = 'BamXLPropV5SiTU47M60R480FastRead'
+
+
 class _XLPropV5SpeedProfile(TrainStepProfile):
-    """Paired speed arm: full 28 layers, formal 8/device, T4096, schedule and health."""
+    """Paired speed arm: full 28 layers, formal 8/device, T4096, schedule and health.
+
+    Pins the automatic read/sharding options off so recorded arms stay reproducible; arms that
+    measure them set them explicitly."""
     # code_commit:fad395a (v5p-8), 708dcd2 (v5p-32); results in experiments/xlprop_v5.md.
     target_train_batch_size = None
     per_device_batch_size = 8.0
     steps = 100
     checkpoint_keep_steps = []
+    bam_pallas_shift_carry = False
+    bam_pallas_read_stride_skew = False
+    bam_replicate_rank_up = False
 
 
 class BamXLPropV5SpeedProfile(_XLPropV5SpeedProfile, BamXLPropV5):
@@ -22056,6 +22248,114 @@ class BamXLPropV5PackedMinimalSaveSplashSpeedProfile(BamXLPropV5PackedFullSaveSp
     """2.8B's v5p policy: minimal remat plus Splash residuals."""
     model_name = 'BamXLPropV5PackedMinimalSaveSplashSpeedProfile'
     remat_policy = 'minimal_save_splash'
+
+
+class BamXLPropV5SiTU47SpeedProfile(_XLPropV5SpeedProfile, BamXLPropV5FastKernelFullRematSiTU47):
+    """Formal SiTU parent runtime (M96x40, R400) at the profile commit."""
+    model_name = 'BamXLPropV5SiTU47SpeedProfile'
+
+
+class BamXLPropV5SiTU47M60R480SpeedProfile(_XLPropV5SpeedProfile, BamXLPropV5SiTU47M60R480):
+    """Formal M96x60 / R480 runtime at the profile commit."""
+    model_name = 'BamXLPropV5SiTU47M60R480SpeedProfile'
+
+
+class BamXLPropV5SiTU47M60R400SpeedProfile(BamXLPropV5SiTU47M60R480SpeedProfile):
+    """Attribution only (not parameter-matched): V60 with the parent's R400 ranks."""
+    model_name = 'BamXLPropV5SiTU47M60R400SpeedProfile'
+    bam_local_full_m_read_bottleneck_dim = 400
+    bam_write_v_bottleneck_dim = 400
+    bam_mlp_write_address_rank = 400
+    emb_bam_v_bottleneck_dim = 400
+
+
+class BamXLPropV5SiTU47M40R480SpeedProfile(BamXLPropV5SiTU47M60R480SpeedProfile):
+    """Attribution only (not parameter-matched): R480 ranks with the parent's V40."""
+    model_name = 'BamXLPropV5SiTU47M40R480SpeedProfile'
+    bam_v = 40
+
+
+class BamXLPropV5SiTU47M60R480Chunk16SpeedProfile(BamXLPropV5SiTU47M60R480SpeedProfile):
+    """M60/R480 with read chunk16 (read kernel microbench: V60 forward -2%, reverse -1.4%)."""
+    model_name = 'BamXLPropV5SiTU47M60R480Chunk16SpeedProfile'
+    bam_pallas_read_chunk = 16
+
+
+class BamXLPropV5SiTU47M60R480Chunk16Tile256SpeedProfile(BamXLPropV5SiTU47M60R480Chunk16SpeedProfile):
+    """Plus forward read tile256 (reverse stays128: 256 exceeds v5p VMEM)."""
+    model_name = 'BamXLPropV5SiTU47M60R480Chunk16Tile256SpeedProfile'
+    bam_pallas_read_tile = 256
+
+
+class BamXLPropV5SiTU47M60R480FastReadSpeedProfile(BamXLPropV5SiTU47M60R480Chunk16Tile256SpeedProfile):
+    """Plus the in-kernel M-shift tile-boundary carry (no whole-dM XLA boundary adds)."""
+    model_name = 'BamXLPropV5SiTU47M60R480FastReadSpeedProfile'
+    bam_pallas_shift_carry = True
+
+
+class BamXLPropV5SiTU47M60R480FastReadSkewSpeedProfile(BamXLPropV5SiTU47M60R480FastReadSpeedProfile):
+    """Plus read scratch row stride 72 instead of 64 (V60 read kernel microbench F+R -16%)."""
+    model_name = 'BamXLPropV5SiTU47M60R480FastReadSkewSpeedProfile'
+    bam_pallas_read_stride_skew = True
+
+
+class BamXLPropV5SiTU47M60R480FastReadReplicateRankUpSpeedProfile(BamXLPropV5SiTU47M60R480FastReadSpeedProfile):
+    """Plus replicated rank-input up projections (targets v5p-32's 16-way FSDP windows over R)."""
+    model_name = 'BamXLPropV5SiTU47M60R480FastReadReplicateRankUpSpeedProfile'
+    bam_replicate_rank_up = True
+    sharding_tolerance = 1.2
+
+
+class BamXLPropV5SiTU47M60R480FastReadSkewReplicateRankUpSpeedProfile(BamXLPropV5SiTU47M60R480FastReadSkewSpeedProfile):
+    model_name = 'BamXLPropV5SiTU47M60R480FastReadSkewReplicateRankUpSpeedProfile'
+    bam_replicate_rank_up = True
+    sharding_tolerance = 1.2
+
+
+class BamXLPropV5SiTU47FastReadSpeedProfile(BamXLPropV5SiTU47SpeedProfile):
+    """Parent with the child's read settings: carry, chunk16, forward tile256 (skew is a no-op at V40)."""
+    model_name = 'BamXLPropV5SiTU47FastReadSpeedProfile'
+    bam_pallas_shift_carry = True
+    bam_pallas_read_stride_skew = True
+    bam_pallas_read_chunk = 16
+    bam_pallas_read_tile = 256
+
+
+class BamXLPropV5SiTU47FastReadReplicateRankUpSpeedProfile(BamXLPropV5SiTU47FastReadSpeedProfile):
+    model_name = 'BamXLPropV5SiTU47FastReadReplicateRankUpSpeedProfile'
+    bam_replicate_rank_up = True
+    sharding_tolerance = 1.2
+
+
+class Llama2XLPropTruePileMHAV5SpeedProfile(_XLPropV5SpeedProfile, Llama2XLPropTruePileMHA):
+    """Formal MHA runtime (base.yml Splash 512 blocks, full remat) at the XL V5 profile settings."""
+    model_name = 'Llama2XLPropTruePileMHAV5SpeedProfile'
+
+
+class Llama2XLPropTruePileMHAV5Splash1024SpeedProfile(Llama2XLPropTruePileMHAV5SpeedProfile):
+    """MHA with the BAM classes' Splash blocks (SplashTunedBlocks1024 values, full remat)."""
+    model_name = 'Llama2XLPropTruePileMHAV5Splash1024SpeedProfile'
+    locals().update({k: v for k, v in vars(SplashTunedBlocks1024).items() if k.startswith('sa_')})
+
+
+class BamXLPropV5SiTU47ShiftCarrySpeedProfile(BamXLPropV5SiTU47SpeedProfile):
+    """Parent with the in-kernel M-shift tile-boundary carry."""
+    model_name = 'BamXLPropV5SiTU47ShiftCarrySpeedProfile'
+    bam_pallas_shift_carry = True
+
+
+class BamXLPropV5SiTU47ReplicateRankUpSpeedProfile(BamXLPropV5SiTU47SpeedProfile):
+    """Parent with replicated rank-input up projections (no FSDP windows over R)."""
+    model_name = 'BamXLPropV5SiTU47ReplicateRankUpSpeedProfile'
+    bam_replicate_rank_up = True
+    sharding_tolerance = 1.2
+
+
+class BamXLPropV5SiTU47M60R480ReplicateRankUpSpeedProfile(BamXLPropV5SiTU47M60R480SpeedProfile):
+    """M60/R480 with replicated rank-input up projections (no FSDP windows over R)."""
+    model_name = 'BamXLPropV5SiTU47M60R480ReplicateRankUpSpeedProfile'
+    bam_replicate_rank_up = True
+    sharding_tolerance = 1.2
 
 
 class BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedReadScaleInitOneMPreNormNoReadScaleTruePile(
@@ -22912,3 +23212,380 @@ class BamPythia2p8BHUnitShortTrainFastKernelContentWriteAdapterFullPreRms(
     # code_commit:f694be4; exact v5p-128/s28000 AOT (FLEX, AOT_COMPILE_OK):
     # gs://newproject-1-llm_base_models_us-central1/log/compiled_trainsteps/f694be4/jax081-i0ae3f58-c17f538a/v5p-128/s28000/
     bam_content_adapter_write_before_rms = True
+
+
+class BamXLPropV5EveryThirdMLPWriteNorm(BamXLPropV5FastKernelFullRemat):
+    """Ledger only: V5 sparse normalized writes; codex/xlprop-v5-sparse-mlp.
+
+    Runtime implementation: /home/xd/.codex/worktrees/xl-v5-sparse-mlp/maxtext.
+
+    Write layers are L1/L4/.../L25, matching the old XL SOTA. Nine three-layer
+    blocks scan together; L27 remains a separate terminal layer without M writes.
+    Restore per-head MLP/embedding write-content RMSNorm; attention is unchanged.
+    """
+    # code_commit: 0345fc9; v5p-32 /311060, UC1a/UE5a ~.534-.539 step/s;
+    # ~+4% vs historical V5 .518 (unpaired). User-stopped at 24,421; P9.
+    # vs V5 full-remat parent: early spike windows stayed stable, but normal-phase loss
+    # remained worse; last five 22k-24k windows gap +.0032614, MHA-referenced gain .97695.
+    # The parent's 35.65k-36.93k long disturbance was not reached. Terminal prior untested.
+    # Final checkpoint/cursor, local TB and UE5a/UC1a TPU/queue teardown verified.
+    model_name = 'BamXLPropV5EveryThirdMLPWriteNorm'
+    bam_memory_mlp_dim = 0
+    bam_memory_mlp_dim_by_layer = None
+    bam_mlp_write_every = 3
+    bam_mlp_write_offset = 2
+    bam_mlp_write_layers = list(range(1, 27, 3))
+    bam_pair_scan = True
+    bam_local_fetch_block_size = 3
+    bam_final_local_layer_count = 1
+    base_mlp_dim = 6071
+    mlp_dim_by_block = [6071, 5875, 6071]
+    bam_final_local_mlp_dim = 6272
+    bam_last_mlp_dim = 0
+    bam_embedding_write_content_divisor = None
+    bam_mlp_write_content_divisor = None
+    bam_mlp_write_vector_residual_mode = 'add'
+    record_training_health_metrics = True
+    record_internal_nn_metrics = False
+    compare_runs = ['BamXLPropV5FastKernelFullRemat']
+
+
+class BamXLPropV5EveryThirdMLPWriteRawMemoryOnly(BamXLPropV5EveryThirdMLPWriteNorm):
+    """Ledger only: sparse raw MLP writes; no direct writer-MLP vector output.
+
+    All geometry, parameter widths, read paths, attention writes and training
+    settings match the normalized arm. Only L1/L4/.../L25 omit the MLP residual.
+    """
+    # code_commit: 0345fc9; UC1a v5p-32 /311061, startup ~.539 step/s.
+    # ~+4% vs V5 .518 (unpaired); completed 50,000 / P9, UC1a/UE5a, ~.536 step/s.
+    # vs V5 full-remat parent: small normal-phase lead, large temporary gains during
+    # parent spikes; after 37k the lead narrowed to final-five gap -.001991 / gain 1.01624.
+    # MHA-referenced terminal prior 1.025 was optimistic but within [.99, 1.06].
+    # Parent's prolonged 35.65k-36.93k disturbance did not recur; raw grad after step600
+    # peaked at 1.275 on the recorded ten-step grid. Sparse raw memory-only writes are
+    # stable here; sparsity and removal of writer-MLP vector updates remain confounded.
+    # Final CP50000/cursor, TB SYNC_OK and all regional TPU/queue teardown verified.
+    model_name = 'BamXLPropV5EveryThirdMLPWriteRawMemoryOnly'
+    bam_embedding_write_content_divisor = BamXLPropV5FastKernelFullRemat.bam_embedding_write_content_divisor
+    bam_mlp_write_content_divisor = 1.0
+    bam_mlp_write_vector_residual_mode = 'off'
+
+
+# V5 ablation ledger; implementation: codex/mediumprop-v5-ablation.
+
+
+class BamMediumPropV5AblationStaticMLPWriteTruePile(BamMediumPropV5):
+    """V5 SwiGLU ablation: static_mlp_write; implementation lives in the isolated family."""
+    # code_commit: a253b50; ledger only: codex/mediumprop-v5-ablation, /data0/xd/mediumprop-v5-ablation.
+    # UE5a v5p-16 /311200; completed 13,500, P0; ~0.610 step/s (-9.9% vs parent .677, unpaired).
+    # Near parity throughout; a small late deficit remained. Last five 12.6k-13.4k windows vs V5 SwiGLU: gap +0.001774, MHA-ref gain 0.99011.
+    # CP/cursor, local TB sync and UE5a/UC1a node/queue teardown verified.
+    model_name = 'BamMediumPropV5AblationStaticMLPWriteTruePile'
+    bam_v5_ablation = 'static_mlp_write'
+    base_mlp_dim = 2631
+    bam_last_mlp_dim = 3917
+    tensorboard_gcs_rotate_period = 500
+    checkpoint_period = 200
+    record_training_health_metrics = True
+    record_internal_nn_metrics = False
+    compare_runs = ['BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedReadScaleInitOneMPreNormQKScaleTruePile']
+
+
+class BamMediumPropV5AblationStaticAttentionWriteTruePile(BamMediumPropV5):
+    """V5 SwiGLU ablation: static_attention_write; implementation lives in the isolated family."""
+    # code_commit: a253b50; ledger only: codex/mediumprop-v5-ablation, /data0/xd/mediumprop-v5-ablation.
+    # UE5a v5p-16 /311201; completed 13,500, P0; ~0.608 step/s (-10.2% vs parent .677, unpaired).
+    # Early deficit shrank to near parity. Last five 12.6k-13.4k windows vs V5 SwiGLU: gap +0.000737, MHA-ref gain 0.99589.
+    # CP/cursor, local TB sync and UE5a/UC1a node/queue teardown verified.
+    model_name = 'BamMediumPropV5AblationStaticAttentionWriteTruePile'
+    bam_v5_ablation = 'static_attention_write'
+    base_mlp_dim = 2631
+    bam_last_mlp_dim = 3917
+    tensorboard_gcs_rotate_period = 500
+    checkpoint_period = 200
+    record_training_health_metrics = True
+    record_internal_nn_metrics = False
+    compare_runs = ['BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedReadScaleInitOneMPreNormQKScaleTruePile']
+
+
+class BamMediumPropV5AblationStaticAllWritesTruePile(BamMediumPropV5):
+    """V5 SwiGLU ablation: static_all_write; implementation lives in the isolated family."""
+    # code_commit: a253b50; ledger only: codex/mediumprop-v5-ablation, /data0/xd/mediumprop-v5-ablation.
+    # UE5a v5p-16 /311202; completed 13,500, P0; ~0.607 step/s (-10.3% vs parent .677, unpaired).
+    # A persistent deficit remained; retained-gain ratio drifted down late. Last five 12.6k-13.4k windows vs V5 SwiGLU: gap +0.008332, MHA-ref gain 0.95347.
+    # CP/cursor, local TB sync and UE5a/UC1a node/queue teardown verified.
+    model_name = 'BamMediumPropV5AblationStaticAllWritesTruePile'
+    bam_v5_ablation = 'static_all_write'
+    base_mlp_dim = 2753
+    bam_last_mlp_dim = 4034
+    tensorboard_gcs_rotate_period = 500
+    checkpoint_period = 200
+    record_training_health_metrics = True
+    record_internal_nn_metrics = False
+    compare_runs = ['BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedReadScaleInitOneMPreNormQKScaleTruePile']
+
+
+class BamMediumPropV5AblationStaticReadsTruePile(BamMediumPropV5):
+    """V5 SwiGLU ablation: static_read; implementation lives in the isolated family."""
+    # code_commit: 160c9c8; ledger only: codex/mediumprop-v5-ablation, /data0/xd/mediumprop-v5-ablation.
+    # UE5a v5p-16 /311203; completed 13,500, P0; ~0.638 step/s (-5.8% vs parent .677, unpaired).
+    # Absolute deficit narrowed, but retained-gain ratio kept declining. Last five 12.6k-13.4k windows vs V5 SwiGLU: gap +0.044680, MHA-ref gain 0.75048.
+    # CP/cursor, local TB sync and UE5a/UC1a node/queue teardown verified.
+    model_name = 'BamMediumPropV5AblationStaticReadsTruePile'
+    bam_v5_ablation = 'static_read'
+    base_mlp_dim = 2784
+    bam_last_mlp_dim = 4182
+    tensorboard_gcs_rotate_period = 500
+    checkpoint_period = 200
+    record_training_health_metrics = True
+    record_internal_nn_metrics = False
+    compare_runs = ['BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedReadScaleInitOneMPreNormQKScaleTruePile']
+
+
+class BamMediumPropV5AblationStaticReadsWritesTruePile(BamMediumPropV5):
+    """V5 SwiGLU ablation: static_read_write; implementation lives in the isolated family."""
+    # code_commit: 160c9c8; ledger only: codex/mediumprop-v5-ablation, /data0/xd/mediumprop-v5-ablation.
+    # UE5a v5p-16 /311204; completed 13,500, P1; ~0.636 step/s (-6.1% vs parent .677, unpaired).
+    # The largest deficit; retained-gain ratio declined throughout. Last five 12.6k-13.4k windows vs V5 SwiGLU: gap +0.060870, MHA-ref gain 0.66004.
+    # CP/cursor, local TB sync and UE5a/UC1a node/queue teardown verified.
+    model_name = 'BamMediumPropV5AblationStaticReadsWritesTruePile'
+    bam_v5_ablation = 'static_read_write'
+    base_mlp_dim = 3027
+    bam_last_mlp_dim = 4312
+    tensorboard_gcs_rotate_period = 500
+    checkpoint_period = 200
+    record_training_health_metrics = True
+    record_internal_nn_metrics = False
+    compare_runs = ['BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedReadScaleInitOneMPreNormQKScaleTruePile']
+
+
+class BamMediumPropV5AblationNoDynamicGatesTruePile(BamMediumPropV5):
+    """V5 SwiGLU ablation: no_dynamic_gate; implementation lives in the isolated family."""
+    # code_commit: a253b50; ledger only: codex/mediumprop-v5-ablation, /data0/xd/mediumprop-v5-ablation.
+    # UE5a v5p-16 /311205; completed 13,500, P0; ~0.627 step/s (-7.4% vs parent .677, unpaired).
+    # A modest persistent deficit; retained-gain ratio declined from near parity. Last five 12.6k-13.4k windows vs V5 SwiGLU: gap +0.011452, MHA-ref gain 0.93606.
+    # CP/cursor, local TB sync and UE5a/UC1a node/queue teardown verified.
+    model_name = 'BamMediumPropV5AblationNoDynamicGatesTruePile'
+    bam_v5_ablation = 'no_dynamic_gate'
+    base_mlp_dim = 2542
+    bam_last_mlp_dim = 3931
+    tensorboard_gcs_rotate_period = 500
+    checkpoint_period = 200
+    record_training_health_metrics = True
+    record_internal_nn_metrics = False
+    compare_runs = ['BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedReadScaleInitOneMPreNormQKScaleTruePile']
+
+
+class BamMediumPropV5AblationNoAddressNormTruePile(BamMediumPropV5):
+    """V5 SwiGLU ablation: no_address_norm; implementation lives in the isolated family."""
+    # code_commit: a253b50; ledger only: codex/mediumprop-v5-ablation, /data0/xd/mediumprop-v5-ablation.
+    # Native JAX, UE5a/UC1a v5p-16 /311206; completed 13,500, P6; ~0.477 step/s (-29.5% vs parent .677, unpaired).
+    # Early gap narrowed, then plateaued; retained-gain ratio declined late. Last five 12.6k-13.4k windows vs V5 SwiGLU: gap +0.023699, MHA-ref gain 0.86764.
+    # CP/cursor, local TB sync and UE5a/UC1a node/queue teardown verified.
+    model_name = 'BamMediumPropV5AblationNoAddressNormTruePile'
+    bam_v5_ablation = 'no_address_norm'
+    base_mlp_dim = 2510
+    bam_last_mlp_dim = 3904
+    tensorboard_gcs_rotate_period = 500
+    checkpoint_period = 200
+    record_training_health_metrics = True
+    record_internal_nn_metrics = False
+    compare_runs = ['BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedReadScaleInitOneMPreNormQKScaleTruePile']
+    bam_pallas_core = False
+    bam_pallas_write = False
+
+
+class BamMediumPropV5AblationNoDynamicGatesAddressNormTruePile(BamMediumPropV5):
+    """V5 SwiGLU ablation: no_dynamic_gate_norm; implementation lives in the isolated family."""
+    # code_commit: a253b50; ledger only: codex/mediumprop-v5-ablation, /data0/xd/mediumprop-v5-ablation.
+    # Native JAX, UE5a/UC1a v5p-16 /311207; completed 13,500, P3; ~0.496 step/s (-26.7% vs parent .677, unpaired).
+    # Better than removing address norms alone, but a persistent deficit remained. Last five 12.6k-13.4k windows vs V5 SwiGLU: gap +0.017694, MHA-ref gain 0.90119.
+    # CP/cursor, local TB sync and UE5a/UC1a node/queue teardown verified.
+    model_name = 'BamMediumPropV5AblationNoDynamicGatesAddressNormTruePile'
+    bam_v5_ablation = 'no_dynamic_gate_norm'
+    base_mlp_dim = 2542
+    bam_last_mlp_dim = 3931
+    tensorboard_gcs_rotate_period = 500
+    checkpoint_period = 200
+    record_training_health_metrics = True
+    record_internal_nn_metrics = False
+    compare_runs = ['BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedReadScaleInitOneMPreNormQKScaleTruePile']
+    bam_pallas_core = False
+    bam_pallas_write = False
+
+
+class BamMediumPropV5AblationNoMShiftTruePile(BamMediumPropV5):
+    """V5 SwiGLU ablation: no_shift; implementation lives in the isolated family."""
+    # code_commit: 160c9c8; ledger only: codex/mediumprop-v5-ablation, /data0/xd/mediumprop-v5-ablation.
+    # Completed 13,500 on v5p-16 /311208; UE5a -> UC1a, P5; startup ~0.639 step/s (-5.6% vs parent 0.677, unpaired).
+    # Early catch-up slowed to a persistent deficit; late retained gain stayed near 0.94.
+    # Final five 12.6k-13.4k windows vs V5 SwiGLU: gap +0.010732, MHA-ref gain 0.94008.
+    # Savings refunded to ordinary MLPs; integer budget residuals are in mediumprop_v5_ablation.md.
+    # CP13500/cursor, local TB sync and all policy-zone node/queue teardown verified.
+    model_name = 'BamMediumPropV5AblationNoMShiftTruePile'
+    bam_v5_ablation = 'no_shift'
+    base_mlp_dim = 2520
+    bam_last_mlp_dim = 3926
+    tensorboard_gcs_rotate_period = 500
+    checkpoint_period = 200
+    record_training_health_metrics = True
+    record_internal_nn_metrics = False
+    compare_runs = ['BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedReadScaleInitOneMPreNormQKScaleTruePile']
+    bam_m_shift_mode = 'none'
+
+
+class BamMediumPropV5AblationNoMemoryMLPTruePile(BamMediumPropV5):
+    """V5 SwiGLU ablation: no_memory_mlp; implementation lives in the isolated family."""
+    # code_commit: 160c9c8; ledger only: codex/mediumprop-v5-ablation, /data0/xd/mediumprop-v5-ablation.
+    # Completed 13,500 on v5p-16 /311209; UE5a -> UC1a, P4; startup ~0.641 step/s (-5.3% vs parent 0.677, unpaired).
+    # Absolute deficit stayed near 0.035 while retained gain declined throughout training.
+    # Final five 12.6k-13.4k windows vs V5 SwiGLU: gap +0.034947, MHA-ref gain 0.80482.
+    # Savings refunded to ordinary MLPs; integer budget residuals are in mediumprop_v5_ablation.md.
+    # CP13500/cursor, local TB sync and all policy-zone node/queue teardown verified.
+    model_name = 'BamMediumPropV5AblationNoMemoryMLPTruePile'
+    bam_v5_ablation = 'no_memory_mlp'
+    base_mlp_dim = 3765
+    bam_last_mlp_dim = 3908
+    tensorboard_gcs_rotate_period = 500
+    checkpoint_period = 200
+    record_training_health_metrics = True
+    record_internal_nn_metrics = False
+    compare_runs = ['BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedReadScaleInitOneMPreNormQKScaleTruePile']
+    bam_memory_mlp_dim = 0
+    bam_mlp_write_layers = []
+
+
+class BamMediumPropV5AblationNoLocalOTruePile(BamMediumPropV5):
+    """V5 SwiGLU ablation: no_local_o; implementation lives in the isolated family."""
+    # code_commit: 160c9c8; ledger only: codex/mediumprop-v5-ablation, /data0/xd/mediumprop-v5-ablation.
+    # Completed 13,500 on v5p-16 /311210; UE5a -> UC1a, P4; startup ~0.619 step/s (-8.6% vs parent 0.677, unpaired).
+    # Persistent deficit with declining retained gain; this arm also restores self-attention.
+    # Final five 12.6k-13.4k windows vs V5 SwiGLU: gap +0.032842, MHA-ref gain 0.81659.
+    # Savings refunded to ordinary MLPs; integer budget residuals are in mediumprop_v5_ablation.md.
+    # CP13500/cursor, local TB sync and all policy-zone node/queue teardown verified.
+    model_name = 'BamMediumPropV5AblationNoLocalOTruePile'
+    bam_v5_ablation = 'no_local_o'
+    base_mlp_dim = 2557
+    bam_last_mlp_dim = 3958
+    tensorboard_gcs_rotate_period = 500
+    checkpoint_period = 200
+    record_training_health_metrics = True
+    record_internal_nn_metrics = False
+    compare_runs = ['BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedReadScaleInitOneMPreNormQKScaleTruePile']
+    bam_attention_negative_diagonal = False
+
+
+class BamMediumPropV5AblationNoAttentionWriteContentNormTruePile(BamMediumPropV5):
+    """V5 SwiGLU ablation: raw_attention_content; implementation lives in the isolated family."""
+    # code_commit: 160c9c8; ledger only: codex/mediumprop-v5-ablation, /data0/xd/mediumprop-v5-ablation.
+    # Completed 13,500 on v5p-16 /311211; UE5a -> UC1a, P4; startup ~0.608 step/s (-10.2% vs parent 0.677, unpaired).
+    # Near parity early, then a small persistent deficit; much milder harm than on UnitH.
+    # Final five 12.6k-13.4k windows vs V5 SwiGLU: gap +0.002726, MHA-ref gain 0.98479.
+    # Savings refunded to ordinary MLPs; integer budget residuals are in mediumprop_v5_ablation.md.
+    # CP13500/cursor, local TB sync and all policy-zone node/queue teardown verified.
+    model_name = 'BamMediumPropV5AblationNoAttentionWriteContentNormTruePile'
+    bam_v5_ablation = 'raw_attention_content'
+    base_mlp_dim = 2510
+    bam_last_mlp_dim = 3904
+    tensorboard_gcs_rotate_period = 500
+    checkpoint_period = 200
+    record_training_health_metrics = True
+    record_internal_nn_metrics = False
+    compare_runs = ['BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedReadScaleInitOneMPreNormQKScaleTruePile']
+    bam_attention_write_content_divisor = 1.0
+
+
+class BamMediumPropV5AblationMReadQKPartialRoPETruePile(BamMediumPropV5):
+    """V5 SwiGLU ablation: m_qk_partial_rope; implementation lives in the isolated family."""
+    # code_commit: 160c9c8; ledger only: codex/mediumprop-v5-ablation, /data0/xd/mediumprop-v5-ablation.
+    # Completed 13,500 on v5p-16 /311212; UE5a -> UC1a, P4; startup ~0.595 step/s (-12.1% vs parent 0.677, unpaired).
+    # Absolute catch-up did not recover parity; retained gain stabilized below 0.90.
+    # Final five 12.6k-13.4k windows vs V5 SwiGLU: gap +0.020772, MHA-ref gain 0.88400.
+    # Savings refunded to ordinary MLPs; integer budget residuals are in mediumprop_v5_ablation.md.
+    # CP13500/cursor, local TB sync and all policy-zone node/queue teardown verified.
+    model_name = 'BamMediumPropV5AblationMReadQKPartialRoPETruePile'
+    bam_v5_ablation = 'm_qk_partial_rope'
+    base_mlp_dim = 2702
+    bam_last_mlp_dim = 4096
+    tensorboard_gcs_rotate_period = 500
+    checkpoint_period = 200
+    record_training_health_metrics = True
+    record_internal_nn_metrics = False
+    compare_runs = ['BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedReadScaleInitOneMPreNormQKScaleTruePile']
+
+
+class BamMediumPropV5AblationStaticAttentionWriteNoGateTruePile(BamMediumPropV5AblationStaticAttentionWriteTruePile):
+    """Static attention write address without that writer's dynamic gate; multiplier is exactly one."""
+    # code_commit: 2733de9; ledger only: codex/mediumprop-v5-ablation, /data0/xd/mediumprop-v5-ablation.
+    # Completed 13,500 on v5p-16 /311213; UE5a -> UC1a, P6; startup ~0.616 step/s (+1.3% vs parent 0.608, unpaired).
+    # Persistent deficit; the apparent 7k recovery came from a transient parent loss spike.
+    # Final five 12.6k-13.4k windows vs static-attention-address parent: gap +0.016494, MHA-ref gain 0.90750.
+    # Savings refunded to ordinary MLPs; integer budget residuals are in mediumprop_v5_ablation.md.
+    # CP13500/cursor, local TB sync and all policy-zone node/queue teardown verified.
+    model_name = 'BamMediumPropV5AblationStaticAttentionWriteNoGateTruePile'
+    bam_v5_ablation = 'static_attention_write_no_gate'
+    base_mlp_dim = 2636
+    bam_last_mlp_dim = 3922
+    compare_runs = ['BamMediumPropV5AblationStaticAttentionWriteTruePile']
+
+
+class BamMediumPropV5AblationStaticMLPWriteNoGateTruePile(BamMediumPropV5AblationStaticMLPWriteTruePile):
+    """Static mlp write address without that writer's dynamic gate; multiplier is exactly one."""
+    # code_commit: 2733de9; ledger only: codex/mediumprop-v5-ablation, /data0/xd/mediumprop-v5-ablation.
+    # Completed 13,500 on v5p-16 /311214; UE5a -> UC1a, P5; startup ~0.613 step/s (+0.5% vs parent 0.610, unpaired).
+    # Early near-parity did not persist; the write gate gained importance later.
+    # Final five 12.6k-13.4k windows vs static-MLP-address parent: gap +0.005019, MHA-ref gain 0.97168.
+    # Savings refunded to ordinary MLPs; integer budget residuals are in mediumprop_v5_ablation.md.
+    # CP13500/cursor, local TB sync and all policy-zone node/queue teardown verified.
+    model_name = 'BamMediumPropV5AblationStaticMLPWriteNoGateTruePile'
+    bam_v5_ablation = 'static_mlp_write_no_gate'
+    base_mlp_dim = 2636
+    bam_last_mlp_dim = 3922
+    compare_runs = ['BamMediumPropV5AblationStaticMLPWriteTruePile']
+
+
+class BamMediumPropV5AblationStaticReadsWritesNoGateTruePile(BamMediumPropV5AblationStaticReadsWritesTruePile):
+    """Static M read/write addresses, no read gates, and no embedding/attention/memory-MLP write gates."""
+    # code_commit: 58128ed; ledger only: codex/mediumprop-v5-ablation, /data0/xd/mediumprop-v5-ablation.
+    # Completed 13,500 on v5p-16 /311215; UE5a -> UC1a, P4; startup ~0.645 step/s (+1.4% vs parent 0.636, unpaired).
+    # Persistent deficit versus gated static writes and V5; still ahead of stronger Mudd at completion.
+    # Final five 12.6k-13.4k windows vs gated static-read/write parent: gap +0.017872, MHA-ref gain 0.84878.
+    # Final five 12.6k-13.4k windows vs V5 SwiGLU: gap +0.078742, MHA-ref gain 0.56023.
+    # Final five 12.6k-13.4k windows vs Mudd18 post-norm, fixed router: gap -0.008636, MHA-ref gain 1.09424.
+    # Savings refunded to ordinary MLPs; integer budget residuals are in mediumprop_v5_ablation.md.
+    # CP13500/cursor, local TB sync and all policy-zone node/queue teardown verified.
+    model_name = 'BamMediumPropV5AblationStaticReadsWritesNoGateTruePile'
+    bam_v5_ablation = 'static_read_write_no_gate'
+    base_mlp_dim = 3037
+    bam_last_mlp_dim = 4329
+    compare_runs = ['BamMediumPropV5AblationStaticReadsWritesTruePile', 'BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedReadScaleInitOneMPreNormQKScaleTruePile', 'MuddLlama2MediumPropRouterFixedPostNormTruePile']
+
+
+class BamMediumPropV5AblationStaticReadsWritesNoGateNoMShiftTruePile(BamMediumPropV5AblationStaticReadsWritesNoGateTruePile):
+    """Remove M-shift from ungated, static M read/write addressing; keep token-varying contents."""
+    # code_commit: 652210e; ledger only: codex/mediumprop-v5-ablation, /data0/xd/mediumprop-v5-ablation.
+    # Completed 13,500 on v5p-16 /311216; UE5a -> UC1a, P4; startup ~0.677 step/s (+5.0% vs parent 0.645, unpaired).
+    # Small persistent loss from removing M-shift; still ahead of stronger Mudd at completion.
+    # Final five 12.6k-13.4k windows vs ungated static-read/write parent: gap +0.003927, MHA-ref gain 0.96084.
+    # Final five 12.6k-13.4k windows vs V5 SwiGLU: gap +0.082669, MHA-ref gain 0.53828.
+    # Final five 12.6k-13.4k windows vs Mudd18 post-norm, fixed router: gap -0.004708, MHA-ref gain 1.05138.
+    # Savings refunded to ordinary MLPs; integer budget residuals are in mediumprop_v5_ablation.md.
+    # CP13500/cursor, local TB sync and all policy-zone node/queue teardown verified.
+    model_name = 'BamMediumPropV5AblationStaticReadsWritesNoGateNoMShiftTruePile'
+    bam_m_shift_mode = 'none'
+    base_mlp_dim = 3047
+    bam_last_mlp_dim = 4351
+    compare_runs = ['BamMediumPropV5AblationStaticReadsWritesNoGateTruePile', 'BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedReadScaleInitOneMPreNormQKScaleTruePile', 'MuddLlama2MediumPropRouterFixedPostNormTruePile']
+
+
+class BamMediumPropV5AblationStaticAllWritesNoGateTruePile(BamMediumPropV5AblationStaticAllWritesTruePile):
+    """Static addresses at all three writers, unit write multipliers; keep V5 dynamic reads and M-shift."""
+    # code_commit: 7bbfbc2; ledger only: codex/mediumprop-v5-ablation, /data0/xd/mediumprop-v5-ablation.
+    # RUN311217, v5p-16; all static write addresses, unit write gates, unchanged V5 reads/M-shift.
+    # UC1a v5p-16 /311217; startup20-99 0.612775 step/s (+0.95% vs gated parent .607, unpaired).
+    # Both-worker runtime/AOT, truepile4096/global128 and FIRST>100 verified; plan13,500, cadence4,000, no stopping.
+    model_name = 'BamMediumPropV5AblationStaticAllWritesNoGateTruePile'
+    bam_v5_ablation = 'static_all_write_no_gate'
+    base_mlp_dim = 2763
+    bam_last_mlp_dim = 4051
+    compare_runs = ['BamMediumPropV5AblationStaticAllWritesTruePile', 'BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedReadScaleInitOneMPreNormQKScaleTruePile']

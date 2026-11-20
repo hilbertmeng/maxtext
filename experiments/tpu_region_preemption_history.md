@@ -31,6 +31,73 @@ active leases are censored, and manual migration releases are not preemptions.
 
 | RUN | TPU | Zone | Start UTC | End UTC | End reason | Passive candidates |
 |---|---|---|---|---|---|---|
+| `BamMediumPropV5AblationNoMShiftTruePile` | v5p-16 (`xd-v5p-16-311208-maxtext`) | `us-east5-a` | 2026-11-20 01:54:00 | 2026-11-20 05:20:59 | resource_switch | UE5a primary; UC1a backup; EW4b excluded; accepted queues retained through recovery |
+| `BamMediumPropV5AblationNoMShiftTruePile` | v5p-16 (`xd-v5p-16-311208-maxtext`) | `us-central1-a` | 2026-11-20 05:20:59 | 2026-11-20 10:51:11 | completed 13,500; CP/cursor/TB and regional teardown verified; P5 | UE5a primary; UC1a backup; EW4b excluded; accepted queues retained through recovery |
+| `BamMediumPropV5AblationNoMemoryMLPTruePile` | v5p-16 (`xd-v5p-16-311209-maxtext`) | `us-east5-a` | 2026-11-20 01:53:59 | 2026-11-20 05:20:08 | resource_switch | UE5a primary; UC1a backup; EW4b excluded; accepted queues retained through recovery |
+| `BamMediumPropV5AblationNoMemoryMLPTruePile` | v5p-16 (`xd-v5p-16-311209-maxtext`) | `us-central1-a` | 2026-11-20 05:20:08 | 2026-11-20 10:46:46 | completed 13,500; CP/cursor/TB and regional teardown verified; P4 | UE5a primary; UC1a backup; EW4b excluded; accepted queues retained through recovery |
+| `BamMediumPropV5AblationNoLocalOTruePile` | v5p-16 (`xd-v5p-16-311210-maxtext`) | `us-east5-a` | 2026-11-20 01:53:28 | 2026-11-20 05:20:12 | resource_switch | UE5a primary; UC1a backup; user-approved EW4b temporary candidate, never active |
+| `BamMediumPropV5AblationNoLocalOTruePile` | v5p-16 (`xd-v5p-16-311210-maxtext`) | `us-central1-a` | 2026-11-20 05:20:12 | 2026-11-20 10:50:05 | completed 13,500; CP/cursor/TB and regional teardown verified; P4 | UE5a primary; UC1a backup; user-approved EW4b temporary candidate, never active |
+| `BamMediumPropV5AblationNoAttentionWriteContentNormTruePile` | v5p-16 (`xd-v5p-16-311211-maxtext`) | `us-east5-a` | 2026-11-20 01:54:00 | 2026-11-20 05:19:54 | resource_switch | UE5a primary; UC1a backup; EW4b excluded; accepted queues retained through recovery |
+| `BamMediumPropV5AblationNoAttentionWriteContentNormTruePile` | v5p-16 (`xd-v5p-16-311211-maxtext`) | `us-central1-a` | 2026-11-20 05:19:54 | 2026-11-20 10:51:14 | completed 13,500; CP/cursor/TB and regional teardown verified; P4 | UE5a primary; UC1a backup; EW4b excluded; accepted queues retained through recovery |
+| `BamMediumPropV5AblationMReadQKPartialRoPETruePile` | v5p-16 (`xd-v5p-16-311212-maxtext`) | `us-east5-a` | 2026-11-20 01:53:29 | 2026-11-20 05:20:46 | resource_switch | UE5a primary; UC1a backup; EW4b excluded; accepted queues retained through recovery |
+| `BamMediumPropV5AblationMReadQKPartialRoPETruePile` | v5p-16 (`xd-v5p-16-311212-maxtext`) | `us-central1-a` | 2026-11-20 05:20:46 | 2026-11-20 11:01:40 | completed 13,500; CP/cursor/TB and regional teardown verified; P4 | UE5a primary; UC1a backup; EW4b excluded; accepted queues retained through recovery |
+| `BamMediumPropV5AblationStaticAttentionWriteNoGateTruePile` | v5p-16 (`xd-v5p-16-311213-maxtext`) | `us-east5-a` | 2026-11-20 02:00:28 | 2026-11-20 05:19:31 | resource_switch | UE5a primary; UC1a backup; EW4b excluded; accepted queues retained through recovery |
+| `BamMediumPropV5AblationStaticAttentionWriteNoGateTruePile` | v5p-16 (`xd-v5p-16-311213-maxtext`) | `us-central1-a` | 2026-11-20 05:19:31 | 2026-11-20 11:28:12 | completed 13,500; CP/cursor/TB and regional teardown verified; P6 | UE5a primary; UC1a backup; EW4b excluded; accepted queues retained through recovery |
+| `BamMediumPropV5AblationStaticMLPWriteNoGateTruePile` | v5p-16 (`xd-v5p-16-311214-maxtext`) | `us-east5-a` | 2026-11-20 02:00:45 | 2026-11-20 05:20:05 | resource_switch | UE5a primary; UC1a backup; user-approved EW4b temporary candidate, never active |
+| `BamMediumPropV5AblationStaticMLPWriteNoGateTruePile` | v5p-16 (`xd-v5p-16-311214-maxtext`) | `us-central1-a` | 2026-11-20 05:20:05 | 2026-11-20 11:04:26 | completed 13,500; CP/cursor/TB and regional teardown verified; P5 | UE5a primary; UC1a backup; user-approved EW4b temporary candidate, never active |
+| `BamMediumPropV5AblationStaticReadsWritesNoGateTruePile` | v5p-16 (`xd-v5p-16-311215-maxtext`) | `us-east5-a` | 2026-11-20 02:44:45 | 2026-11-20 05:21:05 | resource_switch | UE5a primary; UC1a backup; EW4b excluded; accepted queues retained through recovery |
+| `BamMediumPropV5AblationStaticReadsWritesNoGateTruePile` | v5p-16 (`xd-v5p-16-311215-maxtext`) | `us-central1-a` | 2026-11-20 05:21:05 | 2026-11-20 11:16:13 | completed 13,500; CP/cursor/TB and regional teardown verified; P4 | UE5a primary; UC1a backup; EW4b excluded; accepted queues retained through recovery |
+| `BamMediumPropV5AblationStaticReadsWritesNoGateNoMShiftTruePile` | v5p-16 (`xd-v5p-16-311216-maxtext`) | `us-east5-a` | 2026-11-20 02:55:58 | 2026-11-20 05:20:44 | resource_switch | UE5a primary; UC1a backup; EW4b excluded; accepted queues retained through recovery |
+| `BamMediumPropV5AblationStaticReadsWritesNoGateNoMShiftTruePile` | v5p-16 (`xd-v5p-16-311216-maxtext`) | `us-central1-a` | 2026-11-20 05:20:44 | 2026-11-20 11:10:06 | completed 13,500; CP/cursor/TB and regional teardown verified; P4 | UE5a primary; UC1a backup; EW4b excluded; accepted queues retained through recovery |
+| `BamMediumPropV5AblationNoAddressNormTruePile` | v5p-16 (`xd-v5p-16-311206-maxtext`) | `us-east5-a` | 2026-11-19 15:58:05 | 2026-11-19 22:41:55 | resource_switch | UE5a primary; UC1a backup; EW4b excluded; accepted queues retained through recovery |
+| `BamMediumPropV5AblationNoAddressNormTruePile` | v5p-16 (`xd-v5p-16-311206-maxtext`) | `us-central1-a` | 2026-11-19 22:41:55 | 2026-11-19 22:56:13 | resource_switch | UE5a primary; UC1a backup; EW4b excluded; accepted queues retained through recovery |
+| `BamMediumPropV5AblationNoAddressNormTruePile` | v5p-16 (`xd-v5p-16-311206-maxtext`) | `us-east5-a` | 2026-11-19 22:56:13 | 2026-11-19 23:14:05 | resource_switch | UE5a primary; UC1a backup; EW4b excluded; accepted queues retained through recovery |
+| `BamMediumPropV5AblationNoAddressNormTruePile` | v5p-16 (`xd-v5p-16-311206-maxtext`) | `us-central1-a` | 2026-11-19 23:14:05 | 2026-11-19 23:54:25 | resource_switch | UE5a primary; UC1a backup; EW4b excluded; accepted queues retained through recovery |
+| `BamMediumPropV5AblationNoAddressNormTruePile` | v5p-16 (`xd-v5p-16-311206-maxtext`) | `us-east5-a` | 2026-11-19 23:54:25 | 2026-11-20 01:19:52 | resource_switch | UE5a primary; UC1a backup; EW4b excluded; accepted queues retained through recovery |
+| `BamMediumPropV5AblationNoAddressNormTruePile` | v5p-16 (`xd-v5p-16-311206-maxtext`) | `us-central1-a` | 2026-11-20 01:19:52 | 2026-11-20 01:53:11 | completed 13,500; CP/cursor/TB and regional teardown verified; P6 | UE5a primary; UC1a backup; EW4b excluded; accepted queues retained through recovery |
+| `BamMediumPropV5AblationNoDynamicGatesAddressNormTruePile` | v5p-16 (`xd-v5p-16-311207-maxtext`) | `us-east5-a` | 2026-11-19 16:00:01 | 2026-11-19 22:43:08 | resource_switch | UE5a primary; UC1a backup; EW4b excluded; accepted queues retained through recovery |
+| `BamMediumPropV5AblationNoDynamicGatesAddressNormTruePile` | v5p-16 (`xd-v5p-16-311207-maxtext`) | `us-central1-a` | 2026-11-19 22:43:08 | 2026-11-19 23:54:07 | resource_switch | UE5a primary; UC1a backup; EW4b excluded; accepted queues retained through recovery |
+| `BamMediumPropV5AblationNoDynamicGatesAddressNormTruePile` | v5p-16 (`xd-v5p-16-311207-maxtext`) | `us-east5-a` | 2026-11-19 23:54:07 | 2026-11-20 00:51:42 | completed 13,500; CP/cursor/TB and regional teardown verified; P3 | UE5a primary; UC1a backup; EW4b excluded; accepted queues retained through recovery |
+| `BamMediumPropV5AblationStaticMLPWriteTruePile` | v5p-16 (`xd-v5p-16-311200-maxtext`) | `us-east5-a` | 2026-11-19 15:59:24 | 2026-11-19 22:27:15 | completed 13,500; CP/cursor/TB and regional teardown verified; P0 | UE5a primary; UC1a backup; EW4b excluded; no active zone switch |
+| `BamMediumPropV5AblationStaticAttentionWriteTruePile` | v5p-16 (`xd-v5p-16-311201-maxtext`) | `us-east5-a` | 2026-11-19 15:59:25 | 2026-11-19 22:30:25 | completed 13,500; CP/cursor/TB and regional teardown verified; P0 | UE5a primary; UC1a backup; EW4b excluded; no active zone switch |
+| `BamMediumPropV5AblationStaticAllWritesTruePile` | v5p-16 (`xd-v5p-16-311202-maxtext`) | `us-east5-a` | 2026-11-19 15:59:24 | 2026-11-19 22:30:35 | completed 13,500; CP/cursor/TB and regional teardown verified; P0 | UE5a primary; UC1a backup; EW4b excluded; no active zone switch |
+| `BamMediumPropV5AblationStaticReadsTruePile` | v5p-16 (`xd-v5p-16-311203-maxtext`) | `us-east5-a` | 2026-11-19 15:59:23 | 2026-11-19 22:16:03 | completed 13,500; CP/cursor/TB and regional teardown verified; P0 | UE5a primary; UC1a backup; EW4b excluded; no active zone switch |
+| `BamMediumPropV5AblationStaticReadsWritesTruePile` | v5p-16 (`xd-v5p-16-311204-maxtext`) | `us-east5-a` | 2026-11-19 15:59:25 | 2026-11-19 22:29:36 | completed 13,500; CP/cursor/TB and regional teardown verified; P1 | UE5a primary; UC1a backup; EW4b excluded; no active zone switch |
+| `BamMediumPropV5AblationNoDynamicGatesTruePile` | v5p-16 (`xd-v5p-16-311205-maxtext`) | `us-east5-a` | 2026-11-19 15:59:24 | 2026-11-19 22:18:47 | completed 13,500; CP/cursor/TB and regional teardown verified; P0 | UE5a primary; UC1a backup; EW4b excluded; no active zone switch |
+| `BamXLPropV5EveryThirdMLPWriteRawMemoryOnly` | v5p-32 (`xd-v5p-32-311061-maxtext`) | `us-east5-a` | 2026-11-16 23:43:32 | 2026-11-17 00:54:58 | resource_switch | UE5a primary; UC1a backup; EW4b excluded; losing candidates released |
+| `BamXLPropV5EveryThirdMLPWriteRawMemoryOnly` | v5p-32 (`xd-v5p-32-311061-maxtext`) | `us-central1-a` | 2026-11-17 00:54:58 | 2026-11-17 09:51:45 | resource_switch | UE5a primary; UC1a backup; EW4b excluded; losing candidates released |
+| `BamXLPropV5EveryThirdMLPWriteRawMemoryOnly` | v5p-32 (`xd-v5p-32-311061-maxtext`) | `us-east5-a` | 2026-11-17 09:51:45 | 2026-11-17 10:04:37 | resource_switch | UE5a primary; UC1a backup; EW4b excluded; losing candidates released |
+| `BamXLPropV5EveryThirdMLPWriteRawMemoryOnly` | v5p-32 (`xd-v5p-32-311061-maxtext`) | `us-central1-a` | 2026-11-17 10:04:37 | 2026-11-18 00:18:03 | resource_switch | UE5a primary; UC1a backup; EW4b excluded; losing candidates released |
+| `BamXLPropV5EveryThirdMLPWriteRawMemoryOnly` | v5p-32 (`xd-v5p-32-311061-maxtext`) | `us-east5-a` | 2026-11-18 00:18:03 | 2026-11-18 01:41:22 | resource_switch | UE5a primary; UC1a backup; EW4b excluded; losing candidates released |
+| `BamXLPropV5EveryThirdMLPWriteRawMemoryOnly` | v5p-32 (`xd-v5p-32-311061-maxtext`) | `us-central1-a` | 2026-11-18 01:41:22 | 2026-11-18 02:59:38 | resource_switch | UE5a primary; UC1a backup; EW4b excluded; losing candidates released |
+| `BamXLPropV5EveryThirdMLPWriteRawMemoryOnly` | v5p-32 (`xd-v5p-32-311061-maxtext`) | `us-east5-a` | 2026-11-18 02:59:38 | 2026-11-18 03:16:02 | resource_switch | UE5a primary; UC1a backup; EW4b excluded; losing candidates released |
+| `BamXLPropV5EveryThirdMLPWriteRawMemoryOnly` | v5p-32 (`xd-v5p-32-311061-maxtext`) | `us-central1-a` | 2026-11-18 03:16:02 | 2026-11-18 13:10:07 | resource_switch | UE5a primary; UC1a backup; EW4b excluded; losing candidates released |
+| `BamXLPropV5EveryThirdMLPWriteRawMemoryOnly` | v5p-32 (`xd-v5p-32-311061-maxtext`) | `us-east5-a` | 2026-11-18 13:10:07 | 2026-11-18 14:51:51 | completed 50,000; CP/cursor/TB and regional teardown verified; P9 | UE5a primary; UC1a backup; EW4b excluded; losing candidates released |
+| `BamMediumPropV5L18TotalBudgetAttentionMLP1to2SwiGLUTruePile` | v5p-16 (`xd-v5p-16-311180-maxtext`) | `us-east5-a` | 2026-11-18 08:42:46 | 2026-11-18 08:52:32 | resource_switch | UE5a primary; UC1a backup; EW4b excluded; losing candidates released |
+| `BamMediumPropV5L18TotalBudgetAttentionMLP1to2SwiGLUTruePile` | v5p-16 (`xd-v5p-16-311180-maxtext`) | `us-central1-a` | 2026-11-18 08:52:32 | 2026-11-18 14:07:10 | completed 13,500; CP/cursor/TB and regional teardown verified; P0 | UE5a primary; UC1a backup; EW4b excluded; losing candidates released |
+| `BamMediumPropV5L24TotalBudgetAttentionMLP1to2SwiGLUTruePile` | v5p-16 (`xd-v5p-16-311181-maxtext`) | `us-east5-a` | 2026-11-18 08:42:46 | 2026-11-18 08:52:32 | resource_switch | UE5a primary; UC1a backup; EW4b excluded; losing candidates released |
+| `BamMediumPropV5L24TotalBudgetAttentionMLP1to2SwiGLUTruePile` | v5p-16 (`xd-v5p-16-311181-maxtext`) | `us-central1-a` | 2026-11-18 08:52:32 | 2026-11-18 15:17:35 | completed 13,500; CP/cursor/TB and regional teardown verified; P0 | UE5a primary; UC1a backup; EW4b excluded; losing candidates released |
+| `BamXLPropV5EveryThirdMLPWriteNorm` | v5p-32 (`xd-v5p-32-311060-maxtext`) | `us-east5-a` | 2026-11-16 23:43:33 | 2026-11-17 00:55:05 | resource_switch; preparation before first verified training step | UE5a primary; UC1a backup; EW4b excluded; losing candidates released |
+| `BamXLPropV5EveryThirdMLPWriteNorm` | v5p-32 (`xd-v5p-32-311060-maxtext`) | `us-central1-a` | 2026-11-17 00:55:05 | 2026-11-17 09:52:29 | resource_switch | UE5a primary; UC1a backup; EW4b excluded; losing candidates released |
+| `BamXLPropV5EveryThirdMLPWriteNorm` | v5p-32 (`xd-v5p-32-311060-maxtext`) | `us-east5-a` | 2026-11-17 09:52:29 | 2026-11-17 10:04:34 | resource_switch | UE5a primary; UC1a backup; EW4b excluded; losing candidates released |
+| `BamXLPropV5EveryThirdMLPWriteNorm` | v5p-32 (`xd-v5p-32-311060-maxtext`) | `us-central1-a` | 2026-11-17 10:04:34 | 2026-11-17 19:26:56 | resource_switch | UE5a primary; UC1a backup; EW4b excluded; losing candidates released |
+| `BamXLPropV5EveryThirdMLPWriteNorm` | v5p-32 (`xd-v5p-32-311060-maxtext`) | `us-east5-a` | 2026-11-17 19:26:56 | 2026-11-17 21:28:17 | resource_switch | UE5a primary; UC1a backup; EW4b excluded; losing candidates released |
+| `BamXLPropV5EveryThirdMLPWriteNorm` | v5p-32 (`xd-v5p-32-311060-maxtext`) | `us-central1-a` | 2026-11-17 21:28:17 | 2026-11-18 00:17:46 | resource_switch | UE5a primary; UC1a backup; EW4b excluded; losing candidates released |
+| `BamXLPropV5EveryThirdMLPWriteNorm` | v5p-32 (`xd-v5p-32-311060-maxtext`) | `us-east5-a` | 2026-11-18 00:17:46 | 2026-11-18 00:21:56 | user-stopped 24,421; CP/cursor/TB and teardown verified; native P9 | UE5a primary; UC1a backup; EW4b excluded; losing candidates released |
+| `BamXLPropV5SiTU47M60R480` | v5p-32 (`xd-v5p-32-311046-maxtext`) | `us-east5-a` | 2026-11-16 04:03:11 | 2026-11-16 04:16:46 | resource_switch; preparation before first verified training step | UE5a primary; UC1a backup; EW4b excluded; losing candidates released |
+| `BamXLPropV5SiTU47M60R480` | v5p-32 (`xd-v5p-32-311046-maxtext`) | `us-central1-a` | 2026-11-16 04:16:46 | 2026-11-16 16:17:02 | resource_switch | UE5a primary; UC1a backup; EW4b excluded; losing candidates released |
+| `BamXLPropV5SiTU47M60R480` | v5p-32 (`xd-v5p-32-311046-maxtext`) | `us-east5-a` | 2026-11-16 16:17:02 | 2026-11-16 20:02:21 | resource_switch | UE5a primary; UC1a backup; EW4b excluded; losing candidates released |
+| `BamXLPropV5SiTU47M60R480` | v5p-32 (`xd-v5p-32-311046-maxtext`) | `us-central1-a` | 2026-11-16 20:02:21 | 2026-11-16 20:33:21 | resource_switch | UE5a primary; UC1a backup; EW4b excluded; losing candidates released |
+| `BamXLPropV5SiTU47M60R480` | v5p-32 (`xd-v5p-32-311046-maxtext`) | `us-east5-a` | 2026-11-16 20:33:21 | 2026-11-16 20:52:12 | resource_switch | UE5a primary; UC1a backup; EW4b excluded; losing candidates released |
+| `BamXLPropV5SiTU47M60R480` | v5p-32 (`xd-v5p-32-311046-maxtext`) | `us-central1-a` | 2026-11-16 20:52:12 | 2026-11-17 02:40:52 | infra early clean-exit at 28,799; resumed | UE5a primary; UC1a backup; EW4b excluded; losing candidates released |
+| `BamXLPropV5SiTU47M60R480` | v5p-32 (`xd-v5p-32-311046-maxtext`) | `us-central1-a` | 2026-11-17 02:59:55 | 2026-11-17 09:52:29 | resource_switch | UE5a primary; UC1a backup; EW4b excluded; losing candidates released |
+| `BamXLPropV5SiTU47M60R480` | v5p-32 (`xd-v5p-32-311046-maxtext`) | `us-east5-a` | 2026-11-17 09:52:29 | 2026-11-17 10:05:01 | resource_switch | UE5a primary; UC1a backup; EW4b excluded; losing candidates released |
+| `BamXLPropV5SiTU47M60R480` | v5p-32 (`xd-v5p-32-311046-maxtext`) | `us-central1-a` | 2026-11-17 10:05:01 | 2026-11-17 19:27:11 | resource_switch | UE5a primary; UC1a backup; EW4b excluded; losing candidates released |
+| `BamXLPropV5SiTU47M60R480` | v5p-32 (`xd-v5p-32-311046-maxtext`) | `us-east5-a` | 2026-11-17 19:27:11 | 2026-11-17 21:28:45 | resource_switch | UE5a primary; UC1a backup; EW4b excluded; losing candidates released |
+| `BamXLPropV5SiTU47M60R480` | v5p-32 (`xd-v5p-32-311046-maxtext`) | `us-central1-a` | 2026-11-17 21:28:45 | 2026-11-17 23:08:49 | completed 50,000; CP/cursor/TB and teardown verified; native P14 | UE5a primary; UC1a backup; EW4b excluded; losing candidates released |
+| `BamMediumPropV5L24TotalBudgetSwiGLUM48R256TruePile` | v5p-16 (`xd-v5p-16-311047-maxtext`) | `us-east5-a` | 2026-11-16 10:42:16 | 2026-11-16 18:13:33 | completed 13,500 / P1; CP/cursor/TB and UE5a/UC1a teardown verified; same-zone recovery | UE5a primary; UC1a passive backup; no active-zone switch |
+| `BamMediumPropV5L24TotalBudgetSwiGLUM48R384TruePile` | v5p-16 (`xd-v5p-16-311048-maxtext`, launcher311049) | `us-east5-a` | 2026-11-16 11:01:23 | 2026-11-16 14:03:07 | user-stopped5579/P0; final CP/cursor/TB verified; UE5a/UC1a nodes and queues absent | UE5a primary; UC1a backup; no backup allocation |
+| `BamMediumPropV5L24TotalBudgetSwiGLUR256ControlTruePile` | v5p-16 (`xd-v5p-16-311048-maxtext`) | `us-east5-a` | 2026-11-16 10:42:29 | 2026-11-16 10:59:04 | cancelled redundant parent before FIRST_STEP; allocated TPU retained for R384 handoff, not deleted | UE5a primary; UC1a backup; no alternative allocated |
 | `BamMediumPropV5L24TotalBudgetSwiGLUTruePile` | v5p-16 (`xd-v5p-16-311042-maxtext`) | `us-central1-a` | 2026-11-15 06:30:57 | 2026-11-15 15:33:10 | preempted; recovered in UE5a; initial retained-TPU handoff from cancelled BAM27 | UE5a primary; UC1a backup; EW4b excluded |
 | `BamMediumPropV5L24TotalBudgetSwiGLUTruePile` | v5p-16 (`xd-v5p-16-311042-maxtext`) | `us-east5-a` | 2026-11-15 15:33:10 | 2026-11-15 15:46:06 | completed13500/P6; CP/cursor/TB verified; all regional node/queues absent | UE5a primary; UC1a backup; EW4b excluded |
 | `MuddLlama2MediumPropRouterFixedPostNormTruePile` | v5p-16 (`xd-v5p-16-311045-maxtext`) | `us-east5-a` | 2026-11-15 06:58:49 | 2026-11-15 07:11:25 | queue preparation only; no verified FIRST_STEP | UE5a primary; UC1a backup; EW4b excluded |
@@ -2236,6 +2303,85 @@ active leases are censored, and manual migration releases are not preemptions.
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedFinalLocalOLastMLPWriteTruePile` | 1 | `us-east5-a` | 2026-10-31 09:02:29 | 2026-10-31 09:10:31 | 8m02s | configuration correction174/P0; hot-switch, not preemption; CP174/TB SYNC_OK; shared TPU retained for corrected RUN |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedFinalLocalOLastWritesTruePile` | 1 | `us-east5-a` | 2026-10-31 09:11:58 | 2026-10-31 12:38:34 | 3h26m36s | manual8k review stop8141/P0; CP verified, resources absent |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedFinalLocalOTruePile` | 1 | `us-east5-a` | 2026-10-31 09:02:02 | 2026-10-31 13:23:06 | 4h21m04s | additional10k review stop10455/P0; CP/TB secured, resources independently absent |
+| `BamXLPropV5EveryThirdMLPWriteRawMemoryOnly` | 1 | us-central1-a | 2026-11-17 00:55:03 | 2026-11-17 01:32:29 | 0h37m26s | preempted |
+| `BamXLPropV5EveryThirdMLPWriteRawMemoryOnly` | 2 | us-central1-a | 2026-11-17 02:34:30 | 2026-11-17 03:15:19 | 0h40m49s | preempted |
+| `BamXLPropV5EveryThirdMLPWriteRawMemoryOnly` | 3 | us-central1-a | 2026-11-17 10:04:47 | 2026-11-18 00:07:56 | 14h03m09s | preempted |
+| `BamXLPropV5EveryThirdMLPWriteRawMemoryOnly` | 4 | us-east5-a | 2026-11-18 00:18:06 | 2026-11-18 01:28:41 | 1h10m35s | preempted |
+| `BamXLPropV5EveryThirdMLPWriteRawMemoryOnly` | 5 | us-central1-a | 2026-11-18 01:41:25 | 2026-11-18 02:50:48 | 1h09m23s | preempted |
+| `BamXLPropV5EveryThirdMLPWriteRawMemoryOnly` | 6 | us-east5-a | 2026-11-18 02:59:41 | 2026-11-18 03:03:58 | 0h04m17s | preempted |
+| `BamXLPropV5EveryThirdMLPWriteRawMemoryOnly` | 7 | us-central1-a | 2026-11-18 03:27:48 | 2026-11-18 04:56:34 | 1h28m46s | preempted |
+| `BamXLPropV5EveryThirdMLPWriteRawMemoryOnly` | 8 | us-central1-a | 2026-11-18 05:16:24 | 2026-11-18 05:20:20 | 0h03m56s | preempted |
+| `BamXLPropV5EveryThirdMLPWriteRawMemoryOnly` | 9 | us-central1-a | 2026-11-18 07:06:13 | 2026-11-18 13:01:04 | 5h54m51s | preempted |
+| `BamMediumPropV5L18TotalBudgetAttentionMLP1to2SwiGLUTruePile` | 1 | us-central1-a | 2026-11-18 08:52:36 | 2026-11-18 14:07:10 | 5h14m34s | completed 13500 |
+| `BamXLPropV5EveryThirdMLPWriteRawMemoryOnly` | 10 | us-east5-a | 2026-11-18 13:10:12 | 2026-11-18 14:51:51 | 1h41m39s | completed 50000 |
+| `BamMediumPropV5L24TotalBudgetAttentionMLP1to2SwiGLUTruePile` | 1 | us-central1-a | 2026-11-18 08:52:37 | 2026-11-18 15:17:35 | 6h24m58s | completed 13500 |
+| `BamMediumPropV5AblationNoAddressNormTruePile` | 1 | `us-east5-a` | 2026-11-19 16:04:02 | 2026-11-19 19:27:48 | 3h23m46s | preempted |
+| `BamMediumPropV5AblationStaticReadsWritesTruePile` | 1 | `us-east5-a` | 2026-11-19 16:11:09 | 2026-11-19 19:35:09 | 3h24m00s | preempted |
+| `BamMediumPropV5AblationStaticReadsTruePile` | 1 | `us-east5-a` | 2026-11-19 16:11:07 | 2026-11-19 22:16:03 | 6h04m56s | clean completion 13,500; verified teardown |
+| `BamMediumPropV5AblationNoDynamicGatesTruePile` | 1 | `us-east5-a` | 2026-11-19 16:07:10 | 2026-11-19 22:18:47 | 6h11m37s | clean completion 13,500; verified teardown |
+| `BamMediumPropV5AblationStaticMLPWriteTruePile` | 1 | `us-east5-a` | 2026-11-19 16:06:25 | 2026-11-19 22:27:15 | 6h20m50s | clean completion 13,500; verified teardown |
+| `BamMediumPropV5AblationStaticReadsWritesTruePile` | 2 | `us-east5-a` | 2026-11-19 19:42:07 | 2026-11-19 22:29:36 | 2h47m29s | clean completion 13,500; verified teardown |
+| `BamMediumPropV5AblationNoAddressNormTruePile` | 2 | `us-east5-a` | 2026-11-19 19:36:18 | 2026-11-19 22:29:51 | 2h53m33s | preempted |
+| `BamMediumPropV5AblationNoDynamicGatesAddressNormTruePile` | 1 | `us-east5-a` | 2026-11-19 16:06:30 | 2026-11-19 22:30:00 | 6h23m30s | preempted |
+| `BamMediumPropV5AblationStaticAttentionWriteTruePile` | 1 | `us-east5-a` | 2026-11-19 16:06:21 | 2026-11-19 22:30:25 | 6h24m04s | clean completion 13,500; verified teardown |
+| `BamMediumPropV5AblationStaticAllWritesTruePile` | 1 | `us-east5-a` | 2026-11-19 16:06:38 | 2026-11-19 22:30:35 | 6h23m57s | clean completion 13,500; verified teardown |
+| `BamMediumPropV5AblationNoDynamicGatesAddressNormTruePile` | 2 | `us-central1-a` | 2026-11-19 22:43:11 | 2026-11-19 22:48:34 | 5m23s | preempted |
+| `BamMediumPropV5AblationNoAddressNormTruePile` | 3 | `us-central1-a` | 2026-11-19 22:41:58 | 2026-11-19 22:48:39 | 6m41s | preempted |
+| `BamMediumPropV5AblationNoAddressNormTruePile` | 4 | `us-east5-a` | 2026-11-19 22:56:16 | 2026-11-19 23:01:12 | 4m56s | preempted |
+| `BamMediumPropV5AblationNoAddressNormTruePile` | 5 | `us-central1-a` | 2026-11-19 23:14:07 | 2026-11-19 23:47:21 | 33m14s | preempted |
+| `BamMediumPropV5AblationNoDynamicGatesAddressNormTruePile` | 3 | `us-central1-a` | 2026-11-19 22:53:42 | 2026-11-19 23:47:24 | 53m42s | preempted |
+| `BamMediumPropV5AblationNoAddressNormTruePile` | 6 | `us-east5-a` | 2026-11-19 23:54:27 | 2026-11-20 00:47:35 | 53m08s | preempted |
+| `BamMediumPropV5AblationNoDynamicGatesAddressNormTruePile` | 4 | `us-east5-a` | 2026-11-19 23:54:10 | 2026-11-20 00:51:42 | 57m32s | completed13500; native end is manual closeout boundary after controller GCS hang; node non-READY by00:47:43 UTC, exact READY end unknown |
+| `BamMediumPropV5AblationNoAddressNormTruePile` | 7 | `us-central1-a` | 2026-11-20 01:19:54 | 2026-11-20 01:53:11 | 33m17s | clean completion 13,500; verified teardown |
+| `BamMediumPropV5AblationStaticMLPWriteNoGateTruePile` | 1 | `us-east5-a` | 2026-11-20 02:06:13 | 2026-11-20 02:19:52 | 13m39s | preempted |
+| `BamMediumPropV5AblationStaticMLPWriteNoGateTruePile` | 2 | `us-east5-a` | 2026-11-20 02:26:56 | 2026-11-20 03:48:53 | 1h21m57s | preempted |
+| `BamMediumPropV5AblationStaticAttentionWriteNoGateTruePile` | 1 | `us-east5-a` | 2026-11-20 02:14:16 | 2026-11-20 03:48:57 | 1h34m41s | preempted |
+| `BamMediumPropV5AblationMReadQKPartialRoPETruePile` | 1 | `us-east5-a` | 2026-11-20 01:59:10 | 2026-11-20 03:49:01 | 1h49m51s | preempted |
+| `BamMediumPropV5AblationNoLocalOTruePile` | 1 | `us-east5-a` | 2026-11-20 01:58:55 | 2026-11-20 03:49:06 | 1h50m11s | preempted |
+| `BamMediumPropV5AblationStaticReadsWritesNoGateNoMShiftTruePile` | 1 | `us-east5-a` | 2026-11-20 03:00:35 | 2026-11-20 03:49:07 | 48m32s | preempted |
+| `BamMediumPropV5AblationNoMShiftTruePile` | 1 | `us-east5-a` | 2026-11-20 02:01:48 | 2026-11-20 03:49:08 | 1h47m20s | preempted |
+| `BamMediumPropV5AblationStaticReadsWritesNoGateTruePile` | 1 | `us-east5-a` | 2026-11-20 02:50:30 | 2026-11-20 03:49:18 | 58m48s | preempted |
+| `BamMediumPropV5AblationNoMemoryMLPTruePile` | 1 | `us-east5-a` | 2026-11-20 02:00:51 | 2026-11-20 03:49:35 | 1h48m44s | preempted |
+| `BamMediumPropV5AblationNoAttentionWriteContentNormTruePile` | 1 | `us-east5-a` | 2026-11-20 01:59:17 | 2026-11-20 03:49:44 | 1h50m27s | preempted |
+| `BamMediumPropV5AblationNoMShiftTruePile` | 2 | `us-east5-a` | 2026-11-20 03:57:00 | 2026-11-20 05:04:49 | 1h07m49s | preempted |
+| `BamMediumPropV5AblationNoLocalOTruePile` | 2 | `us-east5-a` | 2026-11-20 03:57:49 | 2026-11-20 05:04:59 | 1h07m10s | preempted |
+| `BamMediumPropV5AblationStaticReadsWritesNoGateTruePile` | 2 | `us-east5-a` | 2026-11-20 03:57:15 | 2026-11-20 05:05:04 | 1h07m49s | preempted |
+| `BamMediumPropV5AblationStaticReadsWritesNoGateNoMShiftTruePile` | 2 | `us-east5-a` | 2026-11-20 03:57:01 | 2026-11-20 05:05:08 | 1h08m07s | preempted |
+| `BamMediumPropV5AblationStaticAttentionWriteNoGateTruePile` | 2 | `us-east5-a` | 2026-11-20 03:57:42 | 2026-11-20 05:05:09 | 1h07m27s | preempted |
+| `BamMediumPropV5AblationNoAttentionWriteContentNormTruePile` | 2 | `us-east5-a` | 2026-11-20 03:57:43 | 2026-11-20 05:05:13 | 1h07m30s | preempted |
+| `BamMediumPropV5AblationStaticMLPWriteNoGateTruePile` | 3 | `us-east5-a` | 2026-11-20 03:57:20 | 2026-11-20 05:05:14 | 1h07m54s | preempted |
+| `BamMediumPropV5AblationNoMemoryMLPTruePile` | 2 | `us-east5-a` | 2026-11-20 03:56:58 | 2026-11-20 05:05:17 | 1h08m19s | preempted |
+| `BamMediumPropV5AblationMReadQKPartialRoPETruePile` | 2 | `us-east5-a` | 2026-11-20 03:57:44 | 2026-11-20 05:05:22 | 1h07m38s | preempted |
+| `BamMediumPropV5AblationStaticAttentionWriteNoGateTruePile` | 3 | `us-central1-a` | 2026-11-20 05:19:37 | 2026-11-20 05:28:17 | 8m40s | preempted |
+| `BamMediumPropV5AblationNoLocalOTruePile` | 3 | `us-central1-a` | 2026-11-20 05:20:21 | 2026-11-20 06:23:41 | 1h03m20s | preempted |
+| `BamMediumPropV5AblationStaticAttentionWriteNoGateTruePile` | 4 | `us-central1-a` | 2026-11-20 05:40:18 | 2026-11-20 06:23:50 | 43m32s | preempted |
+| `BamMediumPropV5AblationNoMShiftTruePile` | 3 | `us-central1-a` | 2026-11-20 05:30:31 | 2026-11-20 06:26:53 | 56m22s | preempted |
+| `BamMediumPropV5AblationStaticReadsWritesNoGateNoMShiftTruePile` | 3 | `us-central1-a` | 2026-11-20 05:20:52 | 2026-11-20 06:29:26 | 1h08m34s | preempted |
+| `BamMediumPropV5AblationStaticReadsWritesNoGateTruePile` | 3 | `us-central1-a` | 2026-11-20 05:21:12 | 2026-11-20 06:29:32 | 1h08m20s | preempted |
+| `BamMediumPropV5AblationStaticMLPWriteNoGateTruePile` | 4 | `us-central1-a` | 2026-11-20 05:20:10 | 2026-11-20 06:29:33 | 1h09m23s | preempted |
+| `BamMediumPropV5AblationMReadQKPartialRoPETruePile` | 3 | `us-central1-a` | 2026-11-20 05:20:54 | 2026-11-20 06:29:36 | 1h08m42s | preempted |
+| `BamMediumPropV5AblationNoAttentionWriteContentNormTruePile` | 3 | `us-central1-a` | 2026-11-20 05:20:00 | 2026-11-20 06:29:42 | 1h09m42s | preempted |
+| `BamMediumPropV5AblationNoMemoryMLPTruePile` | 3 | `us-central1-a` | 2026-11-20 05:30:52 | 2026-11-20 06:29:47 | 58m55s | preempted |
+| `BamMediumPropV5AblationNoMShiftTruePile` | 4 | `us-central1-a` | 2026-11-20 07:03:17 | 2026-11-20 07:07:45 | 4m28s | preempted |
+| `BamMediumPropV5AblationStaticAttentionWriteNoGateTruePile` | 5 | `us-central1-a` | 2026-11-20 07:09:11 | 2026-11-20 07:13:44 | 4m33s | preempted |
+| `BamMediumPropV5AblationStaticReadsWritesNoGateTruePile` | 4 | `us-central1-a` | 2026-11-20 08:05:40 | 2026-11-20 08:22:15 | 16m35s | preempted |
+| `BamMediumPropV5AblationStaticAttentionWriteNoGateTruePile` | 6 | `us-central1-a` | 2026-11-20 08:11:47 | 2026-11-20 08:22:16 | 10m29s | preempted |
+| `BamMediumPropV5AblationNoLocalOTruePile` | 4 | `us-central1-a` | 2026-11-20 08:06:40 | 2026-11-20 08:22:21 | 15m41s | preempted |
+| `BamMediumPropV5AblationMReadQKPartialRoPETruePile` | 4 | `us-central1-a` | 2026-11-20 08:10:42 | 2026-11-20 08:22:35 | 11m53s | preempted |
+| `BamMediumPropV5AblationNoMShiftTruePile` | 5 | `us-central1-a` | 2026-11-20 08:05:40 | 2026-11-20 08:22:35 | 16m55s | preempted |
+| `BamMediumPropV5AblationStaticReadsWritesNoGateNoMShiftTruePile` | 4 | `us-central1-a` | 2026-11-20 08:06:27 | 2026-11-20 08:22:35 | 16m08s | preempted |
+| `BamMediumPropV5AblationNoMemoryMLPTruePile` | 4 | `us-central1-a` | 2026-11-20 08:09:37 | 2026-11-20 08:22:39 | 13m02s | preempted |
+| `BamMediumPropV5AblationStaticMLPWriteNoGateTruePile` | 5 | `us-central1-a` | 2026-11-20 08:05:52 | 2026-11-20 08:22:48 | 16m56s | preempted |
+| `BamMediumPropV5AblationNoAttentionWriteContentNormTruePile` | 4 | `us-central1-a` | 2026-11-20 08:06:31 | 2026-11-20 08:22:50 | 16m19s | preempted |
+| `BamMediumPropV5AblationNoMemoryMLPTruePile` | 5 | `us-central1-a` | 2026-11-20 08:35:12 | 2026-11-20 10:46:46 | 2h11m34s | clean completion 13,500; verified teardown |
+| `BamMediumPropV5AblationNoLocalOTruePile` | 5 | `us-central1-a` | 2026-11-20 08:35:29 | 2026-11-20 10:50:05 | 2h14m36s | clean completion 13,500; verified teardown |
+| `BamMediumPropV5AblationNoMShiftTruePile` | 6 | `us-central1-a` | 2026-11-20 08:36:05 | 2026-11-20 10:51:11 | 2h15m06s | clean completion 13,500; verified teardown |
+| `BamMediumPropV5AblationNoAttentionWriteContentNormTruePile` | 5 | `us-central1-a` | 2026-11-20 08:35:31 | 2026-11-20 10:51:14 | 2h15m43s | clean completion 13,500; verified teardown |
+| `BamMediumPropV5AblationMReadQKPartialRoPETruePile` | 5 | `us-central1-a` | 2026-11-20 08:35:06 | 2026-11-20 11:01:40 | 2h26m34s | clean completion 13,500; verified teardown |
+| `BamMediumPropV5AblationStaticMLPWriteNoGateTruePile` | 6 | `us-central1-a` | 2026-11-20 08:35:22 | 2026-11-20 11:04:26 | 2h29m04s | clean completion 13,500; verified teardown |
+| `BamMediumPropV5AblationStaticReadsWritesNoGateNoMShiftTruePile` | 5 | `us-central1-a` | 2026-11-20 08:34:52 | 2026-11-20 11:10:06 | 2h35m14s | clean completion 13,500; verified teardown |
+| `BamMediumPropV5AblationStaticReadsWritesNoGateTruePile` | 5 | `us-central1-a` | 2026-11-20 08:35:13 | 2026-11-20 11:16:13 | 2h41m00s | clean completion 13,500; verified teardown |
+| `BamMediumPropV5AblationStaticAttentionWriteNoGateTruePile` | 7 | `us-central1-a` | 2026-11-20 08:35:15 | 2026-11-20 11:28:12 | 2h52m57s | clean completion 13,500; verified teardown |
 
 | `BamMediumPropMShiftReadG050CrossReadAttnR384ConservativeBlockTruePile` | 1 | `us-east5-a` | 2026-10-14 04:48:58 | 2026-10-14 10:45:22 | 5h56m24s | user stop9248; node/queue absent, TB SYNC_OK |
 
@@ -2776,6 +2922,41 @@ active leases are censored, and manual migration releases are not preemptions.
 | `BamMediumPropV5L24TotalBudgetSwiGLUTruePile` | 6 | `us-central1-a` | 2026-11-15 14:30:42 | 2026-11-15 15:26:00 | 55m18s | preempted; same-RUN automatic recovery |
 | `MuddLlama2MediumPropRouterFixedPostNormTruePile` | 5 | `us-east5-a` | 2026-11-15 15:14:02 | 2026-11-15 15:45:19 | 31m17s | scheduled completion13500/P4; CP/cursor/TB and resource teardown verified |
 | `BamMediumPropV5L24TotalBudgetSwiGLUTruePile` | 7 | `us-east5-a` | 2026-11-15 15:33:14 | 2026-11-15 15:46:06 | 12m52s | scheduled completion13500/P6; CP/cursor/TB and resource teardown verified |
+| `BamXLPropV5SiTU47M60R480` | F1 | `us-central1-a` | 2026-11-16 04:16:49 | 2026-11-16 04:53:58 | 37m09s | preempted |
+| `BamMediumPropV5L24TotalBudgetSwiGLUR256ControlTruePile` | preparation | `us-east5-a` | 2026-11-16 10:42:07 | 2026-11-16 10:59:04 | 16m57s | pre-FIRST_STEP cancellation boundary; observer from prequeue, not a preemption; physical allocation retained for R384 |
+| `BamMediumPropV5L24TotalBudgetSwiGLUM48R384TruePile` | 1 | `us-east5-a` | 2026-11-16 11:01:31 | 2026-11-16 14:03:07 | 3h01m36s | user stop at5579; P0; retained physical allocation from pre-start cancelled parent; final CP/cursor and resource teardown verified |
+
+| `BamXLPropV5SiTU47M60R480` | F2 | `us-central1-a` | 2026-11-16 05:05:17 | 2026-11-16 16:09:25 | 11h4m08s | preempted |
+| `BamMediumPropV5L24TotalBudgetSwiGLUM48R256TruePile` | 1 | `us-east5-a` | 2026-11-16 10:42:23 | 2026-11-16 16:52:41 | 6h10m18s | preempted; same-RUN recovery from committed CP 11,379 |
+| `BamMediumPropV5L24TotalBudgetSwiGLUM48R256TruePile` | 2 | `us-east5-a` | 2026-11-16 16:59:01 | 2026-11-16 18:13:33 | 1h14m32s | scheduled completion 13,500 / P1; final CP/cursor/TB and resource teardown verified |
+| `BamXLPropV5SiTU47M60R480` | F3 | `us-east5-a` | 2026-11-16 16:17:05 | 2026-11-16 18:46:59 | 2h29m54s | preempted |
+| `BamXLPropV5SiTU47M60R480` | F4 | `us-east5-a` | 2026-11-16 18:53:45 | 2026-11-16 19:13:10 | 19m25s | preempted |
+| `BamXLPropV5SiTU47M60R480` | F5 | `us-east5-a` | 2026-11-16 19:19:25 | 2026-11-16 19:29:07 | 9m42s | preempted |
+| `BamXLPropV5SiTU47M60R480` | F6 | `us-central1-a` | 2026-11-16 20:02:24 | 2026-11-16 20:15:12 | 12m48s | preempted |
+| `BamXLPropV5SiTU47M60R480` | F7 | `us-east5-a` | 2026-11-16 20:33:24 | 2026-11-16 20:41:14 | 7m50s | preempted |
+| `BamXLPropV5SiTU47M60R480` | F8 | `us-central1-a` | 2026-11-16 20:52:14 | 2026-11-16 22:17:01 | 1h24m47s | preempted |
+| `BamXLPropV5SiTU47M60R480` | S1 | `us-central1-a` | ? | 2026-11-16 22:53:01 | ? | setup preempted; no verified FIRST_STEP; true READY start/duration unknown; READY observed 2026-11-16 22:51:24 |
+| `BamXLPropV5EveryThirdMLPWriteNorm` | 1 | `us-central1-a` | 2026-11-17 00:55:22 | 2026-11-17 01:06:56 | 11m34s | preempted |
+| `BamXLPropV5EveryThirdMLPWriteNorm` | 2 | `us-central1-a` | 2026-11-17 02:05:34 | 2026-11-17 02:26:47 | 21m13s | preempted |
+| `BamXLPropV5SiTU47M60R480` | F9 | `us-central1-a` | 2026-11-17 00:55:51 | 2026-11-17 02:40:52 | 1h45m01s | infrastructure early clean-exit at 28799; later resumed |
+| `BamXLPropV5SiTU47M60R480` | S2 | `us-central1-a` | ? | 2026-11-17 03:04:44 | ? | setup preempted; no verified FIRST_STEP; true READY start/duration unknown; READY observed 2026-11-17 03:00:02 |
+| `BamXLPropV5SiTU47M60R480` | F10 | `us-central1-a` | 2026-11-17 03:37:03 | 2026-11-17 03:43:06 | 6m03s | preempted |
+| `BamXLPropV5EveryThirdMLPWriteNorm` | 3 | `us-central1-a` | 2026-11-17 07:09:48 | 2026-11-17 07:19:57 | 10m09s | preempted |
+| `BamXLPropV5SiTU47M60R480` | F11 | `us-central1-a` | 2026-11-17 07:09:49 | 2026-11-17 07:22:46 | 12m57s | preempted |
+| `BamXLPropV5SiTU47M60R480` | S3 | `us-east5-a` | ? | 2026-11-17 09:54:23 | ? | setup preempted; no verified FIRST_STEP; true READY start/duration unknown; READY observed 2026-11-17 09:52:35 |
+| `BamXLPropV5SiTU47M60R480` | F12 | `us-central1-a` | 2026-11-17 10:05:10 | 2026-11-17 17:14:55 | 7h9m45s | preempted |
+| `BamXLPropV5EveryThirdMLPWriteNorm` | 4 | `us-central1-a` | 2026-11-17 10:04:44 | 2026-11-17 17:15:00 | 7h10m16s | preempted |
+| `BamXLPropV5SiTU47M60R480` | F13 | `us-central1-a` | 2026-11-17 17:28:32 | 2026-11-17 18:52:36 | 1h24m04s | preempted |
+| `BamXLPropV5EveryThirdMLPWriteNorm` | 5 | `us-central1-a` | 2026-11-17 17:29:12 | 2026-11-17 18:54:07 | 1h24m55s | preempted |
+| `BamXLPropV5SiTU47M60R480` | F14 | `us-central1-a` | 2026-11-17 19:06:30 | 2026-11-17 19:19:01 | 12m31s | preempted |
+| `BamXLPropV5EveryThirdMLPWriteNorm` | 6 | `us-central1-a` | 2026-11-17 19:06:14 | 2026-11-17 19:19:22 | 13m08s | preempted |
+| `BamXLPropV5SiTU47M60R480` | F15 | `us-east5-a` | 2026-11-17 19:27:17 | 2026-11-17 21:15:32 | 1h48m15s | preempted |
+| `BamXLPropV5EveryThirdMLPWriteNorm` | 7 | `us-east5-a` | 2026-11-17 19:27:01 | 2026-11-17 21:15:37 | 1h48m36s | preempted |
+| `BamXLPropV5SiTU47M60R480` | F16 | `us-central1-a` | 2026-11-17 21:28:48 | 2026-11-17 23:08:49 | 1h40m01s | completed 50000 |
+| `BamXLPropV5EveryThirdMLPWriteNorm` | 8 | `us-central1-a` | 2026-11-17 21:28:20 | 2026-11-17 23:24:41 | 1h56m21s | preempted |
+| `BamXLPropV5EveryThirdMLPWriteNorm` | 9 | `us-central1-a` | 2026-11-17 23:44:18 | 2026-11-18 00:08:04 | 23m46s | preempted |
+| `BamXLPropV5EveryThirdMLPWriteNorm` | 10 | `us-east5-a` | 2026-11-18 00:17:49 | 2026-11-18 00:21:56 | 4m07s | user-stopped 24,421; teardown verified at 2026-11-18 00:25:01 UTC |
+
 ### Medium depth-family MHA12 resource closeout (2026-11-13)
 
 The native registry records six preemptions and seven READY leases for

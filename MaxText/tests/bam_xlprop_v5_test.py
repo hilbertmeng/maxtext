@@ -70,8 +70,22 @@ class XLPropV5Test(MLPWriteTest, unittest.TestCase):
     self.assertEqual(counts, {'Llama2XLPropTruePileMHA': 1432398720,
                               'BamXLPropV5': 1432396996})
 
-  def test_xl_read_kernel_against_independent_reference_all_gradients(self):
-    b, t, n, v, k, rs = 1, 128, 20, 40, 96, 24
+  def test_xl_read_kernel_against_independent_reference_all_gradients_v60(self):
+    # V60 is not a sublane multiple: token-major scratches use a padded row stride.
+    self.test_xl_read_kernel_against_independent_reference_all_gradients(v=60)
+
+  def test_xl_read_kernel_shift_carry_v60_four_tiles(self):
+    # Boundary M_{t-1} cotangents carried tile to tile in VMEM (reverse tiles run last to first).
+    self.test_xl_read_kernel_against_independent_reference_all_gradients(v=60, t=256, carry=True)
+
+  def test_xl_read_kernel_stride_skew_v60_carry_and_v64(self):
+    # Scratch row strides moved off multiples of 32 (64 -> 72): padding rows are never read.
+    self.test_xl_read_kernel_against_independent_reference_all_gradients(v=60, t=256, carry=True, skew=True)
+    self.test_xl_read_kernel_against_independent_reference_all_gradients(v=64, skew=True)
+
+  def test_xl_read_kernel_against_independent_reference_all_gradients(self, v=40, t=128, carry=False,
+                                                                      skew=False):
+    b, n, k, rs = 1, 20, 96, 24
     keys = iter(jax.random.split(jax.random.key(70), 24))
     rand = lambda shape: jax.random.normal(next(keys), shape)
     matrix = rand((b, t, v, k))
@@ -91,7 +105,7 @@ class XLPropV5Test(MLPWriteTest, unittest.TestCase):
           key_scale=scale, forward_tile=64, reverse_tile=64, interpret=True,
           q_scale=1 / math.sqrt(k), static_gates=sg, shift=sh, chunk=8, m_norm=eps,
           q_dynamic_scale=head(qk), k_dynamic_scale=head(qk),
-          v_dynamic_scale=head(vo), o_dynamic_scale=head(vo))
+          v_dynamic_scale=head(vo), o_dynamic_scale=head(vo), shift_carry=carry, stride_skew=skew)
 
     def reference(m, sw, x, sg, sh, qk, vo):
       previous = jnp.concatenate((m[:, :1], m[:, :-1]), axis=1)
@@ -124,9 +138,12 @@ class XLPropV5Test(MLPWriteTest, unittest.TestCase):
     self.assertGreater(abs(float(ga[-1])), 0.)
     self.assertGreater(abs(float(ga[-2])), 0.)
 
-  def test_whole_block_packed_keys_match_unpacked_at_20_heads(self):
+  def test_whole_block_packed_keys_match_unpacked_at_20_heads_v60(self):
+    self.test_whole_block_packed_keys_match_unpacked_at_20_heads(v=60)
+
+  def test_whole_block_packed_keys_match_unpacked_at_20_heads(self, v=40):
     # 20 heads are not a sublane multiple: packed keys are read as one [C, 4N, T] block.
-    b, t, n, v, k, rs = 1, 128, 20, 40, 96, 24
+    b, t, n, k, rs = 1, 128, 20, 96, 24
     keys = iter(jax.random.split(jax.random.key(71), 16))
     rand = lambda shape: jax.random.normal(next(keys), shape)
     matrix, static = rand((b, t, v, k)), rand((4 * n, v)) * .3

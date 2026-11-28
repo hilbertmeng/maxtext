@@ -1323,7 +1323,15 @@ class Transformer(nn.Module):
     else:
       self.deep_embedding = None
       
-    self.decoder = Decoder(
+    if cfg.decoder_block == "loom":
+      from layers import loomformer
+      decoder_cls = loomformer.LoomDecoder
+    elif cfg.decoder_block == "loom_pythia":
+      from layers import loompythia
+      decoder_cls = loompythia.LoomPythiaDecoder
+    else:
+      decoder_cls = Decoder
+    self.decoder = decoder_cls(
         config=cfg, 
         shared_embedding=self.shared_embedding,
         deep_embedding=self.deep_embedding,

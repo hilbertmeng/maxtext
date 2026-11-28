@@ -779,3 +779,33 @@ bam_attention_write_content_divisor: null
 bam_mlp_write_content_divisor: null
 
 bam_memory_mlp_use_bias: False # Zero-initialized hidden/output biases in the dedicated memory MLP.
+
+# ================================= [loom] =================================
+# Clean LoomFormer / LoomPythia architecture parameters (merged from Caiyun-AI/LoomFormer)
+loom_backbone: 'llama' # 'llama' | 'pythia'
+loom_d_k: 32
+loom_d_r: 256
+loom_rope_dim: 18
+loom_ffn_m_dim: 1128
+loom_last_ffn_x_dim: 3904
+loom_pallas: True
+loom_splash: True
+loom_splash_seq_minor: null
+loom_splash_ignore_segments: False
+loom_splash_residual_name: ''
+loom_pallas_vmem_mib: 48
+loom_replicate_rank_up: 'auto' # 'auto' | 'true' | 'false'
+loom_read_gate_init: 0.05
+loom_static_read_gate_init: 0.99
+loom_write_gate_init: 0.1
+loom_m_shift_init: 0.5
+loom_read_key_scale: 0.1
+loom_read_key_eps: 1.0e-4
+loom_write_eps: null
+loom_embed_write_divisor: null
+loom_qk_scale_dim: 'head_dim' # 'head_dim' | 'qk_dim'
+loom_clone_vo_init: True
+loom_init_std: 0.006
+loom_situ_beta1: 0.0
+loom_situ_beta2: 0.0
+

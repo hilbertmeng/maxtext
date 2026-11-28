@@ -104,7 +104,7 @@ class LayerNorm(nn.Module):
 
 def get_decoder_norm(name, cfg):
   """Select only the decoder/final norm; BAM's read/write norms remain RMSNorm."""
-  if cfg.decoder_block == "pythia":
+  if cfg.decoder_block in ("pythia", "loom_pythia"):
     return LayerNorm(name=name, epsilon=cfg.normalization_layer_epsilon,
                      dtype=cfg.dtype, weight_dtype=cfg.weight_dtype)
   return get_rmsnorm(name, cfg)

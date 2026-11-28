@@ -23307,3 +23307,142 @@ class OverheadMediumDC2GlobalSpeedProfile(_OverheadSpeedProfile, DC2GlobalMedium
     float32_logits = False
     record_training_health_metrics = True
 
+
+# ==============================================================================
+# Clean LoomFormer / LoomPythia configs (merged back from Caiyun-AI/LoomFormer)
+# ==============================================================================
+
+
+class LoomArchitecture:
+    """Clean LoomFormer defaults shared across Medium / Large / XL / Pythia-2.8B."""
+    decoder_block = 'loom'
+    loom_backbone = 'llama'
+    loom_pallas = True
+    loom_splash = True
+    loom_replicate_rank_up = 'auto'
+    loom_read_gate_init = 0.05
+    loom_static_read_gate_init = 0.99
+    loom_write_gate_init = 0.1
+    loom_m_shift_init = 0.5
+    loom_read_key_scale = 0.1
+    loom_read_key_eps = 1e-4
+    loom_write_eps = None
+    loom_qk_scale_dim = 'head_dim'
+    loom_clone_vo_init = True
+    loom_init_std = 0.006
+    init_method = '006normal'
+    token_embedding_init_method = '006normal'
+    logits_via_embedding = False
+    enable_dropout = False
+    dropout_rate = 0.0
+    float32_logits = False
+    scan_layers = True
+    record_training_health_metrics = True
+    force_final_checkpoint = True
+    jax_cache_dir = ''
+    wd_mults = [
+        ('.*scale$', 0.0),
+        ('.*bias$', 0.0),
+        ('.*b_rg.*', 0.0),
+        ('.*b_wg$', 0.0),
+        ('.*b_sg$', 0.0),
+        ('.*c_qk$', 0.0),
+        ('.*c_vo$', 0.0),
+    ]
+
+
+class LoomFormerMedium(LoomArchitecture, SplashTunedBlocks1024, Llama2MediumProp):
+    """LoomFormer-Medium (432,112,228 params; L=18, D=1200, n=16, d=75, T=4096) from Caiyun-AI/LoomFormer."""
+    model_name = 'LoomFormerMedium'
+    DATASET_VARIANT = 'truepile4096'
+    base_mlp_dim = 2510
+    loom_d_k = 32
+    loom_d_r = 256
+    loom_rope_dim = 18
+    loom_ffn_m_dim = 1128
+    loom_last_ffn_x_dim = 3904
+    loom_embed_write_divisor = 0.0016052833
+    loom_pallas_vmem_mib = 48
+    per_device_batch_size = 16.0  # 8 chips (v5p-16): global batch 128 seqs = 524,288 tok/step
+    steps = 13500
+    learning_rate_schedule_steps = 13500
+    eval_interval = 13500
+
+
+class LoomFormerLarge(LoomArchitecture, Llama2LargeProp):
+    """LoomFormer-Large (777,849,500 params; L=22, D=1536, n=16, d=96, T=4096) from Caiyun-AI/LoomFormer."""
+    model_name = 'LoomFormerLarge'
+    base_mlp_dim = 3317
+    loom_d_k = 32
+    loom_d_r = 256
+    loom_rope_dim = 24
+    loom_ffn_m_dim = 1539
+    loom_last_ffn_x_dim = 5083
+    loom_embed_write_divisor = 0.0016052833 * math.sqrt(1536 / 1200)
+    loom_pallas_vmem_mib = 48
+    learning_rate = 2.5e-4
+    per_device_batch_size = 8.0   # 16 chips (v5p-32): global batch 128 seqs = 524,288 tok/step
+    steps = 27000
+    learning_rate_schedule_steps = 27000
+    eval_interval = 27000
+
+
+class LoomFormerXL(LoomArchitecture, SplashTunedBlocks1024, TrainXL, Llama2XLProp):
+    """LoomFormer-XL (1,432,396,996 params; L=28, D=1920, n=20, d=96, T=4096) from Caiyun-AI/LoomFormer."""
+    model_name = 'LoomFormerXL'
+    DATASET_VARIANT = 'truepile4096'
+    base_mlp_dim = 4048
+    loom_d_k = 40
+    loom_d_r = 400
+    loom_rope_dim = 24
+    loom_ffn_m_dim = 1827
+    loom_last_ffn_x_dim = 6277
+    loom_embed_write_divisor = 0.0016052833 * math.sqrt(1920 / 1200)
+    loom_pallas_vmem_mib = 63
+    per_device_batch_size = 8.0   # 16 chips (v5p-32): global batch 128 seqs = 524,288 tok/step
+
+
+class LoomFormerXLSiTU(LoomFormerXL):
+    """LoomFormer-XL with SiTU bounded gated FFN (beta1=4.0, beta2=7.0; 1,432,396,996 params)."""
+    model_name = 'LoomFormerXLSiTU'
+    loom_situ_beta1 = 4.0
+    loom_situ_beta2 = 7.0
+
+
+class LoomPythia2p8B(LoomArchitecture, Pythia2p8B):
+    """LoomPythia-2.8B (2,775,190,944 params; L=32, D=2560, n=32, d=80, T=2048) from Caiyun-AI/LoomFormer."""
+    model_name = 'LoomPythia2p8B'
+    decoder_block = 'loom_pythia'
+    loom_backbone = 'pythia'
+    init_method = 'pythia'
+    token_embedding_init_method = '006normal'
+    base_mlp_dim = 7808
+    loom_d_k = 64
+    loom_d_r = 640
+    loom_rope_dim = 20
+    loom_ffn_m_dim = 2944
+    loom_last_ffn_x_dim = 9984
+    loom_embed_write_divisor = 0.0020825863
+    loom_qk_scale_dim = 'qk_dim'
+    loom_write_eps = 1e-6
+    loom_pallas_vmem_mib = 63
+    loom_splash_residual_name = 'bam_splash_residual'
+    remat_policy = 'minimal_save_splash'
+    cast_logits_to_fp32 = True
+    logits_fp32_output_bf16_backward = True
+
+
+class OverheadLoomFormerMediumSpeedProfile(_OverheadSpeedProfile, LoomFormerMedium):
+    """100-step T=4096 speed-profile arm for clean LoomFormerMedium (full remat)."""
+    model_name = 'OverheadLoomFormerMediumSpeedProfile'
+    float32_logits = False
+    record_training_health_metrics = True
+
+
+class OverheadLoomFormerMediumSaveResSpeedProfile(OverheadLoomFormerMediumSpeedProfile):
+    """Paired LoomFormerMedium arm saving Splash residual across remat (full_save_splash)."""
+    model_name = 'OverheadLoomFormerMediumSaveResSpeedProfile'
+    remat_policy = 'full_save_splash'
+    loom_splash_residual_name = 'bam_splash_residual'
+
+

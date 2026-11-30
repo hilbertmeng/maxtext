@@ -14002,6 +14002,8 @@ class DC2MuddLlama2MediumPropRouterFixedPostNormTruePile(
     DC2 adds 3,753,216 parameters; refund 3,754,800 from MLPs.
     Total 433,931,323, -1,584 versus the post-norm parent (433,932,907).
     """
+    # code_commit: a952ea5; UE5a v5p-16 /311560; formal AOT and both-worker FIRST verified.
+    # No QKNorm; see dc_mudd_loom_medium.md for the paired-gain design and accepted budget asymmetry.
     model_name = 'DC2MuddLlama2MediumPropRouterFixedPostNormTruePile'
     attention = 'dot_product_chunk'
     qk_norm = False
@@ -23493,6 +23495,9 @@ class OverheadLoomFormerMediumSaveResSpeedProfile(OverheadLoomFormerMediumSpeedP
 
 class LoomFormerMediumDC2G4R1(LoomFormerMedium):
     """Method 1 (Direct Stacking): LoomFormerMedium + standalone grouped DC2 (G=4, R=1, qk_norm=False; 434,205,412 params)."""
+    # code_commit: ca9128f; UE5a v5p-16 /311561; formal AOT and both-worker FIRST verified.
+    # Startup-only fix recognizes intended rank-up replication; numerical train/eval functions unchanged.
+    # No QKNorm; user chose original V5 SwiGLU as no-DC control, without a clean-parent retrain.
     model_name = 'LoomFormerMediumDC2G4R1'
     qk_norm = False
     loom_attention = 'dc_flash'

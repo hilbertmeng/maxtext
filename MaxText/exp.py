@@ -23324,6 +23324,27 @@ class DC2GlobalMediumPropT4096(_DC2GlobalT4096, Llama2MediumProp):
     bam_partial_rope_nope_dim = 1
 
 
+class DC2G4R1GlobalMediumPropT4096(_DC2GlobalT4096, SplashTunedBlocks1024, Llama2MediumProp):
+    """18-layer Llama2MediumProp + Grouped DC2 (G=4, R=1, qk_norm=False) on Pallas 'dc_flash' (75->80 padded)."""
+    model_name = 'DC2G4R1GlobalMediumPropT4096'
+    attention = 'dc_flash'
+    dc_num_groups = 4
+    dc_dynamic_rank = 1
+    qk_norm = False
+    bam_partial_rope = True
+    bam_partial_rope_nope_dim = 1
+    float32_logits = False
+    record_training_health_metrics = True
+    jax_cache_dir = ''
+
+
+class OverheadMediumPropDC2G4R1SaveResSpeedProfile(_OverheadSpeedProfile, DC2G4R1GlobalMediumPropT4096):
+    """Paired 100-step T=4096 speed-profile arm for Llama2MediumProp + DC2 (G=4, R=1, qk_norm=False, SaveRes)."""
+    model_name = 'OverheadMediumPropDC2G4R1SaveResSpeedProfile'
+    remat_policy = 'full_save_splash'
+    bam_splash_residual_name = 'bam_splash_residual'
+
+
 class OverheadMediumDC2GlobalSpeedProfile(_OverheadSpeedProfile, DC2GlobalMediumPropT4096):
     """Paired 100-step speed-profile arm against OverheadMediumMHASplashSpeedProfile (head_dim=75, T=4096)."""
     model_name = 'OverheadMediumDC2GlobalSpeedProfile'
@@ -23470,12 +23491,12 @@ class OverheadLoomFormerMediumSaveResSpeedProfile(OverheadLoomFormerMediumSpeedP
 
 
 class LoomFormerMediumDC2G4R1(LoomFormerMedium):
-    """Method 1 (Direct Stacking): LoomFormerMedium + standalone grouped DC2 (G=4, R=1; 434,208,760 params)."""
+    """Method 1 (Direct Stacking): LoomFormerMedium + standalone grouped DC2 (G=4, R=1, qk_norm=False; 434,205,412 params)."""
     model_name = 'LoomFormerMediumDC2G4R1'
     loom_attention = 'dc_flash'
     loom_dc_num_groups = 4
     loom_dc_rank = 1
-    loom_dc_qk_norm = True
+    loom_dc_qk_norm = False
     loom_dc_fuse_qknorm = False
     loom_dc_share_xr = False
     loom_dc_use_dd = True
@@ -23485,12 +23506,12 @@ class LoomFormerMediumDC2G4R1(LoomFormerMedium):
 
 
 class LoomFormerMediumFusedDC2G4R1(LoomFormerMedium):
-    """Method 2 (Fused & De-Redundant): LoomFormerMedium + fused grouped DC2 sharing xr & no dd (432,411,640 params)."""
+    """Method 2 (Fused & De-Redundant): LoomFormerMedium + fused grouped DC2 sharing xr & no dd (qk_norm=False; 432,408,292 params)."""
     model_name = 'LoomFormerMediumFusedDC2G4R1'
     loom_attention = 'dc_flash'
     loom_dc_num_groups = 4
     loom_dc_rank = 1
-    loom_dc_qk_norm = True
+    loom_dc_qk_norm = False
     loom_dc_fuse_qknorm = True
     loom_dc_share_xr = True
     loom_dc_use_dd = False

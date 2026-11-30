@@ -74,8 +74,8 @@ class LoomConfig:
   loom_attention: str = "splash"
   loom_dc_num_groups: int = 4
   loom_dc_rank: int = 1
-  loom_dc_qk_norm: bool = True
-  loom_dc_fuse_qknorm: bool = False
+  loom_dc_qk_norm: bool = False
+  loom_dc_fuse_qknorm: bool = True
   loom_dc_share_xr: bool = False
   loom_dc_use_dd: bool = True
 

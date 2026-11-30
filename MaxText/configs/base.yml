@@ -814,8 +814,8 @@ loom_situ_beta2: 0.0
 loom_attention: 'splash' # 'splash' | 'dc_flash' | 'dc_ref'
 loom_dc_num_groups: 4
 loom_dc_rank: 1
-loom_dc_qk_norm: True
-loom_dc_fuse_qknorm: False
+loom_dc_qk_norm: False
+loom_dc_fuse_qknorm: True
 loom_dc_share_xr: False
 loom_dc_use_dd: True
 

@@ -30,6 +30,19 @@ all 15 retained keep steps, TB sync and task resource release were verified.
 Reproduction, forecast checks and complete leases:
 [h_prenorm_qkscale_fp32_300b.md](h_prenorm_qkscale_fp32_300b.md).
 
+## Mudd + DC completed (2026-11-30)
+
+`DC2MuddLlama2MediumPropRouterFixedPostNormTruePile` completed 13,500.
+Its accepted QChunk-to-Pallas/full trajectory excludes the failed SaveRes tail;
+runtime `8df888c` recovered from healthy checkpoint 4000. Final-five direct-parent
+gap is -.05185, MHA-reference gain multiplier 1.56564, far larger than the -.004
+prior despite narrowing over training. Terminal Loom-vs-Mudd paired K=.50943:
+DC retains about half of Loom's original lead. Plain MHA + DC is still training,
+so the final generic-DC-versus-Mudd interaction remains pending. Pallas/full is
++47.8% faster than paired QChunk timing; this derivative is about 30.2% slower
+in throughput than the historical no-DC parent (.482 versus .691 step/s, unpaired). The derivative is 1,584
+parameters below its parent. See [dc_mudd_loom_medium.md](dc_mudd_loom_medium.md).
+
 ## Loom + grouped DC completed (2026-11-30)
 
 `LoomFormerMediumDC2G4R1` completed 13,500 with full remat, no QKNorm,

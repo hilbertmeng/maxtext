@@ -123,3 +123,26 @@ zone switch. All READY intervals (UTC): 11:46:39-16:06:33, 4h19m54s, preempted;
 11:42:14-19:59:38. Sources and final plots are under the task artifact directory,
 `loom-final-*` and `report-loom-final-20261130/`. The report clock now follows
 Mudd's fixed 2k milestones; the remaining two RUNs continue to 13,500.
+
+## Mudd completed 13,500 (2026-11-30)
+
+The accepted trajectory uses original native QChunk through 4000 and Pallas/full
+runtime `8df888c` thereafter. The failed SaveRes tail is excluded. Final five
+windows (12,600 through 13,400) average loss 2.27930968 versus parent 2.33115588,
+gap -0.05184620 and mean MHA-reference gain multiplier 1.56563765. The early
+advantage narrows but remains substantial at completion. This is about 13x the
+pre-run -0.004 expectation. Full-remat Pallas runs about 0.482 step/s: +47.8%
+versus paired QChunk timing, about -30.2% versus the historical parent's 0.691
+(unpaired). Total parameters remain 1,584 below the parent.
+
+The terminal mean paired K is 0.50942795: Loom's lead over Mudd contracts from
+0.08737712 to 0.04450964. The original K~0.98 forecast was wrong because DC
+helped Mudd far more than expected. Loom still leads; this does not show that
+DC eliminates its architectural advantage. The plain-MHA DC control is still
+training and is needed to separate generic DC benefit from extra Mudd synergy.
+
+Checkpoint 13,500/cursor, TensorBoard sync and node/queue absence in UE5a and
+UC1a were verified. P0, no active-zone switch. One chronological READY lease:
+2026-11-30 11:42:41-21:55:20 UTC, 10h12m39s, completed; this includes the retained
+TPU's kernel handoff, numerical-failure pause, replay and recovery. Assignment:
+11:38:41-21:55:20 UTC. The report clock now follows MHA's fixed 2k milestones.

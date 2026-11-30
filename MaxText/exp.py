@@ -14003,7 +14003,10 @@ class DC2MuddLlama2MediumPropRouterFixedPostNormTruePile(
     DC2 adds 3,753,216 parameters; refund 3,754,800 from MLPs.
     Total 433,931,323, -1,584 versus the post-norm parent (433,932,907).
     """
-    # code_commit: 8df888c; UE5a v5p-16 /311560, Pallas/full ~.482 step/s (+47.8% vs QChunk).
+    # code_commit: 8df888c; UE5a v5p-16 /311560; completed 13,500, Pallas/full ~.482 step/s.
+    # vs post-norm parent: large early gain narrowed to final-five gap -.05185;
+    # MHA-reference gain multiplier 1.56564 (12.6k-13.4k). Speed +47.8% vs QChunk,
+    # ~-30.2% vs parent's ~.691 (unpaired); -1,584 parameters. CP/cursor/TB/teardown verified.
     # Resumed healthy pre-switch CP4000 after SaveRes failure; see dc_save_res_numerical_failure.md.
     # No QKNorm; see dc_mudd_loom_medium.md for the paired-gain design and accepted budget asymmetry.
     model_name = 'DC2MuddLlama2MediumPropRouterFixedPostNormTruePile'

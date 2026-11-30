@@ -23,6 +23,8 @@ from jax.ad_checkpoint import checkpoint_name
 import jax.numpy as jnp
 
 import common_types
+from layers import dc
+from layers import dc_pallas
 from layers import embeddings
 from layers import linears
 from layers import loom_pallas
@@ -68,6 +70,14 @@ class LoomConfig:
   loom_init_std: float = 0.006
   loom_situ_beta1: float = 0.0
   loom_situ_beta2: float = 0.0
+  # Optional DCMHA horizontal composition (`'splash'` | `'dc_flash'` | `'dc_ref'`)
+  loom_attention: str = "splash"
+  loom_dc_num_groups: int = 4
+  loom_dc_rank: int = 1
+  loom_dc_qk_norm: bool = True
+  loom_dc_fuse_qknorm: bool = False
+  loom_dc_share_xr: bool = False
+  loom_dc_use_dd: bool = True
 
   @classmethod
   def from_config(cls, cfg: Any) -> "LoomConfig":
@@ -98,6 +108,15 @@ class LoomConfig:
         and math.isfinite(self.loom_situ_beta2) and self.loom_situ_beta2 > 0
     ):
       raise ValueError("SiTU requires both loom_situ_beta1 and loom_situ_beta2 to be finite positive numbers")
+    if self.loom_attention not in ("splash", "dc_flash", "dc_ref"):
+      raise ValueError(f"loom_attention must be 'splash', 'dc_flash', or 'dc_ref', got {self.loom_attention!r}")
+    if self.loom_attention != "splash":
+      if self.loom_dc_num_groups <= 0 or num_heads % self.loom_dc_num_groups != 0:
+        raise ValueError(
+            f"num_query_heads ({num_heads}) must be divisible by loom_dc_num_groups ({self.loom_dc_num_groups})"
+        )
+      if self.loom_dc_rank <= 0:
+        raise ValueError(f"loom_dc_rank must be positive, got {self.loom_dc_rank}")
 
 
 # ==============================================================================
@@ -420,6 +439,60 @@ class LoomEmbedWrite(nn.Module):
 # ==============================================================================
 
 
+class LoomSharedXrDCProj(nn.Module):
+  """Projects grouped DC2 `(pre_w1, pre_w2, post_w1, post_w2)` directly from Loom's `xr` bottleneck."""
+
+  config: Any
+  loom_cfg: LoomConfig
+  up_lead_axis: Optional[str] = "embed"
+
+  def setup(self):
+    cfg, lc = self.config, self.loom_cfg
+    n, D = cfg.num_query_heads, cfg.emb_dim
+    G, R, d_r = lc.loom_dc_num_groups, lc.loom_dc_rank, lc.loom_d_r
+    M = n // G
+    # Match step-0 cross-head perturbation std (~0.0034) of standalone `DynamicWeightProjection`
+    w_std = 0.16 / ((M + R) * math.sqrt(d_r))
+    self.W_dc = dense_proj(
+        (G * 4 * R, M),
+        nn.initializers.normal(w_std),
+        (self.up_lead_axis, None, "kv"),
+        cfg,
+        in_features=d_r,
+        use_bias=True,
+        name="W_dc",
+    )
+    if lc.loom_dc_use_dd:
+      dd_std = math.sqrt(2.0 / (D + M)) * 0.005
+      self.dd = dense_proj(
+          (G, 2 * M),
+          nn.initializers.normal(dd_std),
+          ("embed", None, "kv"),
+          cfg,
+          name="dd",
+      )
+
+  def unpack_raw(self, raw_w: Array, dd_raw: Optional[Array] = None):
+    cfg, lc = self.config, self.loom_cfg
+    G, R = lc.loom_dc_num_groups, lc.loom_dc_rank
+    M = cfg.num_query_heads // G
+    eps = float(cfg.normalization_layer_epsilon)
+    raw_6d = raw_w.reshape(raw_w.shape[:2] + (G, 4, R, M))
+    pre_w1_raw, post_w1_raw, pre_w2, post_w2 = [jnp.squeeze(t, axis=3) for t in jnp.split(raw_6d, 4, axis=3)]
+    pre_w1 = rms_norm_unit(pre_w1_raw, eps)
+    post_w1 = rms_norm_unit(post_w1_raw, eps)
+    if not lc.loom_dc_use_dd:
+      return (pre_w1, pre_w2, None), (post_w1, post_w2, None)
+    dd_act = nn.tanh(dd_raw)
+    pre_dd, post_dd = jnp.split(dd_act, 2, axis=-1)
+    return (pre_w1, pre_w2, pre_dd), (post_w1, post_w2, post_dd)
+
+  def __call__(self, x: Array, xr: Array):
+    raw_w = self.W_dc(xr)
+    dd_raw = self.dd(x) if self.loom_cfg.loom_dc_use_dd else None
+    return self.unpack_raw(raw_w, dd_raw)
+
+
 class LoomMHA(nn.Module):
   """Loom Multi-Head Attention sub-layer on Llama backbone (Paper Section 3.2 Eqs. 5-8)."""
 
@@ -459,25 +532,90 @@ class LoomMHA(nn.Module):
     self.W_o = dense_proj(cfg.emb_dim, loom_init, ("heads", "kv", "embed"), cfg,
                           in_features=(n, d), axis=(-2, -1), name="W_o")
 
+    if lc.loom_attention != "splash":
+      if lc.loom_dc_qk_norm:
+        self.q_norm_scale = self.param(
+            "q_norm_scale", nn.with_logical_partitioning(nn.initializers.ones, ("norm",)),
+            (d + r_dim,), cfg.weight_dtype,
+        )
+        self.k_norm_scale = self.param(
+            "k_norm_scale", nn.with_logical_partitioning(nn.initializers.ones, ("norm",)),
+            (d + r_dim,), cfg.weight_dtype,
+        )
+      if lc.loom_dc_share_xr:
+        self.dc_proj = LoomSharedXrDCProj(config=cfg, loom_cfg=lc, up_lead_axis=up_lead, name="dc_proj")
+      else:
+        G, R = lc.loom_dc_num_groups, lc.loom_dc_rank
+        M = n // G
+        dyn_w_hid = M * R * 2
+        self.q_dyn_w_proj = dc.DynamicWeightProjection(
+            config=cfg,
+            n_splits=2,
+            num_heads=n,
+            num_groups=G,
+            input_dim=cfg.emb_dim,
+            dynamic_w_init=math.sqrt(1.0 / dyn_w_hid) * 2.0 / (M + R) * 0.01,
+            dynamic_d_init=(math.sqrt(2.0 / (cfg.emb_dim + M)) * 0.005) if lc.loom_dc_use_dd else None,
+            dynamic_squeeze_ratio=max(1, M // R),
+            dynamic_rank=R,
+            dynamic_w_hidden_dim=dyn_w_hid,
+            deterministic=True,
+            dynamic_dropout_rate=0.0,
+            name="q_dyn_w_proj",
+        )
+
     if self.write_M:
       self.W_w1 = dense_proj(d_r, loom_init, ("embed", None), cfg, name="W_w1")
       self.m_write = MWrite(config=cfg, loom_cfg=lc, up_lead_axis=up_lead, name="m_write")
 
-  def attend(self, q: Array, k: Array, v: Array, segment_ids, window: int, seq_minor_default: bool) -> Array:
-    return strict_causal_attention(q, k, v, segment_ids, self.config, self.loom_cfg, self.mesh, window, seq_minor_default)
+  def compute_dc_args(self, x: Array, xr: Array):
+    lc = self.loom_cfg
+    if lc.loom_dc_share_xr:
+      return self.dc_proj(x, xr)
+    if lc.loom_dc_use_dd:
+      return self.q_dyn_w_proj(x)
+    # Standalone `DynamicWeightProjection` without `dd` (`dynamic_d_init=None`)
+    raise ValueError("loom_dc_share_xr=False requires loom_dc_use_dd=True in standalone DynamicWeightProjection")
+
+  def attend(self, q: Array, k: Array, v: Array, segment_ids, window: int,
+             seq_minor_default: bool, dc_args=None) -> Array:
+    cfg, lc = self.config, self.loom_cfg
+    if lc.loom_attention == "splash":
+      return strict_causal_attention(q, k, v, segment_ids, cfg, lc, self.mesh, window, seq_minor_default)
+    pre_args, post_args = dc_args
+    seg = None if lc.loom_splash_ignore_segments else segment_ids
+    res_name = lc.loom_splash_residual_name or None
+    if lc.loom_attention == "dc_ref":
+      dot_prec = lax.Precision.HIGHEST if getattr(cfg, "matmul_precision", "") == "highest" else None
+      return dc_pallas._reference_dc2_attention(
+          q, k, v, pre_args, post_args, seg_ids=seg, dot_prec=dot_prec, strictly_causal=True,
+      )
+    return dc_pallas.dc2_flash_attention(
+        q, k, v, pre_args, post_args,
+        decoder_segment_ids=seg,
+        config=cfg,
+        mesh=self.mesh,
+        strictly_causal=True,
+        residual_checkpoint_name=res_name,
+    )
 
   def __call__(self, x: Array, positions: Array, segment_ids, M_in: Array, window: int):
     cfg, lc = self.config, self.loom_cfg
+    d = cfg.head_dim
+    use_dc = lc.loom_attention != "splash"
+    fuse_qknorm = bool(use_dc and lc.loom_dc_qk_norm and lc.loom_dc_fuse_qknorm)
+
     x = nn.with_logical_constraint(x, ("activation_batch", "activation_length", "activation_embed"))
     if lc.loom_pallas and is_tpu_target(cfg, self.mesh):
       valid = m_shift_valid_mask(x.shape, segment_ids, positions)
       return loom_pallas.mha_forward(
           self, x, positions, segment_ids, M_in, window,
-          use_qk_norm=False, logit_scale_dim=cfg.head_dim, valid_shift_mask=valid,
+          use_qk_norm=fuse_qknorm, logit_scale_dim=d, valid_shift_mask=valid,
       )
 
     # 1. Vertical reads from shifted & normalized matrix memory M (Paper Eqs. 5, 7)
-    M_tilde = m_norm(self.m_shift(M_in, x, segment_ids, positions), float(cfg.normalization_layer_epsilon))
+    eps = float(cfg.normalization_layer_epsilon)
+    M_tilde = m_norm(self.m_shift(M_in, x, segment_ids, positions), eps)
     xr = nn.gelu(self.W_r1(x))                                                # btD,Dm->btm
     q_tilde = self.read_q(M_tilde, x, xr, self.c_qk[0])                       # btnk,btkd->btnd
     k_tilde = self.read_k(M_tilde, x, xr, self.c_qk[0])                       # btnk,btkd->btnd
@@ -485,18 +623,29 @@ class LoomMHA(nn.Module):
     v = self.read_v(M_tilde, x, xr, self.c_vo[0])                             # btnk,btkd->btnd
 
     # 2. Vector-stream RoPE coordinates concatenated onto M-read Q/K (Paper Eq. 7)
-    qr = self.rotary_q(self.W_q(x), positions)                                # btD,D(nr)->btnr
-    kr = self.rotary_k(self.W_k(x), positions)                                # btD,D(nr)->btnr
-    q = jnp.concatenate((q_tilde, qr), axis=-1)                               # btnd,btnr->btnh (h = d + r)
-    k = jnp.concatenate((k_tilde, kr), axis=-1)                               # btnd,btnr->btnh
+    qr_raw, kr_raw = self.W_q(x), self.W_k(x)                                 # btD,D(nr)->btnr
+    if fuse_qknorm:
+      q = rms_norm_unit(jnp.concatenate((q_tilde, qr_raw), axis=-1), eps) * jnp.asarray(self.q_norm_scale, cfg.dtype)
+      k = rms_norm_unit(jnp.concatenate((k_tilde, kr_raw), axis=-1), eps) * jnp.asarray(self.k_norm_scale, cfg.dtype)
+      q = jnp.concatenate((q[..., :d], self.rotary_q(q[..., d:], positions)), axis=-1)
+      k = jnp.concatenate((k[..., :d], self.rotary_k(k[..., d:], positions)), axis=-1)
+    else:
+      qr = self.rotary_q(qr_raw, positions)
+      kr = self.rotary_k(kr_raw, positions)
+      q = jnp.concatenate((q_tilde, qr), axis=-1)                             # btnd,btnr->btnh (h = d + r)
+      k = jnp.concatenate((k_tilde, kr), axis=-1)                             # btnd,btnr->btnh
+      if use_dc and lc.loom_dc_qk_norm:
+        q = rms_norm_unit(q, eps) * jnp.asarray(self.q_norm_scale, cfg.dtype)
+        k = rms_norm_unit(k, eps) * jnp.asarray(self.k_norm_scale, cfg.dtype)
 
     q = nn.with_logical_constraint(q, ("activation_kv_batch", "activation_length", "activation_kv_heads", "activation_kv_head_dim"))
     k = nn.with_logical_constraint(k, ("activation_kv_batch", "activation_length", "activation_kv_heads", "activation_kv_head_dim"))
     v = nn.with_logical_constraint(v, ("activation_kv_batch", "activation_length", "activation_kv_heads", "activation_kv_head_dim"))
 
     # 3. Strictly causal horizontal attention + local bypass o_m, then write back to M (Paper Eq. 8)
-    q_scaled = q / jnp.sqrt(jnp.asarray(cfg.head_dim, cfg.dtype))
-    o = o_m + self.attend(q_scaled, k, v, segment_ids, window, seq_minor_default=True)  # btnd
+    dc_args = self.compute_dc_args(x, xr) if use_dc else None
+    q_scaled = q / jnp.sqrt(jnp.asarray(d, cfg.dtype))
+    o = o_m + self.attend(q_scaled, k, v, segment_ids, window, seq_minor_default=True, dc_args=dc_args)  # btnd
     o = nn.with_logical_constraint(o, ("activation_batch", "activation_length", "activation_heads", "activation_kv"))
     dx = self.W_o(o)                                                          # btnd,(nd)D->btD
 

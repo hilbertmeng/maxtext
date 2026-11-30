@@ -42,6 +42,8 @@ import train
 
 PAPER_PARAM_COUNTS = {
     "LoomFormerMedium": 432_112_228,
+    "LoomFormerMediumDC2G4R1": 434_208_760,
+    "LoomFormerMediumFusedDC2G4R1": 432_411_640,
     "LoomFormerLarge": 777_849_500,
     "LoomFormerXL": 1_432_396_996,
     "LoomFormerXLSiTU": 1_432_396_996,
@@ -119,7 +121,11 @@ class LoomFormerMergeTest(unittest.TestCase):
         wd_tree = train.get_wd_tree(cfg, params)
         self.assertIsNotNone(wd_tree)
         flat_wd = jax.tree_util.tree_leaves_with_path(wd_tree)
-        zero_wd_suffixes = ("scale", "bias", "b_rg", "b_rg_bar", "b_wg", "b_sg", "c_qk", "c_vo", "q_norm_scale", "k_norm_scale")
+        zero_wd_suffixes = (
+            "scale", "bias", "w1_bias", "w2_bias",
+            "b_rg", "b_rg_bar", "b_wg", "b_sg",
+            "c_qk", "c_vo", "q_norm_scale", "k_norm_scale",
+        )
         for path, wd_val in flat_wd:
           leaf_name = path[-1].key
           should_be_zero = leaf_name in zero_wd_suffixes
@@ -170,6 +176,48 @@ class LoomFormerMergeTest(unittest.TestCase):
             "per_device_batch_size=2",
             "loom_pallas=False",
             "loom_splash=False",
+        ]),
+        ("loom_dc2_direct", [
+            "exp_name=LoomFormerMediumDC2G4R1",
+            "base_emb_dim=128",
+            "base_num_query_heads=4",
+            "base_num_kv_heads=4",
+            "head_dim=32",
+            "base_mlp_dim=256",
+            "base_num_decoder_layers=3",
+            "vocab_size=256",
+            "loom_d_k=8",
+            "loom_d_r=64",
+            "loom_rope_dim=8",
+            "loom_ffn_m_dim=128",
+            "loom_last_ffn_x_dim=320",
+            "loom_dc_num_groups=2",
+            "loom_dc_rank=1",
+            "max_target_length=128",
+            "per_device_batch_size=2",
+            "loom_pallas=False",
+            "loom_attention=dc_ref",
+        ]),
+        ("loom_dc2_fused", [
+            "exp_name=LoomFormerMediumFusedDC2G4R1",
+            "base_emb_dim=128",
+            "base_num_query_heads=4",
+            "base_num_kv_heads=4",
+            "head_dim=32",
+            "base_mlp_dim=256",
+            "base_num_decoder_layers=3",
+            "vocab_size=256",
+            "loom_d_k=8",
+            "loom_d_r=64",
+            "loom_rope_dim=8",
+            "loom_ffn_m_dim=128",
+            "loom_last_ffn_x_dim=320",
+            "loom_dc_num_groups=2",
+            "loom_dc_rank=1",
+            "max_target_length=128",
+            "per_device_batch_size=2",
+            "loom_pallas=False",
+            "loom_attention=dc_ref",
         ]),
     ]
     for label, overrides in cases:
@@ -222,32 +270,43 @@ class LoomFormerMergeTest(unittest.TestCase):
         for leaf in jax.tree_util.tree_leaves(max_utils.unbox_logicallypartioned(next_state.params)):
           self.assertTrue(bool(jnp.all(jnp.isfinite(leaf))))
 
-  @unittest.skipUnless(jax.default_backend() == "tpu", "TPU Pallas + Splash parity runs only on TPU")
+  @unittest.skipUnless(jax.default_backend() == "tpu", "TPU Pallas + Splash/DC2 parity runs only on TPU")
   def test_tpu_pallas_vs_pure_jax_parity(self):
-    for exp_name in ("LoomFormerMedium", "LoomPythia2p8B"):
+    for exp_name in ("LoomFormerMedium", "LoomFormerMediumDC2G4R1", "LoomFormerMediumFusedDC2G4R1", "LoomPythia2p8B"):
       with self.subTest(exp_name=exp_name):
+        is_dc = "DC2" in exp_name
         common = [
             f"exp_name={exp_name}",
             "base_emb_dim=256",
-            "base_num_query_heads=2",
-            "base_num_kv_heads=2",
-            "head_dim=128",
+            "base_num_query_heads=4",
+            "base_num_kv_heads=4",
+            "head_dim=64",
             "base_mlp_dim=512",
             "base_num_decoder_layers=3",
             "vocab_size=512",
-            "loom_d_k=32",
+            "loom_d_k=8" if is_dc else "loom_d_k=32",
             "loom_d_r=128",
-            "loom_rope_dim=32",
+            "loom_rope_dim=16",
             "loom_ffn_m_dim=256",
             "loom_last_ffn_x_dim=640",
+            "loom_dc_num_groups=2",
+            "loom_dc_rank=1",
+            "dc_grouped_block_q=128",
+            "dc_grouped_block_kv=256",
+            "dc_grouped_block_kv_compute=128",
+            "dc_grouped_bwd_block_q=128",
+            "dc_grouped_bwd_block_kv=256",
+            "dc_grouped_bwd_block_kv_compute=128",
             "max_target_length=256",
             "per_device_batch_size=2",
             "dtype=bfloat16",
             "weight_dtype=float32",
             "remat_policy=full",
         ]
-        cfg_ref = _init_cfg(self._tmp.name, common + ["loom_pallas=False", "loom_splash=False"])
-        cfg_tpu = _init_cfg(self._tmp.name, common + ["loom_pallas=True", "loom_splash=True"])
+        ref_extra = ["loom_pallas=False", "loom_attention=dc_ref"] if is_dc else ["loom_pallas=False", "loom_splash=False"]
+        tpu_extra = ["loom_pallas=True", "loom_attention=dc_flash"] if is_dc else ["loom_pallas=True", "loom_splash=True"]
+        cfg_ref = _init_cfg(self._tmp.name, common + ref_extra)
+        cfg_tpu = _init_cfg(self._tmp.name, common + tpu_extra)
 
         model_ref, mesh = _make_model_and_mesh(cfg_ref)
         model_tpu, _ = _make_model_and_mesh(cfg_tpu)

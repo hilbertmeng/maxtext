@@ -53,13 +53,20 @@ def _pad8(n: int) -> int:
   return ((n + 7) // 8) * 8
 
 
-def pack_dc2_pre_weights(qw1: jax.Array, qw2: jax.Array, qdd: jax.Array) -> jax.Array:
-  """Packs (qw1 [B,T,G,R,M], qw2 [B,T,G,R,M], 1+qdd [B,T,G,M]) into [B, G, W_PAD, T] FP32."""
+def pack_dc2_pre_weights(
+    qw1: jax.Array,
+    qw2: jax.Array,
+    qdd: Optional[jax.Array] = None,
+) -> jax.Array:
+  """Packs `(qw1 [B,T,G,R,M], qw2 [B,T,G,R,M], optional 1+qdd [B,T,G,M])` into `[B, G, W_PAD, T]` FP32."""
   b, t, g, r, m = qw1.shape
   w1 = qw1.astype(F32).transpose(0, 2, 3, 4, 1).reshape(b, g, r * m, t)
   w2 = qw2.astype(F32).transpose(0, 2, 3, 4, 1).reshape(b, g, r * m, t)
-  d1 = (1.0 + qdd.astype(F32)).transpose(0, 2, 3, 1)  # [B, G, M, T]
-  cat = jnp.concatenate([w1, w2, d1], axis=2)        # [B, G, (2R+1)*M, T]
+  parts = [w1, w2]
+  if qdd is not None:
+    d1 = (1.0 + qdd.astype(F32)).transpose(0, 2, 3, 1)  # [B, G, M, T]
+    parts.append(d1)
+  cat = jnp.concatenate(parts, axis=2)                  # [B, G, (2R (+1))*M, T]
   pad = _pad8(cat.shape[2]) - cat.shape[2]
   return jnp.pad(cat, ((0, 0), (0, 0), (0, pad), (0, 0))) if pad else cat
 
@@ -76,13 +83,13 @@ def _reference_dc2_attention(
     q: jax.Array,
     k: jax.Array,
     v: jax.Array,
-    pre_args: tuple[jax.Array, jax.Array, jax.Array],
-    post_args: tuple[jax.Array, jax.Array, jax.Array],
+    pre_args: tuple[jax.Array, jax.Array, Optional[jax.Array]],
+    post_args: tuple[jax.Array, jax.Array, Optional[jax.Array]],
     seg_ids: Optional[jax.Array] = None,
     dot_prec: Any = None,
     strictly_causal: bool = False,
 ) -> jax.Array:
-  """Exact chunked pure-JAX reference for arbitrary `(G, R, D_qk, D_v)` and `strictly_causal`."""
+  """Exact chunked pure-JAX reference for arbitrary `(G, R, D_qk, D_v)`, `use_dd`, and `strictly_causal`."""
   b, t, h, d_qk = q.shape
   d_v = v.shape[-1]
   g = pre_args[0].shape[2]
@@ -91,11 +98,13 @@ def _reference_dc2_attention(
   kg = k.reshape(b, t, g, m, d_qk).astype(F32)
   vg = v.reshape(b, t, g, m, d_v)
 
-  def _apply_chp(x: jax.Array, args_slice: tuple[jax.Array, jax.Array, jax.Array]) -> jax.Array:
-    w1, w2, dd = [a.astype(F32) for a in args_slice]
+  def _apply_chp(x: jax.Array, args_slice: tuple[jax.Array, jax.Array, Optional[jax.Array]]) -> jax.Array:
+    w1, w2, dd = args_slice[0].astype(F32), args_slice[1].astype(F32), args_slice[2]
     hid = jnp.einsum("bgmcs,bcgim->bgics", x, w1, precision=dot_prec, preferred_element_type=F32)
     out = jnp.einsum("bgics,bcgim->bgmcs", hid, w2, precision=dot_prec, preferred_element_type=F32)
-    return x * (1.0 + dd.transpose(0, 2, 3, 1)[:, :, :, :, None]) + out
+    if dd is None:
+      return x + out
+    return x * (1.0 + dd.astype(F32).transpose(0, 2, 3, 1)[:, :, :, :, None]) + out
 
   cs = min(256, t)
   outs = []
@@ -106,8 +115,8 @@ def _reference_dc2_attention(
       outs.append(jnp.zeros((b, q1 - q0, g, m, d_v), dtype=v.dtype))
       continue
     s_chunk = jnp.einsum("bcgmd,bsgmd->bgmcs", qg[:, q0:q1], kg[:, :s_end], precision=dot_prec, preferred_element_type=F32)
-    pre_slice = tuple(a[:, q0:q1] for a in pre_args)
-    post_slice = tuple(a[:, q0:q1] for a in post_args)
+    pre_slice = tuple(None if a is None else a[:, q0:q1] for a in pre_args)
+    post_slice = tuple(None if a is None else a[:, q0:q1] for a in post_args)
     s_tilde = _apply_chp(s_chunk, pre_slice)
 
     q_idx = jnp.arange(q0, q1)[:, None]
@@ -231,10 +240,11 @@ def _make_tpu_dc2_kernels(
     vmem_mib: int,
     use_segment_ids: bool,
     strictly_causal: bool = False,
+    use_dd: bool = True,
     dot_prec: Any = None,
     interpret: bool = False,
 ):
-  """Builds unified group-parallel Pallas callables for arbitrary `(G, M, R, D_qk, D_v)`."""
+  """Builds unified group-parallel Pallas callables for arbitrary `(G, M, R, D_qk, D_v, use_dd)`."""
   G, M, R = num_groups, group_heads, rank
   D_qk, D_v = qk_dim, v_dim
   MD_qk, MD_v = M * D_qk, M * D_v
@@ -246,7 +256,7 @@ def _make_tpu_dc2_kernels(
     raise ValueError("block_kv must be a multiple of block_kv_compute.")
 
   M_PAD = _pad8(M)
-  W_ACT = (2 * R + 1) * M
+  W_ACT = (2 * R + (1 if use_dd else 0)) * M
   W_PAD = _pad8(W_ACT)
   W1_ACT = R * M
   W1_PAD = _pad8(W1_ACT)
@@ -296,8 +306,9 @@ def _make_tpu_dc2_kernels(
       k_idx_ref, v_idx_ref, mode_ref,
       q_ref, k_ref, v_ref, wpre_ref, w1post_ref, q_seg_ref, k_seg_ref,
       obar_ref, gr_ref, lse_ref,
-      m_s_ref, l_s_ref, obar_s_ref, gr_s_ref, qhat_s_ref, qw_s_ref,
+      m_s_ref, l_s_ref, obar_s_ref, gr_s_ref, qw_s_ref, *opt_qhat_refs,
   ):
+    qhat_s_ref = opt_qhat_refs[0] if use_dd else None
     q_idx, step_idx = pl.program_id(2), pl.program_id(3)
     width = mode_ref.shape[1]
 
@@ -309,7 +320,8 @@ def _make_tpu_dc2_kernels(
       gr_s_ref[...] = jnp.zeros_like(gr_s_ref)
       qf = q_ref[...].astype(F32)
       wpre = wpre_ref[...]
-      qhat_s_ref[...] = (qf * wpre[2 * R * M : (2 * R + 1) * M][:, None, :]).astype(q_ref.dtype)
+      if use_dd:
+        qhat_s_ref[...] = (qf * wpre[2 * R * M : (2 * R + 1) * M][:, None, :]).astype(q_ref.dtype)
       qw_list = [
           (qf * wpre[r * M : (r + 1) * M][:, None, :]).reshape(MD_qk, bq).astype(q_ref.dtype)
           for r in range(R)
@@ -322,7 +334,8 @@ def _make_tpu_dc2_kernels(
     @pl.when((md == 1) | (md == 2))
     def _pass1():
       wpre = wpre_ref[...]
-      qhat, qw_all = qhat_s_ref[...], qw_s_ref[...]
+      qhat = qhat_s_ref[...] if use_dd else q_ref[...]
+      qw_all = qw_s_ref[...]
 
       def sub_p1(sub, _):
         k_sub = k_ref[:, :, pl.ds(sub * ckv, ckv)]
@@ -345,7 +358,8 @@ def _make_tpu_dc2_kernels(
     @pl.when(md >= 3)
     def _pass2():
       wpre, w1post = wpre_ref[...], w1post_ref[...]
-      qhat, qw_all = qhat_s_ref[...], qw_s_ref[...]
+      qhat = qhat_s_ref[...] if use_dd else q_ref[...]
+      qw_all = qw_s_ref[...]
       mask_mode = jnp.where((md == 3) | (md == 5), 1, 2)
 
       def sub_p2(sub, _):
@@ -417,9 +431,8 @@ def _make_tpu_dc2_kernels(
                 pltpu.VMEM((M_PAD, bq), F32),
                 pltpu.VMEM((M, D_v, bq), F32),
                 pltpu.VMEM((R, MD_v, bq), F32),
-                pltpu.VMEM((M, D_qk, bq), qg.dtype),
                 pltpu.VMEM((R, MD_qk, bq), qg.dtype),
-            ],
+            ] + ([pltpu.VMEM((M, D_qk, bq), qg.dtype)] if use_dd else []),
             grid=(B, G, nq, 2 * nkv),
         ),
         out_shape=[
@@ -436,8 +449,9 @@ def _make_tpu_dc2_kernels(
   def _bwd_lean_dw1_kernel(
       kv_idx_ref, run_mask_ref,
       q_ref, k_ref, v_ref, dgr_ref, wpre_ref, lse_ref, q_seg_ref, k_seg_ref,
-      dw1_ref, dw1_s_ref, qhat_s_ref, qw_s_ref,
+      dw1_ref, dw1_s_ref, qw_s_ref, *opt_qhat_refs,
   ):
+    qhat_s_ref = opt_qhat_refs[0] if use_dd else None
     q_idx, step_idx = pl.program_id(2), pl.program_id(3)
     nkv = run_mask_ref.shape[1]
 
@@ -446,7 +460,8 @@ def _make_tpu_dc2_kernels(
       dw1_s_ref[...] = jnp.zeros_like(dw1_s_ref)
       qf = q_ref[...].astype(F32)
       wpre = wpre_ref[...]
-      qhat_s_ref[...] = (qf * wpre[2 * R * M : (2 * R + 1) * M][:, None, :]).astype(q_ref.dtype)
+      if use_dd:
+        qhat_s_ref[...] = (qf * wpre[2 * R * M : (2 * R + 1) * M][:, None, :]).astype(q_ref.dtype)
       qw_list = [
           (qf * wpre[r * M : (r + 1) * M][:, None, :]).reshape(MD_qk, bwd_bq).astype(q_ref.dtype)
           for r in range(R)
@@ -459,7 +474,8 @@ def _make_tpu_dc2_kernels(
     @pl.when(mode > 0)
     def _body():
       wpre, lse, dgr = wpre_ref[...], lse_ref[...][:M, :], dgr_ref[...]
-      qhat, qw_all = qhat_s_ref[...], qw_s_ref[...]
+      qhat = qhat_s_ref[...] if use_dd else q_ref[...]
+      qw_all = qw_s_ref[...]
 
       def sub_step(sub, _):
         sl = pl.ds(sub * bwd_ckv, bwd_ckv)
@@ -517,7 +533,7 @@ def _make_tpu_dc2_kernels(
       qf = q.astype(F32)
       wpre, w1post = wpre_ref[...], w1post_ref[...]
       lse, delta = lse_ref[...][:M, :], delta_ref[...][:M, :]
-      qhat = (qf * wpre[2 * R * M : (2 * R + 1) * M][:, None, :]).astype(q.dtype)
+      qhat = (qf * wpre[2 * R * M : (2 * R + 1) * M][:, None, :]).astype(q.dtype) if use_dd else q
       qw_all = [
           (qf * wpre[r * M : (r + 1) * M][:, None, :]).reshape(MD_qk, bwd_bq).astype(q.dtype)
           for r in range(R)
@@ -550,7 +566,7 @@ def _make_tpu_dc2_kernels(
 
         dk_step = _dot(qhat, ds_tilde.astype(qhat.dtype), (((2,), (2,)), ((0,), (0,))))
         dqhat_sub = _dot(k_sub, ds_tilde.astype(k_sub.dtype), (((2,), (1,)), ((0,), (0,))))
-        dq_sub = dqhat_sub * wpre[2 * R * M : (2 * R + 1) * M][:, None, :]
+        dq_sub = dqhat_sub * wpre[2 * R * M : (2 * R + 1) * M][:, None, :] if use_dd else dqhat_sub
         dw1_list, dw2_list = [], []
         for r in range(R):
           dw2_list.append(jnp.sum(ds_tilde * hs[r][None, :, :], axis=1))
@@ -561,9 +577,12 @@ def _make_tpu_dc2_kernels(
           dq_sub = dq_sub + dqwr * wpre[r * M : (r + 1) * M][:, None, :]
 
         dk_s_ref[:, :, sl] = dk_s_ref[:, :, sl] + dk_step
-        ddd = jnp.sum(dqhat_sub * qf, axis=1)
         dq_s_ref[...] = dq_s_ref[...] + dq_sub
-        dwp = jnp.concatenate(dw1_list + dw2_list + [ddd], axis=0)
+        if use_dd:
+          ddd = jnp.sum(dqhat_sub * qf, axis=1)
+          dwp = jnp.concatenate(dw1_list + dw2_list + [ddd], axis=0)
+        else:
+          dwp = jnp.concatenate(dw1_list + dw2_list, axis=0)
         if W_PAD > W_ACT:
           dwp = jnp.pad(dwp, ((0, W_PAD - W_ACT), (0, 0)))
         dwpre_part_ref[...] = dwpre_part_ref[...] + dwp
@@ -610,9 +629,8 @@ def _make_tpu_dc2_kernels(
             out_specs=w1_spec,
             scratch_shapes=[
                 pltpu.VMEM((W1_PAD, bwd_bq), F32),
-                pltpu.VMEM((M, D_qk, bwd_bq), qg.dtype),
                 pltpu.VMEM((R, MD_qk, bwd_bq), qg.dtype),
-            ],
+            ] + ([pltpu.VMEM((M, D_qk, bwd_bq), qg.dtype)] if use_dd else []),
             grid=(B, G, nq, nkv),
         ),
         out_shape=jax.ShapeDtypeStruct((B, G, W1_PAD, T), F32),
@@ -680,8 +698,8 @@ def dc2_flash_attention(
     query: jax.Array,
     key: jax.Array,
     value: jax.Array,
-    pre_q_dw_args: tuple[jax.Array, jax.Array, jax.Array],
-    post_q_dw_args: tuple[jax.Array, jax.Array, jax.Array],
+    pre_q_dw_args: tuple[jax.Array, jax.Array, Optional[jax.Array]],
+    post_q_dw_args: tuple[jax.Array, jax.Array, Optional[jax.Array]],
     decoder_segment_ids: Optional[jax.Array] = None,
     config: Any = None,
     mesh: Optional[jax.sharding.Mesh] = None,
@@ -759,6 +777,10 @@ def dc2_flash_attention(
   if v_dim_pad > v_dim_orig:
     value = jnp.pad(value, ((0, 0), (0, 0), (0, 0), (0, v_dim_pad - v_dim_orig)))
 
+  use_dd = pre_q_dw_args[2] is not None
+  if use_dd != (post_q_dw_args[2] is not None):
+    raise ValueError("pre_q_dw_args[2] (pre_dd) and post_q_dw_args[2] (post_dd) must both be provided or both None.")
+
   fwd_local, bwd_local = _make_tpu_dc2_kernels(
       num_groups=num_groups,
       group_heads=group_heads,
@@ -774,6 +796,7 @@ def dc2_flash_attention(
       vmem_mib=vmem_mib,
       use_segment_ids=decoder_segment_ids is not None,
       strictly_causal=strictly_causal,
+      use_dd=use_dd,
       dot_prec=dot_prec,
       interpret=interpret,
   )
@@ -837,8 +860,7 @@ def dc2_flash_attention(
   obar_g, gr_g = _sharded_core(qg_in, kg_in, vg_in, wpre, w1post, decoder_segment_ids)
   obar = obar_g.transpose(0, 4, 1, 2, 3).astype(F32)  # [B, T, G, M, D_v_pad]
   gr = gr_g.transpose(0, 4, 1, 2, 3).reshape(bsz, seq_len, num_groups, rank, group_heads, v_dim_pad).astype(F32)
-  out = obar * (1.0 + post_qdd.astype(F32))[..., None] + jnp.sum(
-      gr * post_qw2.astype(F32)[..., None], axis=3
-  )
+  diag_term = obar * (1.0 + post_qdd.astype(F32))[..., None] if post_qdd is not None else obar
+  out = diag_term + jnp.sum(gr * post_qw2.astype(F32)[..., None], axis=3)
   out = out.reshape(bsz, seq_len, num_heads, v_dim_pad).astype(value.dtype)
   return out[..., :v_dim_orig] if v_dim_pad > v_dim_orig else out

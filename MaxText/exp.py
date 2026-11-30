@@ -23469,3 +23469,59 @@ class OverheadLoomFormerMediumSaveResSpeedProfile(OverheadLoomFormerMediumSpeedP
     loom_splash_residual_name = 'bam_splash_residual'
 
 
+class LoomFormerMediumDC2G4R1(LoomFormerMedium):
+    """Method 1 (Direct Stacking): LoomFormerMedium + standalone grouped DC2 (G=4, R=1; 434,208,760 params)."""
+    model_name = 'LoomFormerMediumDC2G4R1'
+    loom_attention = 'dc_flash'
+    loom_dc_num_groups = 4
+    loom_dc_rank = 1
+    loom_dc_qk_norm = True
+    loom_dc_fuse_qknorm = False
+    loom_dc_share_xr = False
+    loom_dc_use_dd = True
+    dc_share_prepost_dw_hidden = True
+    use_dw_bias = True
+    use_dd_bias = False
+
+
+class LoomFormerMediumFusedDC2G4R1(LoomFormerMedium):
+    """Method 2 (Fused & De-Redundant): LoomFormerMedium + fused grouped DC2 sharing xr & no dd (432,411,640 params)."""
+    model_name = 'LoomFormerMediumFusedDC2G4R1'
+    loom_attention = 'dc_flash'
+    loom_dc_num_groups = 4
+    loom_dc_rank = 1
+    loom_dc_qk_norm = True
+    loom_dc_fuse_qknorm = True
+    loom_dc_share_xr = True
+    loom_dc_use_dd = False
+
+
+class OverheadLoomFormerMediumDC2G4R1SpeedProfile(_OverheadSpeedProfile, LoomFormerMediumDC2G4R1):
+    """100-step T=4096 speed-profile arm for Method 1 (LoomFormerMediumDC2G4R1, full remat)."""
+    model_name = 'OverheadLoomFormerMediumDC2G4R1SpeedProfile'
+    float32_logits = False
+    record_training_health_metrics = True
+
+
+class OverheadLoomFormerMediumDC2G4R1SaveResSpeedProfile(OverheadLoomFormerMediumDC2G4R1SpeedProfile):
+    """Paired Method 1 arm saving DC2 (O_bar, G_r, LSE) across remat (full_save_splash)."""
+    model_name = 'OverheadLoomFormerMediumDC2G4R1SaveResSpeedProfile'
+    remat_policy = 'full_save_splash'
+    loom_splash_residual_name = 'bam_splash_residual'
+
+
+class OverheadLoomFormerMediumFusedDC2G4R1SpeedProfile(_OverheadSpeedProfile, LoomFormerMediumFusedDC2G4R1):
+    """100-step T=4096 speed-profile arm for Method 2 (LoomFormerMediumFusedDC2G4R1, full remat)."""
+    model_name = 'OverheadLoomFormerMediumFusedDC2G4R1SpeedProfile'
+    float32_logits = False
+    record_training_health_metrics = True
+
+
+class OverheadLoomFormerMediumFusedDC2G4R1SaveResSpeedProfile(OverheadLoomFormerMediumFusedDC2G4R1SpeedProfile):
+    """Paired Method 2 arm saving DC2 (O_bar, G_r, LSE) across remat (full_save_splash)."""
+    model_name = 'OverheadLoomFormerMediumFusedDC2G4R1SaveResSpeedProfile'
+    remat_policy = 'full_save_splash'
+    loom_splash_residual_name = 'bam_splash_residual'
+
+
+

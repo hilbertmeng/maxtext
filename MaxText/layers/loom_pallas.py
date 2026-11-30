@@ -1324,7 +1324,12 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
   key_scale = float(lc.loom_read_key_scale)
   stat_init = float(lc.loom_static_read_gate_init)
 
+  use_dc = getattr(lc, "loom_attention", "splash") != "splash"
+  share_xr_dc = bool(use_dc and lc.loom_dc_share_xr)
+  fuse_dc_dd = bool(share_xr_dc and lc.loom_dc_use_dd)
+
   fused = not mha.is_initializing()
+  dc_args = None
   if fused:
     params = mha.variables["params"]
     proj_paths = (
@@ -1332,7 +1337,7 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
         ("read_q", "W_rg"), ("read_k", "W_rg"), ("read_v", "W_rg"), ("read_o", "W_rg"),
         ("read_q", "W_rg_bar"), ("read_k", "W_rg_bar"), ("read_v", "W_rg_bar"), ("read_o", "W_rg_bar"),
         ("m_shift", "W_sg"),
-    ) + ((("W_w1",), ("m_write", "W_wg")) if mha.write_M else ())
+    ) + ((("W_w1",), ("m_write", "W_wg")) if mha.write_M else ()) + ((("dc_proj", "dd"),) if fuse_dc_dd else ())
     raw = _fused_x_projections(x, params, proj_paths, cfg.dtype, cfg.matmul_precision)
     qr, kr = raw[("W_q",)], raw[("W_k",)]
     xr = nn.gelu(raw[("W_r1",)])
@@ -1352,12 +1357,38 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
     }
     kernels = [jnp.asarray(unbox((f"read_{a}", "W_r2", "kernel")), cfg.dtype) for a in ("q", "k", "v", "o")]
     biases = [jnp.asarray(unbox((f"read_{a}", "W_r2", "bias")), cfg.dtype) for a in ("q", "k", "v", "o")]
+
+    dc_extra_cols = 0
+    if share_xr_dc:
+      dc_total = 4 * lc.loom_dc_rank * n
+      if dc_total % d_k == 0:
+        dc_extra_cols = dc_total // d_k
+        w_dc_k = jnp.asarray(unbox(("dc_proj", "W_dc", "kernel")), cfg.dtype).reshape(lc.loom_d_r, dc_extra_cols, d_k)
+        w_dc_b = jnp.asarray(unbox(("dc_proj", "W_dc", "bias")), cfg.dtype).reshape(dc_extra_cols, d_k)
+        kernels.append(w_dc_k)
+        biases.append(w_dc_b)
+
     ones_tok = jnp.ones((b, t, 1), xr.dtype)
     weight_up = jnp.concatenate((jnp.concatenate(kernels, axis=1), jnp.concatenate(biases, axis=0)[None]), axis=0)
-    packed_qkvo = jnp.einsum(
+    packed_all = jnp.einsum(
         "btm,mkc->bckt", jnp.concatenate((xr, ones_tok), axis=-1), weight_up,
         precision=jax.lax.Precision(cfg.matmul_precision),
     )
+    if dc_extra_cols > 0:
+      packed_qkvo = packed_all[:, :, : 4 * n, :]
+      dc_raw = packed_all[:, :, 4 * n :, :].transpose(0, 3, 2, 1).reshape(
+          b, t, lc.loom_dc_num_groups * 4 * lc.loom_dc_rank, n // lc.loom_dc_num_groups
+      )
+      dd_raw = raw[("dc_proj", "dd")] if fuse_dc_dd else None
+      dc_args = mha.dc_proj.unpack_raw(dc_raw, dd_raw)
+    else:
+      packed_qkvo = packed_all
+      if share_xr_dc:
+        dd_raw = raw[("dc_proj", "dd")] if fuse_dc_dd else None
+        dc_args = mha.dc_proj.unpack_raw(mha.dc_proj.W_dc(xr), dd_raw)
+      elif use_dc:
+        dc_args = mha.compute_dc_args(x, xr)
+
     q_key = jnp.zeros((b, t, n, d_k), cfg.dtype)
     k_key = q_key
     vo_key = jnp.zeros((b, t, 2 * n, d_k), cfg.dtype)
@@ -1375,13 +1406,15 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
     vo_key = jnp.concatenate((v_key, o_key), axis=-2)
     packed_qkvo = None
     shift_logits = mha.m_shift.logits(x)
+    if use_dc:
+      dc_args = mha.compute_dc_args(x, xr)
 
   params = mha.variables["params"]
   if not use_qk_norm:
     qr = mha.rotary_q(qr, positions)
     kr = mha.rotary_k(kr, positions)
     qk_norm_arg = None
-    q_scale = 1.0 / math.sqrt(logit_scale_dim)
+    q_scale = 1.0 if (use_dc and lc.loom_dc_qk_norm) else 1.0 / math.sqrt(logit_scale_dim)
   else:
     q_mult = jnp.asarray(mha.q_norm_scale, F32)
     k_mult = jnp.asarray(mha.k_norm_scale, F32)
@@ -1440,11 +1473,17 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
       stride_skew="auto",
   )
   q, k, v, o_m, M_pass = outs[:5]
+  if use_dc and lc.loom_dc_qk_norm and not use_qk_norm:
+    eps = float(cfg.normalization_layer_epsilon)
+    q = (_norm(q, eps, -1) * jnp.asarray(mha.q_norm_scale, F32) / math.sqrt(logit_scale_dim)).astype(cfg.dtype)
+    k = (_norm(k, eps, -1) * jnp.asarray(mha.k_norm_scale, F32)).astype(cfg.dtype)
+
   q = nn.with_logical_constraint(q, ("activation_kv_batch", "activation_length", "activation_kv_heads", "activation_kv_head_dim"))
   k = nn.with_logical_constraint(k, ("activation_kv_batch", "activation_length", "activation_kv_heads", "activation_kv_head_dim"))
   v = nn.with_logical_constraint(v, ("activation_kv_batch", "activation_length", "activation_kv_heads", "activation_kv_head_dim"))
 
-  o = o_m + mha.attend(q, k, v, segment_ids, window, seq_minor_default=False)
+  attend_kwargs = {"dc_args": dc_args} if use_dc else {}
+  o = o_m + mha.attend(q, k, v, segment_ids, window, seq_minor_default=False, **attend_kwargs)
   o = nn.with_logical_constraint(o, ("activation_batch", "activation_length", "activation_heads", "activation_kv"))
   dx = mha.W_o(o)
 

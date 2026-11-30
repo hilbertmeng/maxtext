@@ -77,11 +77,11 @@ class LoomPythiaMHA(nn.Module):
     self.W_q = lf.dense_proj((n, r_dim), base_init, ("embed", "q_heads", "kv"), cfg, use_bias=True, name="W_q")
     self.W_k = lf.dense_proj((n, r_dim), base_init, ("embed", "kv_heads", "kv_head_dim"), cfg, use_bias=True, name="W_k")
     self.q_norm_scale = self.param(
-        "q_norm_scale", nn.with_logical_partitioning(nn.initializers.ones, ("embed",)),
+        "q_norm_scale", nn.with_logical_partitioning(nn.initializers.ones, ("norm",)),
         (d + r_dim,), cfg.weight_dtype,
     )
     self.k_norm_scale = self.param(
-        "k_norm_scale", nn.with_logical_partitioning(nn.initializers.ones, ("embed",)),
+        "k_norm_scale", nn.with_logical_partitioning(nn.initializers.ones, ("norm",)),
         (d + r_dim,), cfg.weight_dtype,
     )
     self.rotary_q = lf.rotary_layer(cfg, r_dim, name="rotary_q")

@@ -27,23 +27,26 @@ class DcPallasTest(unittest.TestCase):
       qk_dim: int = 64,
       v_dim: int = 64,
       strictly_causal: bool = False,
+      use_dd: bool = True,
   ):
-    key = jax.random.PRNGKey(7 + num_groups * 13 + rank + qk_dim * 3 + v_dim + int(strictly_causal) * 101)
+    key = jax.random.PRNGKey(7 + num_groups * 13 + rank + qk_dim * 3 + v_dim + int(strictly_causal) * 101 + int(use_dd) * 17)
     keys = jax.random.split(key, 11)
     b, t, h = 2, 512, num_heads
     m = h // num_groups
     q = jax.random.normal(keys[0], (b, t, h, qk_dim), dtype=jnp.float32) * (v_dim ** -0.5)
     k = jax.random.normal(keys[1], (b, t, h, qk_dim), dtype=jnp.float32)
     v = jax.random.normal(keys[2], (b, t, h, v_dim), dtype=jnp.float32)
+    pre_dd = jax.random.normal(keys[5], (b, t, num_groups, m), dtype=jnp.float32) * 0.1 if use_dd else None
+    post_dd = jax.random.normal(keys[8], (b, t, num_groups, m), dtype=jnp.float32) * 0.1 if use_dd else None
     pre_args = (
         jax.random.normal(keys[3], (b, t, num_groups, rank, m), dtype=jnp.float32) * 0.2,
         jax.random.normal(keys[4], (b, t, num_groups, rank, m), dtype=jnp.float32) * 0.2,
-        jax.random.normal(keys[5], (b, t, num_groups, m), dtype=jnp.float32) * 0.1,
+        pre_dd,
     )
     post_args = (
         jax.random.normal(keys[6], (b, t, num_groups, rank, m), dtype=jnp.float32) * 0.2,
         jax.random.normal(keys[7], (b, t, num_groups, rank, m), dtype=jnp.float32) * 0.2,
-        jax.random.normal(keys[8], (b, t, num_groups, m), dtype=jnp.float32) * 0.1,
+        post_dd,
     )
     cot = jax.random.normal(keys[9], (b, t, h, v_dim), dtype=jnp.float32)
     # Multi-segment packed sequence including segment boundaries inside tiles (`t = 0, 180, 384`)
@@ -124,7 +127,13 @@ class DcPallasTest(unittest.TestCase):
   def test_strictly_causal_and_heterogeneous_loom_medium_dims(self):
     """Exact LoomFormerMedium geometry: H=16, G=4, R=1, D_qk=93 (->96), D_v=75 (->80), strictly_causal=True."""
     self._check_kernel_fp32_parity(
-        num_groups=4, rank=1, num_heads=16, qk_dim=93, v_dim=75, strictly_causal=True
+        num_groups=4, rank=1, num_heads=16, qk_dim=93, v_dim=75, strictly_causal=True, use_dd=True
+    )
+
+  def test_strictly_causal_no_dd_loom_medium_dims(self):
+    """Method 2 Fused LoomFormerMedium geometry: H=16, G=4, R=1, D_qk=93, D_v=75, strictly_causal=True, use_dd=False."""
+    self._check_kernel_fp32_parity(
+        num_groups=4, rank=1, num_heads=16, qk_dim=93, v_dim=75, strictly_causal=True, use_dd=False
     )
 
   def test_strictly_causal_loom_xl_m5_dims(self):

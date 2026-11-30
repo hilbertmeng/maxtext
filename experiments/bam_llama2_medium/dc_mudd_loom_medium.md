@@ -80,3 +80,16 @@ Pre-run MHA prior: DC improves terminal loss by about0.02 (roughly0.01--0.03);
 Pallas timing roughly0.5--0.65 step/s, to be measured. No performance stopping.
 The concurrent311560 kernel hot switch takes priority: its old trainer remains
 active through AOT preparation, and its committed-anchor overlap is preserved.
+
+## Mudd Pallas handoff receipt
+
+Runtime `f81f3be0dba5a4df5f6b5f527da10b4fdf80df27` resumed the same
+RUN/TPU311560 in UE5a from committed checkpoint4000. The old trainer
+continued to4064 while preserving4001--4030 for post/post replay. Both new
+workers restored4000 and started4001, loading the exact precompiled executable.
+The30 matched losses differ by mean absolute0.000223 and maximum0.002046.
+Matched steady steps4020--4064: harmonic speed0.325833 ->0.543788 step/s
+(+66.9%). No TPU was released, and parameters/optimizer/data cursor were retained.
+Proof: `/data0/xd/bam_diagnostics/dc-mudd-loom-20261130/kernel-switch/OVERLAP_VALIDATED.json`;
+full source, logs and committed cursor evidence are beside it. These are kernel
+handoff validation data, not an interim experiment conclusion.

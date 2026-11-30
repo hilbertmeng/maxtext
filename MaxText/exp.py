@@ -14003,7 +14003,8 @@ class DC2MuddLlama2MediumPropRouterFixedPostNormTruePile(
     DC2 adds 3,753,216 parameters; refund 3,754,800 from MLPs.
     Total 433,931,323, -1,584 versus the post-norm parent (433,932,907).
     """
-    # code_commit: a952ea5 (initial QChunk launch on UE5a v5p-16 /311560); switched to Pallas dc_flash + SaveRes.
+    # code_commit: f81f3be; UE5a v5p-16 /311560, Pallas dc_flash + SaveRes ~.544 step/s.
+    # Same-TPU CP4000 switch from a952ea5 QChunk: matched-step speed +66.9%; overlap loss checked.
     # No QKNorm; see dc_mudd_loom_medium.md for the paired-gain design and accepted budget asymmetry.
     model_name = 'DC2MuddLlama2MediumPropRouterFixedPostNormTruePile'
     attention = 'dc_flash'
@@ -23359,8 +23360,8 @@ class DC2MHAMediumPropTruePile(DC2, BamMHAMediumPropC256TruePile):
 
     Match the Mudd DC variant's Pallas/SaveRes execution and preserve the
     MHA control's 74 rotary coordinates plus one NoPE coordinate. DC adds
-    3,753,216 parameters; width3142 repays3,758,400. Total432,116,016,
-    5,184 below the432,121,200-parameter MHA parent (integer-width residual).
+    3,753,216 parameters; width 3142 repays 3,758,400. Total 432,116,016,
+    5,184 below the 432,121,200-parameter MHA parent (integer-width residual).
     """
     model_name = 'DC2MHAMediumPropTruePile'
     bam_enabled = False

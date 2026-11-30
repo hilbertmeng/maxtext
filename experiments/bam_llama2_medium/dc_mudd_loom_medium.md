@@ -1,0 +1,48 @@
+# Medium DC stacking: Mudd versus LoomFormer
+
+Task: compare the incremental benefit of each requested DC configuration, rather
+than select a new SOTA. Formal source is main `refactor-bam`; the clean snapshot
+under `/data0/xd/dc-mudd-loom-launch` is used for sealed CPU/AOT preparation.
+Task artifacts: `/data0/xd/bam_diagnostics/dc-mudd-loom-20261130`.
+
+| RUN | TPU ownership | DC | Direct no-DC comparison |
+|---|---|---|---|
+| `DC2MuddLlama2MediumPropRouterFixedPostNormTruePile` | `xd-v5p-16-311560-maxtext` | G1/R2, QChunk512/remat | `MuddLlama2MediumPropRouterFixedPostNormTruePile` |
+| `LoomFormerMediumDC2G4R1` | `xd-v5p-16-311561-maxtext` | G4/R1, Pallas DC | original V5 SwiGLU (`...MPreNormQKScaleTruePile`) |
+
+The user explicitly retained the different DC group/rank and budget treatments.
+Mudd repays DC from growing MLPs (base3136, final4845); total433,931,323 is
+1,584 below its433,932,907-parameter parent. Loom keeps its parent's MLPs;
+total434,205,412 is2,093,184 above432,112,228. Thus the outcome compares these
+practical derivatives, not an isolated architecture-by-identical-DC interaction.
+Existing Mudd router/post-norm parameters retain their historical budget policy.
+No QKNorm is enabled in either new RUN or either comparison. The CPU parameter
+audit confirms no Q/K norm parameters in either new model or either current
+parent. Immutable historical comparison commits are2f37301 (Mudd) andf8d07cd
+(V5). The user chose to reuse V5 instead of retraining the clean Loom no-DC class;
+initialization/execution refactoring is consequently not isolated by this test.
+
+Let d_L=L_LoomParent-L_LoomDC and d_M=L_MuddParent-L_MuddDC. Primary metric:
+
+`K=(L_MuddDC-L_LoomDC)/(L_MuddParent-L_LoomParent)`; `I=K-1`.
+
+K>1 means DC widens Loom's existing lead; K<1 means it narrows. Use native
+`--paired-gain-ratio LOOM_DC LOOM_PARENT MUDD_DC MUDD_PARENT`, not a separate
+ad-hoc implementation. Plot cumulative direct-parent gaps, each derivative's
+MHA-reference gain multiplier, and K at exact shared mature200-step windows,
+from step600. If the parent gap approaches zero or changes sign, flag the ratio
+and prioritize the four underlying losses/deltas rather than an unstable ratio.
+
+Same-size budget: T4096, global128, seed9876,13,500 steps, schedule13,500.
+UE5a primary, UC1a backup; preserve accepted regional queues. Generic training
+health ON, internal activation statistics OFF, TB GCS rotation500, CP200.
+Report both runs together every2,000, no performance stopping: this is a
+complementarity experiment. Keep each actual progress horizon visible.
+
+Pre-run prior: both DC derivatives improve, Mudd's incremental improvement is
+larger (roughly.004 versus.002), yielding K about.98 (plausible.90--1.06).
+Timing prior on v5p-16: Mudd QChunk roughly.35--.50 step/s; Loom roughly.55--.65;
+verify actual startup against comparable generic-health parent measurements.
+These are hypotheses, not stopping rules. Retained compilers are not owned by
+this task. CPU-host AOTs use the verified pinned JAX0.8.1 environment and disjoint
+CPU sets; start each ready member without waiting for the other.

@@ -13994,16 +13994,17 @@ class DC2MuddLlama2MediumPropRouterFixedPostNormTruePile(
     DC2, MuddLlama2MediumPropRouterFixedPostNormTruePile):
     """Mudd18 post-norm/fixed-router with query-wise pre/post DC2.
 
-    Keep full growing QKVM history and final-readout expand4. DC2 adds
-    QKNorm and rank2 head composition; use the existing odd-head QChunk
+    Keep full growing QKVM history and final-readout expand4. Add rank2
+    head composition without QKNorm; use the existing odd-head QChunk
     reference path (74 rotary coordinates, one NoPE coordinate).
-    Refund DC2/QKNorm through the growing MLP schedule, with the final
+    Refund DC2 through the growing MLP schedule, with the final
     MLP closing integer rounding; existing Mudd router/norm budget is retained.
-    DC2/QKNorm adds 3,755,916 parameters; refund 3,754,800 from MLPs.
-    Total 433,934,023, +1,116 versus the post-norm parent (433,932,907).
+    DC2 adds 3,753,216 parameters; refund 3,754,800 from MLPs.
+    Total 433,931,323, -1,584 versus the post-norm parent (433,932,907).
     """
     model_name = 'DC2MuddLlama2MediumPropRouterFixedPostNormTruePile'
     attention = 'dot_product_chunk'
+    qk_norm = False
     query_chunk_size = 512
     query_chunk_method = 'remat'
     dc_num_groups = 1
@@ -23493,6 +23494,7 @@ class OverheadLoomFormerMediumSaveResSpeedProfile(OverheadLoomFormerMediumSpeedP
 class LoomFormerMediumDC2G4R1(LoomFormerMedium):
     """Method 1 (Direct Stacking): LoomFormerMedium + standalone grouped DC2 (G=4, R=1, qk_norm=False; 434,205,412 params)."""
     model_name = 'LoomFormerMediumDC2G4R1'
+    qk_norm = False
     loom_attention = 'dc_flash'
     loom_dc_num_groups = 4
     loom_dc_rank = 1
@@ -23503,6 +23505,7 @@ class LoomFormerMediumDC2G4R1(LoomFormerMedium):
     dc_share_prepost_dw_hidden = True
     use_dw_bias = True
     use_dd_bias = False
+    compare_runs = ['BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedReadScaleInitOneMPreNormQKScaleTruePile']
 
 
 class LoomFormerMediumFusedDC2G4R1(LoomFormerMedium):

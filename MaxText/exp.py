@@ -14014,8 +14014,8 @@ class DC2MuddLlama2MediumPropRouterFixedPostNormTruePile(
     dc_num_groups = 1
     dc_dynamic_rank = 2
     dc_bwd_block_q = 256
-    remat_policy = 'full_save_splash'
-    bam_splash_residual_name = 'bam_splash_residual'
+    remat_policy = 'full'
+    bam_splash_residual_name = ''
     base_mlp_dim = 3136
     bam_last_mlp_dim = 4845
     compare_runs = ['MuddLlama2MediumPropRouterFixedPostNormTruePile']
@@ -23371,8 +23371,8 @@ class DC2MHAMediumPropTruePile(DC2, BamMHAMediumPropC256TruePile):
     dc_num_groups = 1
     dc_dynamic_rank = 2
     dc_bwd_block_q = 256
-    remat_policy = 'full_save_splash'
-    bam_splash_residual_name = 'bam_splash_residual'
+    remat_policy = 'full'
+    bam_splash_residual_name = ''
     base_mlp_dim = 3142
     record_training_health_metrics = True
     record_internal_nn_metrics = False

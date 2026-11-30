@@ -23354,6 +23354,31 @@ class DC2G4R1GlobalMediumPropT4096(_DC2GlobalT4096, SplashTunedBlocks1024, Llama
     jax_cache_dir = ''
 
 
+class DC2MHAMediumPropTruePile(DC2, BamMHAMediumPropC256TruePile):
+    """Plain MediumProp MHA + query-wise G1/R2 DC, without QKNorm.
+
+    Match the Mudd DC variant's Pallas/SaveRes execution and preserve the
+    MHA control's 74 rotary coordinates plus one NoPE coordinate. DC adds
+    3,753,216 parameters; width3142 repays3,758,400. Total432,116,016,
+    5,184 below the432,121,200-parameter MHA parent (integer-width residual).
+    """
+    model_name = 'DC2MHAMediumPropTruePile'
+    bam_enabled = False
+    qk_norm = False
+    attention = 'dc_flash'
+    dc_num_groups = 1
+    dc_dynamic_rank = 2
+    dc_bwd_block_q = 256
+    remat_policy = 'full_save_splash'
+    bam_splash_residual_name = 'bam_splash_residual'
+    base_mlp_dim = 3142
+    record_training_health_metrics = True
+    record_internal_nn_metrics = False
+    tensorboard_gcs_rotate_period = 500
+    jax_cache_dir = ''
+    compare_runs = ['BamMHAMediumPropC256TruePile']
+
+
 class OverheadMediumPropDC2G4R1SaveResSpeedProfile(_OverheadSpeedProfile, DC2G4R1GlobalMediumPropT4096):
     """Paired 100-step T=4096 speed-profile arm for Llama2MediumProp + DC2 (G=4, R=1, qk_norm=False, SaveRes)."""
     model_name = 'OverheadMediumPropDC2G4R1SaveResSpeedProfile'

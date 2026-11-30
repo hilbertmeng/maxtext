@@ -58,3 +58,25 @@ behavior. `train_step`/`eval_step` ASTs and model configuration are unchanged.
 Retain311561's allocated TPU; rebuild its sealed AOT at the startup-fix commit
 and relaunch the same RUN before any training step, while Mudd keeps training
 at its original commit. The original compiled artifact is retained for provenance.
+
+## Plain MHA + DC control
+
+User added `DC2MHAMediumPropTruePile`, TPU `xd-v5p-16-311562-maxtext`.
+It derives from the historical MediumProp MHA control, disables BAM and QKNorm,
+and uses the Mudd arm's G1/R2 Pallas/SaveRes kernel settings. All18 ordinary
+SwiGLU widths3142 repay DC; total432,116,016 is5,184 below the MHA parent's
+432,121,200, an integer-width residual. No additional per-layer width mechanism
+is introduced. Same T4096/global128/seed9876 and13,500-step schedule.
+
+This control distinguishes generic DC benefit from architectural complementarity.
+Retain the original Loom-vs-Mudd paired K, and additionally use native four-run
+ratios `(MHA_DC-X_DC)/(MHA-X_parent)` for X=Mudd,Loom once the new control has
+matched windows. These measure whether the architecture's advantage over MHA
+expands or contracts under DC. MHA+DC has no meaningful MHA-reference *own-parent*
+gain ratio (zero denominator); show its direct-parent gap instead of fabricating
+one. Keep all three in the same report group, each at its actual horizon.
+
+Pre-run MHA prior: DC improves terminal loss by about0.02 (roughly0.01--0.03);
+Pallas timing roughly0.5--0.65 step/s, to be measured. No performance stopping.
+The concurrent311560 kernel hot switch takes priority: its old trainer remains
+active through AOT preparation, and its committed-anchor overlap is preserved.

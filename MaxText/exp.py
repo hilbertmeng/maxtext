@@ -13992,19 +13992,19 @@ class MuddLlama2MediumPropRouterFixedPostNormTruePile(
 
 class DC2MuddLlama2MediumPropRouterFixedPostNormTruePile(
     DC2, MuddLlama2MediumPropRouterFixedPostNormTruePile):
-    """Mudd18 post-norm/fixed-router with query-wise pre/post DC2 (Pallas 'dc_flash' + SaveRes).
+    """Mudd18 post-norm/fixed-router with query-wise pre/post DC2 (Pallas 'dc_flash' + full remat).
 
     Keep full growing QKVM history and final-readout expand4. Add rank2
     head composition without QKNorm; run Two-Pass Global Flash-DCMHA Pallas
     ('dc_flash', head_dim 75->80 padded, dc_bwd_block_q=256 for v5p VMEM,
-    full_save_splash residual checkpointing; 74 rotary + 1 NoPE coordinate).
+    full rematerialization without saved DC residuals; 74 rotary + 1 NoPE coordinate).
     Refund DC2 through the growing MLP schedule, with the final
     MLP closing integer rounding; existing Mudd router/norm budget is retained.
     DC2 adds 3,753,216 parameters; refund 3,754,800 from MLPs.
     Total 433,931,323, -1,584 versus the post-norm parent (433,932,907).
     """
-    # code_commit: f81f3be; UE5a v5p-16 /311560, Pallas dc_flash + SaveRes ~.544 step/s.
-    # Same-TPU CP4000 switch from a952ea5 QChunk: matched-step speed +66.9%; overlap loss checked.
+    # code_commit: 8df888c; UE5a v5p-16 /311560, Pallas/full ~.482 step/s (+47.8% vs QChunk).
+    # Resumed healthy pre-switch CP4000 after SaveRes failure; see dc_save_res_numerical_failure.md.
     # No QKNorm; see dc_mudd_loom_medium.md for the paired-gain design and accepted budget asymmetry.
     model_name = 'DC2MuddLlama2MediumPropRouterFixedPostNormTruePile'
     attention = 'dc_flash'
@@ -23358,12 +23358,13 @@ class DC2G4R1GlobalMediumPropT4096(_DC2GlobalT4096, SplashTunedBlocks1024, Llama
 class DC2MHAMediumPropTruePile(DC2, BamMHAMediumPropC256TruePile):
     """Plain MediumProp MHA + query-wise G1/R2 DC, without QKNorm.
 
-    Match the Mudd DC variant's Pallas/SaveRes execution and preserve the
+    Match the Mudd DC variant's Pallas/full-remat execution and preserve the
     MHA control's 74 rotary coordinates plus one NoPE coordinate. DC adds
     3,753,216 parameters; width 3142 repays 3,758,400. Total 432,116,016,
     5,184 below the 432,121,200-parameter MHA parent (integer-width residual).
     """
-    # code_commit: 2e5d3e6; UE5a v5p-16 /311562, ~.606 step/s; QKNorm off.
+    # code_commit: 8df888c; UE5a v5p-16 /311562, ~.533 step/s; QKNorm off.
+    # Restarted from0 with full remat; failed SaveRes trajectory is excluded from comparisons.
     model_name = 'DC2MHAMediumPropTruePile'
     bam_enabled = False
     qk_norm = False

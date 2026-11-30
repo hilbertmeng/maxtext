@@ -30,6 +30,18 @@ all 15 retained keep steps, TB sync and task resource release were verified.
 Reproduction, forecast checks and complete leases:
 [h_prenorm_qkscale_fp32_300b.md](h_prenorm_qkscale_fp32_300b.md).
 
+## Loom + grouped DC completed (2026-11-30)
+
+`LoomFormerMediumDC2G4R1` completed 13,500 with full remat, no QKNorm,
+runtime `ca9128f`. Against the user-selected original V5 SwiGLU control, the final
+five windows average gap -.00898 and MHA-reference gain multiplier 1.05017.
+The second-half benefit held near -.009. It adds 2,093,184 parameters without
+shrinking MLPs; historical-parent throughput comparison is about -24.5% (.511 versus .677 step/s, unpaired). This tests a practical
+G4/R1 derivative, not isolated DC synergy: the control is the legacy V5 runtime,
+and the concurrent Mudd/MHA DC arms use G1/R2. Their terminal interaction
+comparison remains pending. Checkpoint, cursor, TensorBoard and resource
+closeout were verified; see [dc_mudd_loom_medium.md](dc_mudd_loom_medium.md).
+
 ## Saved Splash residuals: trained-state multi-host failure (2026-11-08)
 
 XLPropV5's `full_save_splash` optimization introduced a reverse numerical error:

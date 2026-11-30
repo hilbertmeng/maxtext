@@ -31,6 +31,7 @@ active leases are censored, and manual migration releases are not preemptions.
 
 | RUN | TPU | Zone | Start UTC | End UTC | End reason | Passive candidates |
 |---|---|---|---|---|---|---|
+| `LoomFormerMediumDC2G4R1` | v5p-16 (`xd-v5p-16-311561-maxtext`) | `us-east5-a` | 2026-11-30 11:42:14 | 2026-11-30 19:59:38 | completed 13,500; CP/cursor/TB/regional teardown verified; P1 | UE5a primary; UC1a backup; no active-zone switch |
 | `BamMediumPropV5AblationStaticAllWritesNoGateTruePile` | v5p-16 (`xd-v5p-16-311217-maxtext`) | `us-east5-a` | 2026-11-20 12:46:48 | 2026-11-20 12:50:41 | queued-only assignment; no READY lease or training; P8 | UE5a primary; UC1a/EW4b scoped backups; bounded durable-resume candidate retention; global defaults unchanged |
 | `BamMediumPropV5AblationStaticAllWritesNoGateTruePile` | v5p-16 (`xd-v5p-16-311217-maxtext`) | `us-central1-a` | 2026-11-20 12:50:41 | 2026-11-21 01:18:41 | resource_switch; P8 | UE5a primary; UC1a/EW4b scoped backups; bounded durable-resume candidate retention; global defaults unchanged |
 | `BamMediumPropV5AblationStaticAllWritesNoGateTruePile` | v5p-16 (`xd-v5p-16-311217-maxtext`) | `us-east5-a` | 2026-11-21 01:18:41 | 2026-11-21 04:56:29 | resource_switch; P8 | UE5a primary; UC1a/EW4b scoped backups; bounded durable-resume candidate retention; global defaults unchanged |
@@ -2963,6 +2964,8 @@ active leases are censored, and manual migration releases are not preemptions.
 | `BamXLPropV5EveryThirdMLPWriteNorm` | 8 | `us-central1-a` | 2026-11-17 21:28:20 | 2026-11-17 23:24:41 | 1h56m21s | preempted |
 | `BamXLPropV5EveryThirdMLPWriteNorm` | 9 | `us-central1-a` | 2026-11-17 23:44:18 | 2026-11-18 00:08:04 | 23m46s | preempted |
 | `BamXLPropV5EveryThirdMLPWriteNorm` | 10 | `us-east5-a` | 2026-11-18 00:17:49 | 2026-11-18 00:21:56 | 4m07s | user-stopped 24,421; teardown verified at 2026-11-18 00:25:01 UTC |
+| `LoomFormerMediumDC2G4R1` | 1 | `us-east5-a` | 2026-11-30 11:46:39 | 2026-11-30 16:06:33 | 4h19m54s | preempted |
+| `LoomFormerMediumDC2G4R1` | 2 | `us-east5-a` | 2026-11-30 16:13:36 | 2026-11-30 19:59:38 | 3h46m02s | completed 13,500; teardown verified |
 
 ### Medium depth-family MHA12 resource closeout (2026-11-13)
 

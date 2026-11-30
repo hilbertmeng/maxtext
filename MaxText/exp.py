@@ -23536,8 +23536,10 @@ class OverheadLoomFormerMediumSaveResSpeedProfile(OverheadLoomFormerMediumSpeedP
 
 class LoomFormerMediumDC2G4R1(LoomFormerMedium):
     """Method 1 (Direct Stacking): LoomFormerMedium + standalone grouped DC2 (G=4, R=1, qk_norm=False; 434,205,412 params)."""
-    # code_commit: ca9128f; UE5a v5p-16 /311561; formal AOT and both-worker FIRST verified.
-    # Startup-only fix recognizes intended rank-up replication; numerical train/eval functions unchanged.
+    # code_commit: ca9128f; UE5a v5p-16 /311561; completed 13,500, full remat throughout.
+    # vs original V5: late gap held near -.009; final five windows (12.6k-13.4k) -.00898,
+    # MHA-reference gain multiplier 1.05017; ~.511 step/s vs parent's ~.677 (unpaired, -24.5%).
+    # +2,093,184 parameters; MLP unchanged. CP/cursor, TB sync and regional teardown verified.
     # No QKNorm; user chose original V5 SwiGLU as no-DC control, without a clean-parent retrain.
     model_name = 'LoomFormerMediumDC2G4R1'
     qk_norm = False

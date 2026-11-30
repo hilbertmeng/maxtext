@@ -93,3 +93,33 @@ Matched steady steps4020--4064: harmonic speed0.325833 ->0.543788 step/s
 Proof: `/data0/xd/bam_diagnostics/dc-mudd-loom-20261130/kernel-switch/OVERLAP_VALIDATED.json`;
 full source, logs and committed cursor evidence are beside it. These are kernel
 handoff validation data, not an interim experiment conclusion.
+
+The short overlap did not validate long-run SaveRes stability: Mudd first became
+nonfinite at 4611, and the plain MHA control at 251. Exact formal-topology replay
+isolated the saved-residual/remat path; see
+[dc_save_res_numerical_failure.md](dc_save_res_numerical_failure.md).
+Both now use runtime `8df888c`, full remat and no named saved residual. Mudd
+resumed its healthy pre-switch checkpoint 4000; MHA restarted from zero. Failed
+tails were removed from active comparison caches and preserved as diagnostics.
+Loom was verified to use full remat throughout, so the user's conditional
+restart request did not require restarting it.
+
+## Loom completed 13,500 (2026-11-30)
+
+Runtime `ca9128f` finished on UE5a v5p-16. Against the user-selected original V5
+control, the final five windows (12,600 through 13,400) average loss 2.23480004
+versus 2.24377876, gap -0.00897872 and mean MHA-reference gain multiplier
+1.05017094. The late benefit stayed near -0.009 rather than expanding. The
+pre-run expectation of about -0.002 underestimated this benefit by about 4.5x.
+Steady throughput was about 0.511 step/s versus the historical parent's 0.677
+(unpaired, about -24.5%); its additional 2,093,184 parameters were not repaid.
+The different DC recipes and clean-versus-legacy parent limitation above still
+apply. Final matched Mudd/MHA interaction metrics await their completion.
+
+Checkpoint 13,500 and its data cursor, complete TensorBoard sync, and node plus
+queue absence in UE5a/UC1a were verified. One preemption occurred, with no active
+zone switch. All READY intervals (UTC): 11:46:39-16:06:33, 4h19m54s, preempted;
+16:13:36-19:59:38, 3h46m02s, completed. The full assignment was
+11:42:14-19:59:38. Sources and final plots are under the task artifact directory,
+`loom-final-*` and `report-loom-final-20261130/`. The report clock now follows
+Mudd's fixed 2k milestones; the remaining two RUNs continue to 13,500.

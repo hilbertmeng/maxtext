@@ -23363,6 +23363,7 @@ class DC2MHAMediumPropTruePile(DC2, BamMHAMediumPropC256TruePile):
     3,753,216 parameters; width 3142 repays 3,758,400. Total 432,116,016,
     5,184 below the 432,121,200-parameter MHA parent (integer-width residual).
     """
+    # code_commit: 2e5d3e6; UE5a v5p-16 /311562, ~.606 step/s; QKNorm off.
     model_name = 'DC2MHAMediumPropTruePile'
     bam_enabled = False
     qk_norm = False

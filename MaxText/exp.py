@@ -13990,6 +13990,29 @@ class MuddLlama2MediumPropRouterFixedPostNormTruePile(
                     'BamMHAMediumPropC256TruePile']
 
 
+class DC2MuddLlama2MediumPropRouterFixedPostNormTruePile(
+    DC2, MuddLlama2MediumPropRouterFixedPostNormTruePile):
+    """Mudd18 post-norm/fixed-router with query-wise pre/post DC2.
+
+    Keep full growing QKVM history and final-readout expand4. DC2 adds
+    QKNorm and rank2 head composition; use the existing odd-head QChunk
+    reference path (74 rotary coordinates, one NoPE coordinate).
+    Refund DC2/QKNorm through the growing MLP schedule, with the final
+    MLP closing integer rounding; existing Mudd router/norm budget is retained.
+    DC2/QKNorm adds 3,755,916 parameters; refund 3,754,800 from MLPs.
+    Total 433,934,023, +1,116 versus the post-norm parent (433,932,907).
+    """
+    model_name = 'DC2MuddLlama2MediumPropRouterFixedPostNormTruePile'
+    attention = 'dot_product_chunk'
+    query_chunk_size = 512
+    query_chunk_method = 'remat'
+    dc_num_groups = 1
+    dc_dynamic_rank = 2
+    base_mlp_dim = 3136
+    bam_last_mlp_dim = 4845
+    compare_runs = ['MuddLlama2MediumPropRouterFixedPostNormTruePile']
+
+
 class MuddLlama2MediumPropL24TotalBudgetRouterFixedTruePile(
     MuddLlama2MediumPropL24TotalBudgetRouterFixedPrePostNormTruePile):
     """Complete the native pre/post-norm matrix: neither enabled.

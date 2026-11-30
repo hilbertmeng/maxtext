@@ -570,6 +570,9 @@ qkv_bias: False
 use_dw_bias: False
 use_dd_bias: False
 dc_share_prepost_dw_hidden: False
+dc_share_all_dw_hidden: False
+dc_dw2_zero_init: False
+dc_hidden_way: 'qk'
 seperate_qk_dw_proj: True
 query_chunk_method: ''
 static_proj: False

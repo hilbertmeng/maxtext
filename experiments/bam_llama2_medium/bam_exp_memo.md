@@ -30,6 +30,19 @@ all 15 retained keep steps, TB sync and task resource release were verified.
 Reproduction, forecast checks and complete leases:
 [h_prenorm_qkscale_fp32_300b.md](h_prenorm_qkscale_fp32_300b.md).
 
+## Three-way DC comparison completed (2026-11-30)
+
+All three no-QKNorm MediumProp derivatives completed 13,500. Final-five parent
+loss reductions: MHA .06780, Mudd .05185, Loom .00898. Adding DC to both sides
+retains .82595 of Mudd's lead over MHA and .67147 of Loom's; both still lead.
+Thus Mudd's large own DC gain is not evidence of extra DC complementarity:
+the matched G1/R2 control improves plain MHA even more. Loom uses the accepted
+G4/R1 and legacy-V5 control, so this is a practical-derivative comparison rather
+than an isolated identical-module architecture test. Terminal Loom-vs-Mudd
+K=.50943 decisively misses the pre-run ~.98 prior. All checkpoint/cursor/TB and
+resource closeout checks passed. See [dc_mudd_loom_medium.md](dc_mudd_loom_medium.md)
+for exact statistics, provenance, timing, budget differences and leases.
+
 ## Mudd + DC completed (2026-11-30)
 
 `DC2MuddLlama2MediumPropRouterFixedPostNormTruePile` completed 13,500.
@@ -37,8 +50,7 @@ Its accepted QChunk-to-Pallas/full trajectory excludes the failed SaveRes tail;
 runtime `8df888c` recovered from healthy checkpoint 4000. Final-five direct-parent
 gap is -.05185, MHA-reference gain multiplier 1.56564, far larger than the -.004
 prior despite narrowing over training. Terminal Loom-vs-Mudd paired K=.50943:
-DC retains about half of Loom's original lead. Plain MHA + DC is still training,
-so the final generic-DC-versus-Mudd interaction remains pending. Pallas/full is
+DC retains about half of Loom's original lead. The completed plain-MHA DC control above resolves the generic-DC interaction. Pallas/full is
 +47.8% faster than paired QChunk timing; this derivative is about 30.2% slower
 in throughput than the historical no-DC parent (.482 versus .691 step/s, unpaired). The derivative is 1,584
 parameters below its parent. See [dc_mudd_loom_medium.md](dc_mudd_loom_medium.md).
@@ -52,7 +64,7 @@ The second-half benefit held near -.009. It adds 2,093,184 parameters without
 shrinking MLPs; historical-parent throughput comparison is about -24.5% (.511 versus .677 step/s, unpaired). This tests a practical
 G4/R1 derivative, not isolated DC synergy: the control is the legacy V5 runtime,
 and the concurrent Mudd/MHA DC arms use G1/R2. Their terminal interaction
-comparison remains pending. Checkpoint, cursor, TensorBoard and resource
+comparison is recorded above. Checkpoint, cursor, TensorBoard and resource
 closeout were verified; see [dc_mudd_loom_medium.md](dc_mudd_loom_medium.md).
 
 ## Saved Splash residuals: trained-state multi-host failure (2026-11-08)

@@ -23366,7 +23366,10 @@ class DC2MHAMediumPropTruePile(DC2, BamMHAMediumPropC256TruePile):
     3,753,216 parameters; width 3142 repays 3,758,400. Total 432,116,016,
     5,184 below the 432,121,200-parameter MHA parent (integer-width residual).
     """
-    # code_commit: 8df888c; UE5a v5p-16 /311562, ~.533 step/s; QKNorm off.
+    # code_commit: 8df888c; UE5a v5p-16 /311562; completed 13,500; QKNorm off.
+    # vs MHA: early gain narrowed to final-five gap -.06780 (12.6k-13.4k).
+    # ~.533 step/s vs parent's ~.714 (unpaired, -25.4%); -5,184 parameters.
+    # CP/cursor/TB and regional teardown verified. Final paired results: dc_mudd_loom_medium.md.
     # Restarted from0 with full remat; failed SaveRes trajectory is excluded from comparisons.
     model_name = 'DC2MHAMediumPropTruePile'
     bam_enabled = False
@@ -23543,6 +23546,8 @@ class LoomFormerMediumDC2G4R1(LoomFormerMedium):
     # vs original V5: late gap held near -.009; final five windows (12.6k-13.4k) -.00898,
     # MHA-reference gain multiplier 1.05017; ~.511 step/s vs parent's ~.677 (unpaired, -24.5%).
     # +2,093,184 parameters; MLP unchanged. CP/cursor, TB sync and regional teardown verified.
+    # Final paired K vs Mudd=.50943; Loom/Mudd leads over MHA retain .67147/.82595
+    # after DC (mean final-five ratios), not ratios of incremental DC benefits.
     # No QKNorm; user chose original V5 SwiGLU as no-DC control, without a clean-parent retrain.
     model_name = 'LoomFormerMediumDC2G4R1'
     qk_norm = False

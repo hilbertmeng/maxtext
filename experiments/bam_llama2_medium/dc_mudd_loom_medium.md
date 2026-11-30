@@ -146,3 +146,39 @@ UC1a were verified. P0, no active-zone switch. One chronological READY lease:
 2026-11-30 11:42:41-21:55:20 UTC, 10h12m39s, completed; this includes the retained
 TPU's kernel handoff, numerical-failure pause, replay and recovery. Assignment:
 11:38:41-21:55:20 UTC. The report clock now follows MHA's fixed 2k milestones.
+
+## Completed three-way comparison (2026-11-30)
+
+All three completed 13,500; statistics below use exactly the same final five
+200-step windows, centers 12,600 through 13,400, with five console samples per
+window. Ratios are means of the native per-window ratios, not ratios of means.
+
+| Derivative | Parent loss | DC loss | DC minus parent | MHA-reference own-parent gain multiplier | Throughput vs historical parent |
+|---|---:|---:|---:|---:|---|
+| MHA G1/R2 | 2.42281904 | 2.35501768 | -0.06780136 | undefined (parent is MHA) | .533 vs .714, -25.4%, unpaired |
+| Mudd G1/R2 | 2.33115588 | 2.27930968 | -0.05184620 | 1.56563765 | .482 vs .691, -30.2%, unpaired |
+| Loom G4/R1 | 2.24377876 | 2.23480004 | -0.00897872 | 1.05017094 | .511 vs .677, -24.5%, unpaired |
+
+DC improves all three, but its incremental gain is largest for plain MHA,
+then Mudd, then Loom. With DC added to both sides, Mudd's advantage over MHA
+retains 0.82595367 of its no-DC value; Loom's retains 0.67147165. The corresponding
+additional MHA DC gains are 0.01595516 and 0.05882264. Both architectures still
+beat MHA with DC. Terminal Loom-vs-Mudd K=0.50942795, I=-0.49057205.
+
+The matched G1/R2 MHA/Mudd comparison does not support extra positive Mudd-by-DC
+complementarity on this budget: Mudd's own large DC gain alone would have been
+misleading. Functional overlap with existing cross-layer/channel mixing is a
+plausible interpretation, not an isolated mechanistic finding. Loom's result
+also includes the accepted G4/R1 and clean-runtime/legacy-parent differences.
+The final ordering of absolute loss remains Loom < Mudd < MHA. Pre-run priors
+underestimated the gains for all three (roughly 3.4x for MHA, 13x for Mudd,
+4.5x for Loom); especially, K~.98 was decisively wrong.
+
+MHA's accepted run uses full remat from zero at `8df888c`; the failed SaveRes
+trajectory is excluded. Its final checkpoint/cursor, TB sync and node/queue
+absence in UE5a/UC1a were verified. P0, no zone switch. READY lease:
+15:25:53-23:28:46 UTC, 8h02m53s; assignment: 15:21:52-23:28:46 UTC. The retained
+lease includes numerical diagnosis/restart time. All three used v5p-16 and only
+UE5a actively; UC1a was the backup policy. No compiler TPU was owned or released.
+Native final evidence and cumulative plots: task directory
+`report-all-final-20261130/`, `*-final-verified.json`, `*-final-leases.json`.

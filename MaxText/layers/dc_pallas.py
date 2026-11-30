@@ -770,16 +770,23 @@ def dc2_flash_attention(
         seg_ids=decoder_segment_ids, dot_prec=dot_prec, strictly_causal=strictly_causal,
     )
 
-  if qk_dim_pad > qk_dim_orig:
-    pad_qk = ((0, 0), (0, 0), (0, 0), (0, qk_dim_pad - qk_dim_orig))
-    query = jnp.pad(query, pad_qk)
-    key = jnp.pad(key, pad_qk)
-  if v_dim_pad > v_dim_orig:
-    value = jnp.pad(value, ((0, 0), (0, 0), (0, 0), (0, v_dim_pad - v_dim_orig)))
-
   use_dd = pre_q_dw_args[2] is not None
   if use_dd != (post_q_dw_args[2] is not None):
     raise ValueError("pre_q_dw_args[2] (pre_dd) and post_q_dw_args[2] (post_dd) must both be provided or both None.")
+
+  # Match `strict_causal_splash`'s leading `transpose(0, 2, 1, 3)` (`[B,T,H,D] -> [B,H,T,D]`) so XLA
+  # algebraically cancels `loom_pallas.read`'s trailing `transpose(0, 2, 1, 3)`, leaving a single
+  # `SEQ_MINOR` `(T <-> D)` transpose + major-row pad into `[B, G, M, D_pad, T]`.
+  q_nh, k_nh, v_nh = (jnp.transpose(x, (0, 2, 1, 3)) for x in (query, key, value))
+  qg_in = q_nh.reshape(bsz, num_groups, group_heads, seq_len, qk_dim_orig).transpose(0, 1, 2, 4, 3)
+  kg_in = k_nh.reshape(bsz, num_groups, group_heads, seq_len, qk_dim_orig).transpose(0, 1, 2, 4, 3)
+  vg_in = v_nh.reshape(bsz, num_groups, group_heads, seq_len, v_dim_orig).transpose(0, 1, 2, 4, 3)
+  if qk_dim_pad > qk_dim_orig:
+    pad_qk = ((0, 0), (0, 0), (0, 0), (0, qk_dim_pad - qk_dim_orig), (0, 0))
+    qg_in = jnp.pad(qg_in, pad_qk)
+    kg_in = jnp.pad(kg_in, pad_qk)
+  if v_dim_pad > v_dim_orig:
+    vg_in = jnp.pad(vg_in, ((0, 0), (0, 0), (0, 0), (0, v_dim_pad - v_dim_orig), (0, 0)))
 
   fwd_local, bwd_local = _make_tpu_dc2_kernels(
       num_groups=num_groups,
@@ -804,10 +811,6 @@ def dc2_flash_attention(
   wpre = pack_dc2_pre_weights(*pre_q_dw_args)
   post_qw1, post_qw2, post_qdd = post_q_dw_args
   w1post = pack_dc2_w1post(post_qw1)
-
-  qg_in = query.reshape(bsz, seq_len, num_groups, group_heads, qk_dim_pad).transpose(0, 2, 3, 4, 1)
-  kg_in = key.reshape(bsz, seq_len, num_groups, group_heads, qk_dim_pad).transpose(0, 2, 3, 4, 1)
-  vg_in = value.reshape(bsz, seq_len, num_groups, group_heads, v_dim_pad).transpose(0, 2, 3, 4, 1)
 
   if mesh is None:
     def _run_fwd_sharded(qg, kg, vg, wp, w1p, seg):
@@ -858,9 +861,16 @@ def dc2_flash_attention(
   _sharded_core.defvjp(_sharded_fwd_vjp, _sharded_bwd_vjp)
 
   obar_g, gr_g = _sharded_core(qg_in, kg_in, vg_in, wpre, w1post, decoder_segment_ids)
-  obar = obar_g.transpose(0, 4, 1, 2, 3).astype(F32)  # [B, T, G, M, D_v_pad]
-  gr = gr_g.transpose(0, 4, 1, 2, 3).reshape(bsz, seq_len, num_groups, rank, group_heads, v_dim_pad).astype(F32)
-  diag_term = obar * (1.0 + post_qdd.astype(F32))[..., None] if post_qdd is not None else obar
-  out = diag_term + jnp.sum(gr * post_qw2.astype(F32)[..., None], axis=3)
-  out = out.reshape(bsz, seq_len, num_heads, v_dim_pad).astype(value.dtype)
-  return out[..., :v_dim_orig] if v_dim_pad > v_dim_orig else out
+  # Combine `(O_bar, G_r)` and slice `:v_dim_orig` in `SEQ_MINOR` (`[B, G, ..., T]`) BEFORE transposing,
+  # avoiding two full FP32 `[B, T, H, D_v_pad]` layout transposes in forward and backward.
+  obar_v = (obar_g[:, :, :, :v_dim_orig, :] if v_dim_pad > v_dim_orig else obar_g).astype(F32)
+  gr_v = gr_g.reshape(bsz, num_groups, rank, group_heads, v_dim_pad, seq_len)
+  gr_v = (gr_v[:, :, :, :, :v_dim_orig, :] if v_dim_pad > v_dim_orig else gr_v).astype(F32)
+  w2_sm = post_qw2.astype(F32).transpose(0, 2, 3, 4, 1)[:, :, :, :, None, :]  # [B, G, R, M, 1, T]
+  if post_qdd is not None:
+    dd_sm = (1.0 + post_qdd.astype(F32)).transpose(0, 2, 3, 1)[:, :, :, None, :]  # [B, G, M, 1, T]
+    diag_sm = obar_v * dd_sm
+  else:
+    diag_sm = obar_v
+  out_sm = (diag_sm + jnp.sum(gr_v * w2_sm, axis=2)).reshape(bsz, num_heads, v_dim_orig, seq_len).astype(value.dtype)
+  return jnp.transpose(out_sm.transpose(0, 1, 3, 2), (0, 2, 1, 3))

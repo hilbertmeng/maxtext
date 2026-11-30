@@ -171,6 +171,7 @@ class DcPallasTest(unittest.TestCase):
         ("LoomFormerMedium", 128, 4096, 16, 4, 1, 93, 75),
         ("LoomFormerLarge", 64, 4096, 16, 4, 1, 120, 96),
         ("LoomFormerXL", 64, 4096, 20, 4, 1, 120, 96),
+        ("DC2MuddMediumPropUngroupedG1R2", 128, 4096, 16, 1, 2, 75, 75),
     ]:
       with self.subTest(model=label):
         m = h // g

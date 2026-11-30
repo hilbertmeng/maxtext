@@ -13992,28 +13992,41 @@ class MuddLlama2MediumPropRouterFixedPostNormTruePile(
 
 class DC2MuddLlama2MediumPropRouterFixedPostNormTruePile(
     DC2, MuddLlama2MediumPropRouterFixedPostNormTruePile):
-    """Mudd18 post-norm/fixed-router with query-wise pre/post DC2.
+    """Mudd18 post-norm/fixed-router with query-wise pre/post DC2 (Pallas 'dc_flash' + SaveRes).
 
     Keep full growing QKVM history and final-readout expand4. Add rank2
-    head composition without QKNorm; use the existing odd-head QChunk
-    reference path (74 rotary coordinates, one NoPE coordinate).
+    head composition without QKNorm; run Two-Pass Global Flash-DCMHA Pallas
+    ('dc_flash', head_dim 75->80 padded, dc_bwd_block_q=256 for v5p VMEM,
+    full_save_splash residual checkpointing; 74 rotary + 1 NoPE coordinate).
     Refund DC2 through the growing MLP schedule, with the final
     MLP closing integer rounding; existing Mudd router/norm budget is retained.
     DC2 adds 3,753,216 parameters; refund 3,754,800 from MLPs.
     Total 433,931,323, -1,584 versus the post-norm parent (433,932,907).
     """
-    # code_commit: a952ea5; UE5a v5p-16 /311560; formal AOT and both-worker FIRST verified.
+    # code_commit: a952ea5 (initial QChunk launch on UE5a v5p-16 /311560); switched to Pallas dc_flash + SaveRes.
     # No QKNorm; see dc_mudd_loom_medium.md for the paired-gain design and accepted budget asymmetry.
     model_name = 'DC2MuddLlama2MediumPropRouterFixedPostNormTruePile'
-    attention = 'dot_product_chunk'
+    attention = 'dc_flash'
     qk_norm = False
     query_chunk_size = 512
     query_chunk_method = 'remat'
     dc_num_groups = 1
     dc_dynamic_rank = 2
+    dc_bwd_block_q = 256
+    remat_policy = 'full_save_splash'
+    bam_splash_residual_name = 'bam_splash_residual'
     base_mlp_dim = 3136
     bam_last_mlp_dim = 4845
     compare_runs = ['MuddLlama2MediumPropRouterFixedPostNormTruePile']
+
+
+class DC2MuddLlama2MediumPropRouterFixedPostNormTruePileQChunk(
+    DC2MuddLlama2MediumPropRouterFixedPostNormTruePile):
+    """Pure-JAX QChunk=512 (remat) oracle counterpart of DC2MuddLlama2MediumPropRouterFixedPostNormTruePile."""
+    model_name = 'DC2MuddLlama2MediumPropRouterFixedPostNormTruePileQChunk'
+    attention = 'dot_product_chunk'
+    remat_policy = 'full'
+    bam_splash_residual_name = ''
 
 
 class MuddLlama2MediumPropL24TotalBudgetRouterFixedTruePile(

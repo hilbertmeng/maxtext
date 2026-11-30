@@ -740,7 +740,8 @@ def dc2_flash_attention(
     bq = min(int(getattr(config, "dc_block_q", 512)), seq_len)
     bkv = min(int(getattr(config, "dc_block_kv", 512)), seq_len)
     ckv = min(int(getattr(config, "dc_block_kv_compute", 256)), bkv)
-    bwd_bq = min(int(getattr(config, "dc_bwd_block_q", 512)), seq_len)
+    ungrouped_bwd_bq_cap = 256 if group_heads * max(qk_dim_pad, v_dim_pad) > 1024 else 512
+    bwd_bq = min(int(getattr(config, "dc_bwd_block_q", ungrouped_bwd_bq_cap)), ungrouped_bwd_bq_cap, seq_len)
     bwd_bkv = min(int(getattr(config, "dc_bwd_block_kv", 512)), seq_len)
     bwd_ckv = min(int(getattr(config, "dc_bwd_block_kv_compute", 256)), bwd_bkv)
 

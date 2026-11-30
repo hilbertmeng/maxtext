@@ -1045,6 +1045,15 @@ def setup_mesh_and_model(config):
   return init_rng, writer, checkpoint_manager, mesh, model, learning_rate_schedule, tx
 
 
+def rank_up_replication_filter(config):
+  """Exempt only the supported architectures' deliberately replicated rank ups."""
+  from layers.attentions import RANK_UP_KERNELS
+  names = RANK_UP_KERNELS
+  if config.decoder_block in ("loom", "loom_pythia"):
+    names += ("W_r2", "W_w2")
+  return lambda path: len(path) > 1 and getattr(path[-2], "key", None) in names
+
+
 def setup_train_loop(config):
   """Set up prerequisites for the training loop -
       checkpoint_manager, PRNG keys, Mesh, Model and optimizer.
@@ -1073,10 +1082,8 @@ def setup_train_loop(config):
 
   if not config.using_pipeline_parallelism:
     # The vocab tensor(s) of shape [vocab, embed] (and transpose) are not sharded by stage
-    from layers.attentions import RANK_UP_KERNELS
-    rank_up = lambda path: len(path) > 1 and getattr(path[-2], 'key', None) in RANK_UP_KERNELS
     maxtext_utils.assert_params_sufficiently_sharded(state.params, mesh, config.sharding_tolerance,
-                                                     replicated_by_design=rank_up)
+                                                     replicated_by_design=rank_up_replication_filter(config))
 
   if config.use_dpo:
     abstract_state, _, _ = max_utils.get_abstract_state(model, tx, config, init_rng, mesh, is_training=True)

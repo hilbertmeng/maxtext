@@ -1,0 +1,32 @@
+"""Deliberate Loom rank-up replication must not disable the ordinary sharding guard."""
+import unittest
+from types import SimpleNamespace
+import jax
+import jax.numpy as jnp
+import numpy as np
+from jax.sharding import Mesh, NamedSharding, PartitionSpec as P
+import maxtext_utils
+import train
+
+class LoomRankUpGuardTest(unittest.TestCase):
+  def test_replication_exemption_is_architecture_and_parameter_scoped(self):
+    if jax.device_count() != 4:
+      self.skipTest('Run with --xla_force_host_platform_device_count=4')
+    axes=('fsdp','fsdp_transpose','sequence','tensor','tensor_transpose','tensor_sequence','stage','expert')
+    mesh=Mesh(np.array(jax.devices()).reshape(4,1,1,1,1,1,1,1),axes)
+    sharded=jax.device_put(jnp.zeros((64,8)),NamedSharding(mesh,P('fsdp')))
+    replicated=jax.device_put(jnp.zeros((64,8)),NamedSharding(mesh,P()))
+    params={'read_q':{'W_r2':{'kernel':replicated}},'m_write':{'W_w2':{'kernel':replicated}},'mlp':{'kernel':sharded}}
+    for architecture in ('loom','loom_pythia'):
+      guard=train.rank_up_replication_filter(SimpleNamespace(decoder_block=architecture))
+      maxtext_utils.assert_params_sufficiently_sharded(params,mesh,.02,replicated_by_design=guard)
+      bad=dict(params,W_o={'kernel':replicated})
+      with self.assertRaises(AssertionError):
+        maxtext_utils.assert_params_sufficiently_sharded(bad,mesh,.02,replicated_by_design=guard)
+    legacy=train.rank_up_replication_filter(SimpleNamespace(decoder_block='llama2'))
+    with self.assertRaises(AssertionError):
+      maxtext_utils.assert_params_sufficiently_sharded(params,mesh,.02,replicated_by_design=legacy)
+    old={'W_R_up':{'kernel':replicated},'mlp':{'kernel':sharded}}
+    maxtext_utils.assert_params_sufficiently_sharded(old,mesh,.02,replicated_by_design=legacy)
+
+if __name__=='__main__':unittest.main()

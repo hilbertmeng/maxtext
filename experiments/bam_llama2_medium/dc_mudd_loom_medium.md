@@ -46,3 +46,15 @@ verify actual startup against comparable generic-health parent measurements.
 These are hypotheses, not stopping rules. Retained compilers are not owned by
 this task. CPU-host AOTs use the verified pinned JAX0.8.1 environment and disjoint
 CPU sets; start each ready member without waiting for the other.
+
+Loom's first startup exposed a host-side guard mismatch: current train.py knew
+only legacy BAM rank-up names, while clean Loom intentionally replicates
+`W_r2`/`W_w2` under its existing auto policy. Raw per-chip overhead was0.22655;
+this was not an OOM or an unexpected new DC replication policy. Extend the
+architecture-scoped by-design filter, preserving the2% guard for every other
+parameter. A four-device CPU regression verifies the intended exemptions,
+rejection of an unexpectedly replicated output projection, and unchanged legacy
+behavior. `train_step`/`eval_step` ASTs and model configuration are unchanged.
+Retain311561's allocated TPU; rebuild its sealed AOT at the startup-fix commit
+and relaunch the same RUN before any training step, while Mudd keeps training
+at its original commit. The original compiled artifact is retained for provenance.

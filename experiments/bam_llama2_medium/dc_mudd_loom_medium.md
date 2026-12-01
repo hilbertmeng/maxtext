@@ -183,7 +183,11 @@ UE5a actively; UC1a was the backup policy. No compiler TPU was owned or released
 Native final evidence and cumulative plots: task directory
 `report-all-final-20261130/`, `*-final-verified.json`, `*-final-leases.json`.
 
-The user subsequently authorized the matched clean `LoomFormerMedium` no-DC
-control. The results above retain their original legacy-V5 denominator; do not
-silently replace it. See [loom_clean_parent_medium.md](loom_clean_parent_medium.md)
-for the new control, exact runtime, predictions and matched-parent comparisons.
+The matched clean `LoomFormerMedium` no-DC control subsequently completed
+13,500 updates (2026-12-01). Its terminal gap versus legacy V5 is +.00492580;
+Loom DC's matched-parent gap is -.01390452 and MHA-reference multiplier 1.07986200.
+Matched K is .53977869 versus historical .50942795; the comparison above retains
+its original legacy-V5 denominator. The control correction increases Loom's
+absolute DC benefit but does not reverse the practical DC-gain ordering.
+See [loom_clean_parent_medium.md](loom_clean_parent_medium.md) for exact runtime,
+forecast checks, cumulative comparisons, recovery and final evidence.

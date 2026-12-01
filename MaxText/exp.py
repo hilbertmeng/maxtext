@@ -23447,9 +23447,11 @@ class LoomArchitecture:
 
 class LoomFormerMedium(LoomArchitecture, SplashTunedBlocks1024, Llama2MediumProp):
     """LoomFormer-Medium (432,112,228 params; L=18, D=1200, n=16, d=75, T=4096) from Caiyun-AI/LoomFormer."""
-    # code_commit: a78f415; UE5a v5p-16 /311563; matched clean no-DC control, plan 13,500.
-    # Both-worker AOT/FIRST verified; full remat, no QKNorm; startup ~.717 step/s,
-    # ~+5.9% vs legacy V5's historical ~.677 (unpaired). See loom_clean_parent_medium.md.
+    # code_commit: a78f415; UE5a -> UC1a v5p-16 /311563; completed 13,500, P2.
+    # vs legacy V5: early gap ~+.011 narrowed to ~+.005, then held; final five +.00493,
+    # MHA-reference gain multiplier .97250. Full remat, no QKNorm; ~.717-.725 step/s,
+    # startup +5.9% vs V5's historical ~.677 (unpaired). CP/cursor/TB/teardown verified.
+    # Matched no-DC parent for grouped DC; see loom_clean_parent_medium.md.
     model_name = 'LoomFormerMedium'
     DATASET_VARIANT = 'truepile4096'
     base_mlp_dim = 2510
@@ -23547,12 +23549,12 @@ class OverheadLoomFormerMediumSaveResSpeedProfile(OverheadLoomFormerMediumSpeedP
 class LoomFormerMediumDC2G4R1(LoomFormerMedium):
     """Method 1 (Direct Stacking): LoomFormerMedium + standalone grouped DC2 (G=4, R=1, qk_norm=False; 434,205,412 params)."""
     # code_commit: ca9128f; UE5a v5p-16 /311561; completed 13,500, full remat throughout.
-    # vs original V5: late gap held near -.009; final five windows (12.6k-13.4k) -.00898,
-    # MHA-reference gain multiplier 1.05017; ~.511 step/s vs parent's ~.677 (unpaired, -24.5%).
-    # +2,093,184 parameters; MLP unchanged. CP/cursor, TB sync and regional teardown verified.
-    # With the legacy V5 control, paired K vs Mudd=.50943; Loom/Mudd leads over MHA retain .67147/.82595
-    # after DC (mean final-five ratios), not ratios of incremental DC benefits.
-    # No QKNorm. Original results use legacy V5; the matched clean-parent control is now LoomFormerMedium.
+    # vs matched clean Loom: late gap held near -.014; final five (12.6k-13.4k) -.01390,
+    # MHA-reference gain multiplier 1.07986; ~.511 step/s vs clean parent's ~.717 (-28.7%, unpaired).
+    # +2,093,184 parameters; MLP unchanged. CP/cursor/TB/regional teardown verified; no QKNorm.
+    # Paired K vs Mudd=.53978; Loom/Mudd leads over MHA retain .69044/.82595 after DC
+    # (mean final-five ratios, not ratios of incremental DC benefits). Recipes differ: G4/R1 vs G1/R2.
+    # Historical legacy-V5 comparison retained: gap -.00898, gain 1.05017, K=.50943.
     model_name = 'LoomFormerMediumDC2G4R1'
     qk_norm = False
     loom_attention = 'dc_flash'

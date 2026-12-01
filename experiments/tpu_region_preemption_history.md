@@ -31,6 +31,8 @@ active leases are censored, and manual migration releases are not preemptions.
 
 | RUN | TPU | Zone | Start UTC | End UTC | End reason | Passive candidates |
 |---|---|---|---|---|---|---|
+| `LoomFormerMedium` | v5p-16 (`xd-v5p-16-311563-maxtext`) | `us-east5-a` | 2026-12-01 01:21:41 | 2026-12-01 06:47:58 | resource_switch; two preemptions; committed resume states retained | UE5a primary; UC1a backup; UC1a selected during second recovery |
+| `LoomFormerMedium` | v5p-16 (`xd-v5p-16-311563-maxtext`) | `us-central1-a` | 2026-12-01 06:47:58 | 2026-12-01 07:26:46 | completed 13,500; CP/cursor/TB/regional teardown verified; P2 | UE5a primary; UC1a active; unused UE5a candidate released after FIRST |
 | `DC2MuddLlama2MediumPropRouterFixedPostNormTruePile` | v5p-16 (`xd-v5p-16-311560-maxtext`) | `us-east5-a` | 2026-11-30 11:38:41 | 2026-11-30 21:55:20 | completed 13,500; CP/cursor/TB/regional teardown verified; P0; retained TPU through numerical recovery | UE5a primary; UC1a backup; no active-zone switch |
 | `DC2MHAMediumPropTruePile` | v5p-16 (`xd-v5p-16-311562-maxtext`) | `us-east5-a` | 2026-11-30 15:21:52 | 2026-11-30 23:28:46 | completed 13,500; CP/cursor/TB/regional teardown verified; P0; retained TPU through full-remat restart | UE5a primary; UC1a backup; no active-zone switch |
 | `LoomFormerMediumDC2G4R1` | v5p-16 (`xd-v5p-16-311561-maxtext`) | `us-east5-a` | 2026-11-30 11:42:14 | 2026-11-30 19:59:38 | completed 13,500; CP/cursor/TB/regional teardown verified; P1 | UE5a primary; UC1a backup; no active-zone switch |
@@ -2970,6 +2972,9 @@ active leases are censored, and manual migration releases are not preemptions.
 | `LoomFormerMediumDC2G4R1` | 2 | `us-east5-a` | 2026-11-30 16:13:36 | 2026-11-30 19:59:38 | 3h46m02s | completed 13,500; teardown verified |
 | `DC2MuddLlama2MediumPropRouterFixedPostNormTruePile` | 1 | `us-east5-a` | 2026-11-30 11:42:41 | 2026-11-30 21:55:20 | 10h12m39s | completed 13,500; includes retained-TPU pause/replay/recovery, not another READY lease |
 | `DC2MHAMediumPropTruePile` | 1 | `us-east5-a` | 2026-11-30 15:25:53 | 2026-11-30 23:28:46 | 8h02m53s | completed 13,500; includes retained-TPU diagnosis/restart |
+| `LoomFormerMedium` | 1 | `us-east5-a` | 2026-12-01 01:26:04 | 2026-12-01 06:16:20 | 4h50m16s | preempted |
+| `LoomFormerMedium` | 2 | `us-east5-a` | 2026-12-01 06:24:11 | 2026-12-01 06:36:23 | 12m12s | preempted |
+| `LoomFormerMedium` | 3 | `us-central1-a` | 2026-12-01 06:48:01 | 2026-12-01 07:26:46 | 38m45s | completed 13,500; teardown verified |
 
 ### Medium depth-family MHA12 resource closeout (2026-11-13)
 

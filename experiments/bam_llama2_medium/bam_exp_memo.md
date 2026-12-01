@@ -30,6 +30,21 @@ all 15 retained keep steps, TB sync and task resource release were verified.
 Reproduction, forecast checks and complete leases:
 [h_prenorm_qkscale_fp32_300b.md](h_prenorm_qkscale_fp32_300b.md).
 
+## Matched clean Loom parent completed (2026-12-01)
+
+`LoomFormerMedium` completed 13,500 at `a78f415`, full remat/no QKNorm.
+Its early +.011 loss deficit versus legacy V5 narrows and holds near +.005;
+final-five gap +.00493, MHA-reference multiplier .97250. Loom DC's matched-parent
+reduction is .01390 and multiplier 1.07986 (historical V5 control: .00898/1.05017).
+Matched Loom-vs-Mudd K=.53978; Loom's lead over MHA retains .69044 after DC.
+Correcting the control raises estimated Loom DC gain by about 55%, but it remains
+smaller than Mudd's .05185 and MHA's .06780. Accepted G4/R1 versus G1/R2/budget
+differences still prevent interpreting this as an identical-module causal test.
+UE5a->UC1a, P2, ~.717-.725 step/s; CP/cursor/TB/node/queue closeout verified.
+See [loom_clean_parent_medium.md](loom_clean_parent_medium.md) for native metrics,
+forecast checks, cumulative figures and all leases. The following original DC
+summaries retain their historical legacy-V5 denominator explicitly.
+
 ## Three-way DC comparison completed (2026-11-30)
 
 All three no-QKNorm MediumProp derivatives completed 13,500. Final-five parent

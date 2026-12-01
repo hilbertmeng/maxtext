@@ -23472,6 +23472,10 @@ class LoomFormerMedium(LoomArchitecture, SplashTunedBlocks1024, Llama2MediumProp
 
 class LoomFormerMediumRoPEOverwrite(LoomFormerMedium):
     """Keep 57 M-derived NoPE Q/K coordinates and overwrite the trailing 18 with vector RoPE."""
+    # code_commit: b7724d4; UE5a v5p-16 /311564; plan 13,500, direct clean Loom parent.
+    # Both-worker AOT/FIRST verified; params 432112228 unchanged; full remat, no QKNorm.
+    # Pallas read/write and tuned Splash enabled; startup20-99 ~.7244 step/s,
+    # +1.0% vs clean parent's ~.7170 (unpaired). See loom_rope_overwrite_medium.md.
     model_name = 'LoomFormerMediumRoPEOverwrite'
     rope_overwrite = True
     compare_runs = ['LoomFormerMedium']

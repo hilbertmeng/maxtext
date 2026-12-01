@@ -23447,6 +23447,9 @@ class LoomArchitecture:
 
 class LoomFormerMedium(LoomArchitecture, SplashTunedBlocks1024, Llama2MediumProp):
     """LoomFormer-Medium (432,112,228 params; L=18, D=1200, n=16, d=75, T=4096) from Caiyun-AI/LoomFormer."""
+    # code_commit: a78f415; UE5a v5p-16 /311563; matched clean no-DC control, plan 13,500.
+    # Both-worker AOT/FIRST verified; full remat, no QKNorm; startup ~.717 step/s,
+    # ~+5.9% vs legacy V5's historical ~.677 (unpaired). See loom_clean_parent_medium.md.
     model_name = 'LoomFormerMedium'
     DATASET_VARIANT = 'truepile4096'
     base_mlp_dim = 2510
@@ -23461,6 +23464,7 @@ class LoomFormerMedium(LoomArchitecture, SplashTunedBlocks1024, Llama2MediumProp
     steps = 13500
     learning_rate_schedule_steps = 13500
     eval_interval = 13500
+    compare_runs = ['BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedReadScaleInitOneMPreNormQKScaleTruePile']
 
 
 class LoomFormerLarge(LoomArchitecture, Llama2LargeProp):
@@ -23546,9 +23550,9 @@ class LoomFormerMediumDC2G4R1(LoomFormerMedium):
     # vs original V5: late gap held near -.009; final five windows (12.6k-13.4k) -.00898,
     # MHA-reference gain multiplier 1.05017; ~.511 step/s vs parent's ~.677 (unpaired, -24.5%).
     # +2,093,184 parameters; MLP unchanged. CP/cursor, TB sync and regional teardown verified.
-    # Final paired K vs Mudd=.50943; Loom/Mudd leads over MHA retain .67147/.82595
+    # With the legacy V5 control, paired K vs Mudd=.50943; Loom/Mudd leads over MHA retain .67147/.82595
     # after DC (mean final-five ratios), not ratios of incremental DC benefits.
-    # No QKNorm; user chose original V5 SwiGLU as no-DC control, without a clean-parent retrain.
+    # No QKNorm. Original results use legacy V5; the matched clean-parent control is now LoomFormerMedium.
     model_name = 'LoomFormerMediumDC2G4R1'
     qk_norm = False
     loom_attention = 'dc_flash'
@@ -23561,7 +23565,8 @@ class LoomFormerMediumDC2G4R1(LoomFormerMedium):
     dc_share_prepost_dw_hidden = True
     use_dw_bias = True
     use_dd_bias = False
-    compare_runs = ['BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedReadScaleInitOneMPreNormQKScaleTruePile']
+    compare_runs = ['LoomFormerMedium',
+                    'BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedReadScaleInitOneMPreNormQKScaleTruePile']
 
 
 class LoomFormerMediumFusedDC2G4R1(LoomFormerMedium):

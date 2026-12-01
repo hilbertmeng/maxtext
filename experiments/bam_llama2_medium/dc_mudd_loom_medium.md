@@ -182,3 +182,8 @@ lease includes numerical diagnosis/restart time. All three used v5p-16 and only
 UE5a actively; UC1a was the backup policy. No compiler TPU was owned or released.
 Native final evidence and cumulative plots: task directory
 `report-all-final-20261130/`, `*-final-verified.json`, `*-final-leases.json`.
+
+The user subsequently authorized the matched clean `LoomFormerMedium` no-DC
+control. The results above retain their original legacy-V5 denominator; do not
+silently replace it. See [loom_clean_parent_medium.md](loom_clean_parent_medium.md)
+for the new control, exact runtime, predictions and matched-parent comparisons.

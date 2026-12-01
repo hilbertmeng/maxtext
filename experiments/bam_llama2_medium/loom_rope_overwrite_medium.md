@@ -46,7 +46,7 @@ writes. The purpose is a matched current-backbone ablation, not SOTA selection.
   its final 38m45s. EW4b remains outside the default candidates.
 - Generic training health enabled, internal/BAM activation stats disabled;
   full remat, single-layer scan17+explicit final1, CP200/latest2, TB rotation 500.
-- Fixed 2k group reports, cumulative plots from 600, no performance stopping.
+- Fixed 4k group reports, cumulative plots from 600, no performance stopping.
   Native gain triple: experiment / `LoomFormerMedium` / `BamMHAMediumPropC256TruePile`.
 
 Changed source paths are the Loom configuration/native paths and fused wrapper;
@@ -92,6 +92,6 @@ source also passed. Formal runtime config seal passed. Local/deployed hashes of
 run_exp, auto_train and registry agree, including the verified AOT staging and
 late completed-control reporting fixes.
 
-Native group `loom-rope-overwrite-medium-20261201`: cadence 2000, no review steps;
+Native group `loom-rope-overwrite-medium-20261201`: cadence 4000, no review steps;
 only the direct clean parent is a loss comparator, with matched MHA as the
 registered gain reference. A cached-state watcher handles quiet waiting.

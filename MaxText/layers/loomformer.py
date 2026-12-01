@@ -48,6 +48,7 @@ class LoomConfig:
   loom_d_k: int = 32
   loom_d_r: int = 256
   loom_rope_dim: int = 18
+  rope_overwrite: bool = False  # Replace trailing M-read Q/K coordinates instead of appending RoPE.
   loom_ffn_m_dim: int = 1128
   loom_last_ffn_x_dim: int = 3904
   loom_pallas: bool = True
@@ -90,6 +91,9 @@ class LoomConfig:
       kwargs["loom_splash_residual_name"] = getattr(cfg, "bam_splash_residual_name", "") or ""
     return cls(**kwargs)
 
+  def qk_nope_dim(self, head_dim: int) -> int:
+    return head_dim - self.loom_rope_dim if self.rope_overwrite else head_dim
+
   def validate(self, num_heads: int, head_dim: int, emb_dim: int) -> None:
     if self.loom_backbone not in ("llama", "pythia"):
       raise ValueError(f"loom_backbone must be 'llama' or 'pythia', got {self.loom_backbone!r}")
@@ -101,6 +105,10 @@ class LoomConfig:
         raise ValueError(f"{name} must be a positive integer, got {val!r}")
     if self.loom_rope_dim % 2 != 0:
       raise ValueError(f"loom_rope_dim must be even, got {self.loom_rope_dim}")
+    if not isinstance(self.rope_overwrite, bool):
+      raise ValueError(f"rope_overwrite must be bool, got {self.rope_overwrite!r}")
+    if self.rope_overwrite and self.loom_rope_dim > head_dim:
+      raise ValueError("rope_overwrite requires loom_rope_dim <= head_dim")
     if not 0.0 < self.loom_static_read_gate_init < 1.1:
       raise ValueError(f"loom_static_read_gate_init must be in (0, 1.1), got {self.loom_static_read_gate_init}")
     if (self.loom_situ_beta1 != 0.0 or self.loom_situ_beta2 != 0.0) and not (
@@ -536,11 +544,11 @@ class LoomMHA(nn.Module):
       if lc.loom_dc_qk_norm:
         self.q_norm_scale = self.param(
             "q_norm_scale", nn.with_logical_partitioning(nn.initializers.ones, ("norm",)),
-            (d + r_dim,), cfg.weight_dtype,
+            (lc.qk_nope_dim(d) + r_dim,), cfg.weight_dtype,
         )
         self.k_norm_scale = self.param(
             "k_norm_scale", nn.with_logical_partitioning(nn.initializers.ones, ("norm",)),
-            (d + r_dim,), cfg.weight_dtype,
+            (lc.qk_nope_dim(d) + r_dim,), cfg.weight_dtype,
         )
       if lc.loom_dc_share_xr:
         self.dc_proj = LoomSharedXrDCProj(config=cfg, loom_cfg=lc, up_lead_axis=up_lead, name="dc_proj")
@@ -622,17 +630,19 @@ class LoomMHA(nn.Module):
     o_m = self.read_o(M_tilde, x, xr, self.c_vo[0])                           # btnk,btkd->btnd (run before read_v for vo_clone_init)
     v = self.read_v(M_tilde, x, xr, self.c_vo[0])                             # btnk,btkd->btnd
 
-    # 2. Vector-stream RoPE coordinates concatenated onto M-read Q/K (Paper Eq. 7)
+    # 2. Append vector-stream RoPE, or overwrite the trailing M-read coordinates.
+    nope_dim = lc.qk_nope_dim(d)
+    q_tilde, k_tilde = q_tilde[..., :nope_dim], k_tilde[..., :nope_dim]
     qr_raw, kr_raw = self.W_q(x), self.W_k(x)                                 # btD,D(nr)->btnr
     if fuse_qknorm:
       q = rms_norm_unit(jnp.concatenate((q_tilde, qr_raw), axis=-1), eps) * jnp.asarray(self.q_norm_scale, cfg.dtype)
       k = rms_norm_unit(jnp.concatenate((k_tilde, kr_raw), axis=-1), eps) * jnp.asarray(self.k_norm_scale, cfg.dtype)
-      q = jnp.concatenate((q[..., :d], self.rotary_q(q[..., d:], positions)), axis=-1)
-      k = jnp.concatenate((k[..., :d], self.rotary_k(k[..., d:], positions)), axis=-1)
+      q = jnp.concatenate((q[..., :nope_dim], self.rotary_q(q[..., nope_dim:], positions)), axis=-1)
+      k = jnp.concatenate((k[..., :nope_dim], self.rotary_k(k[..., nope_dim:], positions)), axis=-1)
     else:
       qr = self.rotary_q(qr_raw, positions)
       kr = self.rotary_k(kr_raw, positions)
-      q = jnp.concatenate((q_tilde, qr), axis=-1)                             # btnd,btnr->btnh (h = d + r)
+      q = jnp.concatenate((q_tilde, qr), axis=-1)                             # btnp,btnr->btnh (h = nope_dim + r)
       k = jnp.concatenate((k_tilde, kr), axis=-1)                             # btnd,btnr->btnh
       if use_dc and lc.loom_dc_qk_norm:
         q = rms_norm_unit(q, eps) * jnp.asarray(self.q_norm_scale, cfg.dtype)

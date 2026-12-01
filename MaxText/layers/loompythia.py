@@ -78,11 +78,11 @@ class LoomPythiaMHA(nn.Module):
     self.W_k = lf.dense_proj((n, r_dim), base_init, ("embed", "kv_heads", "kv_head_dim"), cfg, use_bias=True, name="W_k")
     self.q_norm_scale = self.param(
         "q_norm_scale", nn.with_logical_partitioning(nn.initializers.ones, ("norm",)),
-        (d + r_dim,), cfg.weight_dtype,
+        (lc.qk_nope_dim(d) + r_dim,), cfg.weight_dtype,
     )
     self.k_norm_scale = self.param(
         "k_norm_scale", nn.with_logical_partitioning(nn.initializers.ones, ("norm",)),
-        (d + r_dim,), cfg.weight_dtype,
+        (lc.qk_nope_dim(d) + r_dim,), cfg.weight_dtype,
     )
     self.rotary_q = lf.rotary_layer(cfg, r_dim, name="rotary_q")
     self.rotary_k = lf.rotary_layer(cfg, r_dim, name="rotary_k")
@@ -100,7 +100,8 @@ class LoomPythiaMHA(nn.Module):
     cfg, lc = self.config, self.loom_cfg
     d = cfg.head_dim
     use_qknorm = bool(getattr(cfg, "use_qk_norm", True))
-    qk_dim = d + lc.loom_rope_dim
+    nope_dim = lc.qk_nope_dim(d)
+    qk_dim = nope_dim + lc.loom_rope_dim
     scale_dim = qk_dim if lc.loom_qk_scale_dim == "qk_dim" else d
 
     x = nn.with_logical_constraint(x, ("activation_batch", "activation_length", "activation_embed"))
@@ -119,12 +120,13 @@ class LoomPythiaMHA(nn.Module):
     v = self.read_v(M_tilde, x, xr, self.c_vo[0])                             # btnk,btkd->btnd
 
     qr, kr = self.W_q(x), self.W_k(x)                                         # btD,D(nr)->btnr
+    q_tilde, k_tilde = q_tilde[..., :nope_dim], k_tilde[..., :nope_dim]
     if use_qknorm:
       eps = float(cfg.normalization_layer_epsilon)
       q = lf.rms_norm_unit(jnp.concatenate((q_tilde, qr), axis=-1), eps) * jnp.asarray(self.q_norm_scale, cfg.dtype)
       k = lf.rms_norm_unit(jnp.concatenate((k_tilde, kr), axis=-1), eps) * jnp.asarray(self.k_norm_scale, cfg.dtype)
-      q = jnp.concatenate((q[..., :d], self.rotary_q(q[..., d:], positions)), axis=-1)
-      k = jnp.concatenate((k[..., :d], self.rotary_k(k[..., d:], positions)), axis=-1)
+      q = jnp.concatenate((q[..., :nope_dim], self.rotary_q(q[..., nope_dim:], positions)), axis=-1)
+      k = jnp.concatenate((k[..., :nope_dim], self.rotary_k(k[..., nope_dim:], positions)), axis=-1)
     else:
       q = jnp.concatenate((q_tilde, self.rotary_q(qr, positions)), axis=-1)
       k = jnp.concatenate((k_tilde, self.rotary_k(kr, positions)), axis=-1)

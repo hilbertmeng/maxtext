@@ -1320,6 +1320,7 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
   cfg, lc = mha.config, mha.loom_cfg
   b, t = x.shape[:2]
   n, d, d_k, r_dim = cfg.num_query_heads, cfg.head_dim, lc.loom_d_k, lc.loom_rope_dim
+  nope_dim = lc.qk_nope_dim(d)
   read_eps = float(lc.loom_read_key_eps)
   key_scale = float(lc.loom_read_key_scale)
   stat_init = float(lc.loom_static_read_gate_init)
@@ -1400,11 +1401,11 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
     k_mult = jnp.asarray(mha.k_norm_scale, F32)
     ss_q = jnp.sum(jnp.square(qr.astype(F32)), axis=-1)
     ss_k = jnp.sum(jnp.square(kr.astype(F32)), axis=-1)
-    qr = mha.rotary_q(qr * q_mult[d:].astype(qr.dtype), positions)
-    kr = mha.rotary_k(kr * k_mult[d:].astype(kr.dtype), positions)
+    qr = mha.rotary_q(qr * q_mult[nope_dim:].astype(qr.dtype), positions)
+    kr = mha.rotary_k(kr * k_mult[nope_dim:].astype(kr.dtype), positions)
     ones_r = jnp.ones((r_dim,), F32)
-    m_q = jnp.concatenate((q_mult[:d], ones_r)) / math.sqrt(logit_scale_dim)
-    m_k = jnp.concatenate((k_mult[:d], ones_r))
+    m_q = jnp.concatenate((q_mult[:nope_dim], ones_r)) / math.sqrt(logit_scale_dim)
+    m_k = jnp.concatenate((k_mult[:nope_dim], ones_r))
     qk_norm_arg = (ss_q, ss_k, m_q, m_k, float(cfg.normalization_layer_epsilon))
     q_scale = 1.0
 
@@ -1433,7 +1434,7 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
       k_key, dyn["k"],
       vo_key, dyn["o"], dyn["v"],
       qr, kr,
-      qk_cols=d,
+      qk_cols=nope_dim,
       read_epsilon=read_eps,
       key_scale=key_scale,
       forward_tile=128,

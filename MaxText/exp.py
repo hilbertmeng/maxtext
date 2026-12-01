@@ -23411,6 +23411,7 @@ class LoomArchitecture:
     """Clean LoomFormer defaults shared across Medium / Large / XL / Pythia-2.8B."""
     decoder_block = 'loom'
     loom_backbone = 'llama'
+    rope_overwrite = False
     loom_pallas = True
     loom_splash = True
     loom_replicate_rank_up = 'auto'
@@ -23467,6 +23468,13 @@ class LoomFormerMedium(LoomArchitecture, SplashTunedBlocks1024, Llama2MediumProp
     learning_rate_schedule_steps = 13500
     eval_interval = 13500
     compare_runs = ['BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedReadScaleInitOneMPreNormQKScaleTruePile']
+
+
+class LoomFormerMediumRoPEOverwrite(LoomFormerMedium):
+    """Keep 57 M-derived NoPE Q/K coordinates and overwrite the trailing 18 with vector RoPE."""
+    model_name = 'LoomFormerMediumRoPEOverwrite'
+    rope_overwrite = True
+    compare_runs = ['LoomFormerMedium']
 
 
 class LoomFormerLarge(LoomArchitecture, Llama2LargeProp):

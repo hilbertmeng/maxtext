@@ -789,6 +789,7 @@ loom_backbone: 'llama' # 'llama' | 'pythia'
 loom_d_k: 32
 loom_d_r: 256
 loom_rope_dim: 18
+rope_overwrite: False # Loom: replace trailing M-read Q/K coordinates with standard RoPE instead of appending.
 loom_ffn_m_dim: 1128
 loom_last_ffn_x_dim: 3904
 loom_pallas: True

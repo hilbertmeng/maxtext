@@ -159,6 +159,7 @@ class BamAttention(nn.Module):
     d, n = config.hidden_size, config.num_attention_heads
     k, v, s, r = config.bam_k, config.bam_v, config.standard_qk_dim, config.read_bottleneck_dim
     self.layer_idx, self.n, self.k, self.v, self.s = layer_idx, n, k, v, s
+    self.qk_cols = (k - s) if getattr(config, 'rope_overwrite', False) else k
     self.eps, self.key_eps, self.key_scale = config.rms_norm_eps, config.read_key_eps, config.read_key_scale
     self.write_eps, self.static_init = config.write_eps, config.static_read_gate_init
     self.m_shift = nn.Linear(d, v, bias=True)
@@ -214,7 +215,7 @@ class BamAttention(nn.Module):
     local = []
     for arm in 'qk':
       col = self._dynamic(Mh, arm, hidden, self._gate(arm, x)) + self._static(Mh, arm, x)
-      local.append((col.float() * self.qk_scale).to(col.dtype))
+      local.append((col[..., :self.qk_cols].float() * self.qk_scale).to(col.dtype))
     q = torch.cat((local[0], q_std), -1)
     kk = torch.cat((local[1], k_std), -1)
     value = self._dynamic(Mh, 'v', hidden) * self._gate('v', x) + self._static(Mh, 'v', x)

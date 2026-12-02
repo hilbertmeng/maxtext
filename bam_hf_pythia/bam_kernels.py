@@ -92,35 +92,38 @@ def _group_key(group, row, sk, UP, s_up, GATES, s_gt, key_eps, key_scale, static
 def _group_read(group, row, t, pos0, f0, f1, inv, r, NORMW, STD, s_std, COS, SIN,
                 QK, s_qk, VO, s_vo, eps, qk_scale, vo_scale, q_mult, c_start,
                 KC, skb, skh, skblk, VC, svb, svh, svs, seq, TAIL, stb, sth,
-                N: tl.constexpr, QW: tl.constexpr, CR: tl.constexpr, CACHE: tl.constexpr, KTB: tl.constexpr):
+                N: tl.constexpr, QK_COLS: tl.constexpr, DQ: tl.constexpr, QW: tl.constexpr, CR: tl.constexpr,
+                CACHE: tl.constexpr, KTB: tl.constexpr):
   """Read of one arm group (0: q, k with QKNorm + RoPE tail; 1: v, local o) for one token, rows
   c_start .. c_start + CR of the group's 2N (arm, head) rows, with keys r from _group_key."""
   k0 = tl.arange(0, 64)
   k1 = 64 + tl.arange(0, 16)
   c = c_start + tl.arange(0, CR)
   o0 = tl.dot(r, tl.trans(f0))       # [2N, 64k]
-  o1 = tl.dot(r, tl.trans(f1))       # [2N, 16k]
   if group == 0:
     o0 = o0 * (inv * qk_scale)
-    o1 = o1 * (inv * qk_scale)
+    o0m = (k0 < QK_COLS)[None, :]
     j = tl.arange(0, 16)
     jm = j < 10
     sa = tl.load(STD + row * s_std + c[:, None] * 20 + j[None, :], mask=jm[None, :], other=0.).to(tl.float32)
     sb = tl.load(STD + row * s_std + c[:, None] * 20 + 10 + j[None, :], mask=jm[None, :], other=0.).to(tl.float32)
-    ssq = tl.sum(o0 * o0, 1) + tl.sum(o1 * o1, 1) + tl.sum(sa * sa, 1) + tl.sum(sb * sb, 1)
-    rr = tl.rsqrt(ssq / 100 + eps)
+    ssq = tl.sum(tl.where(o0m, o0 * o0, 0.), 1) + tl.sum(sa * sa, 1) + tl.sum(sb * sb, 1)
+    if QK_COLS > 64:
+      o1 = tl.dot(r, tl.trans(f1)) * (inv * qk_scale)
+      o1m = (k1 < QK_COLS)[None, :]
+      ssq += tl.sum(tl.where(o1m, o1 * o1, 0.), 1)
+    rr = tl.rsqrt(ssq / DQ + eps)
     arm = c // N
     isq = (arm == 0)[:, None]
-    w0 = tl.where(isq, tl.load(NORMW + k0)[None, :], tl.load(NORMW + 100 + k0)[None, :])
-    w1 = tl.where(isq, tl.load(NORMW + k1)[None, :], tl.load(NORMW + 100 + k1)[None, :])
-    wa = tl.where(isq, tl.load(NORMW + 80 + j, mask=jm, other=0.)[None, :],
-                  tl.load(NORMW + 180 + j, mask=jm, other=0.)[None, :])
-    wb = tl.where(isq, tl.load(NORMW + 90 + j, mask=jm, other=0.)[None, :],
-                  tl.load(NORMW + 190 + j, mask=jm, other=0.)[None, :])
+    w0 = tl.where(isq, tl.load(NORMW + k0, mask=k0 < QK_COLS, other=0.)[None, :],
+                  tl.load(NORMW + DQ + k0, mask=k0 < QK_COLS, other=0.)[None, :])
+    wa = tl.where(isq, tl.load(NORMW + QK_COLS + j, mask=jm, other=0.)[None, :],
+                  tl.load(NORMW + DQ + QK_COLS + j, mask=jm, other=0.)[None, :])
+    wb = tl.where(isq, tl.load(NORMW + QK_COLS + 10 + j, mask=jm, other=0.)[None, :],
+                  tl.load(NORMW + DQ + QK_COLS + 10 + j, mask=jm, other=0.)[None, :])
     qm = tl.where(arm == 0, q_mult, 1.0)
-    rq = rr * qm                       # q also carries 1 / sqrt(100)
+    rq = rr * qm                       # q also carries 1 / sqrt(DQ)
     y0 = o0 * rq[:, None] * w0
-    y1 = o1 * rq[:, None] * w1
     ya = sa * rq[:, None] * wa
     yb = sb * rq[:, None] * wb
     cs = tl.load(COS + (pos0 + t) * 10 + j, mask=jm, other=0.).to(tl.float32)
@@ -128,18 +131,24 @@ def _group_read(group, row, t, pos0, f0, f1, inv, r, NORMW, STD, s_std, COS, SIN
     ra = ya * cs[None, :] - yb * sn[None, :]
     rb = yb * cs[None, :] + ya * sn[None, :]
     base = QK + row * s_qk + c[:, None] * QW
-    tl.store(base + k0[None, :], y0.to(tl.bfloat16))
-    tl.store(base + k1[None, :], y1.to(tl.bfloat16))
-    tl.store(base + 80 + j[None, :], ra.to(tl.bfloat16), mask=jm[None, :])
-    tl.store(base + 90 + j[None, :], rb.to(tl.bfloat16), mask=jm[None, :])
+    tl.store(base + k0[None, :], y0.to(tl.bfloat16), mask=o0m)
+    if QK_COLS > 64:
+      w1 = tl.where(isq, tl.load(NORMW + k1, mask=k1 < QK_COLS, other=0.)[None, :],
+                    tl.load(NORMW + DQ + k1, mask=k1 < QK_COLS, other=0.)[None, :])
+      y1 = o1 * rq[:, None] * w1
+      tl.store(base + k1[None, :], y1.to(tl.bfloat16), mask=o1m)
+    tl.store(base + QK_COLS + j[None, :], ra.to(tl.bfloat16), mask=jm[None, :])
+    tl.store(base + QK_COLS + 10 + j[None, :], rb.to(tl.bfloat16), mask=jm[None, :])
     if CACHE:     # decode: the key rows go to the tail block (rows layout, slot (pos0 // KTB) % 2)
       isk = (arm == 1)[:, None]
-      kb = TAIL + seq * stb + (c % N)[:, None] * sth + ((pos0 // KTB) % 2) * (KTB * 100) + (pos0 % KTB) * 100
-      tl.store(kb + k0[None, :], y0.to(tl.bfloat16), mask=isk)
-      tl.store(kb + k1[None, :], y1.to(tl.bfloat16), mask=isk)
-      tl.store(kb + 80 + j[None, :], ra.to(tl.bfloat16), mask=isk & jm[None, :])
-      tl.store(kb + 90 + j[None, :], rb.to(tl.bfloat16), mask=isk & jm[None, :])
+      kb = TAIL + seq * stb + (c % N)[:, None] * sth + ((pos0 // KTB) % 2) * (KTB * DQ) + (pos0 % KTB) * DQ
+      tl.store(kb + k0[None, :], y0.to(tl.bfloat16), mask=isk & o0m)
+      if QK_COLS > 64:
+        tl.store(kb + k1[None, :], y1.to(tl.bfloat16), mask=isk & o1m)
+      tl.store(kb + QK_COLS + j[None, :], ra.to(tl.bfloat16), mask=isk & jm[None, :])
+      tl.store(kb + QK_COLS + 10 + j[None, :], rb.to(tl.bfloat16), mask=isk & jm[None, :])
   else:
+    o1 = tl.dot(r, tl.trans(f1))       # [2N, 16k]
     sc = inv * vo_scale
     base = VO + row * s_vo + c[:, None] * 80
     tl.store(base + k0[None, :], (o0 * sc).to(tl.bfloat16))
@@ -157,7 +166,8 @@ def _read_kernel(
     SHIFT, s_sh, STD, s_std, UP, s_up, GATES, s_gt, SKEY, NORMW, COS, SIN,
     QK, s_qk, VO, s_vo, KC, skb, skh, skblk, VC, svb, svh, svs, TAIL, stb, sth,
     T, ROWS, eps, key_eps, key_scale, static_scale, qk_scale, vo_scale, q_mult,
-    HAS_PREV: tl.constexpr, N: tl.constexpr, QW: tl.constexpr, GROUPS: tl.constexpr, TOK: tl.constexpr,
+    HAS_PREV: tl.constexpr, N: tl.constexpr, QK_COLS: tl.constexpr, DQ: tl.constexpr, QW: tl.constexpr,
+    GROUPS: tl.constexpr, TOK: tl.constexpr,
     FUSE_WRITE: tl.constexpr, SUB: tl.constexpr, CACHE: tl.constexpr, KTB: tl.constexpr):
   """TOK tokens per program along axis 1 (sharing the static keys); axis 0 = (arm group, SUB row
   chunk) when GROUPS == 1 (both groups, SUB = 1 otherwise). Each program recomputes the read view
@@ -224,22 +234,22 @@ def _read_kernel(
         if pos0 >= KTB and r_step < N:
           pj = tl.arange(0, KTB)
           dd = tl.arange(0, 128)
-          src = ((pos0 // KTB - 1) % 2) * (KTB * 100)
-          blk = tl.load(TAIL + seq * stb + r_step * sth + src + pj[:, None] * 100 + dd[None, :], mask=dd[None, :] < 100)
+          src = ((pos0 // KTB - 1) % 2) * (KTB * DQ)
+          blk = tl.load(TAIL + seq * stb + r_step * sth + src + pj[:, None] * DQ + dd[None, :], mask=dd[None, :] < DQ)
           tl.store(KC + seq * skb + r_step * skh + (pos0 // KTB - 1) * skblk + dd[None, :] * KTB + pj[:, None], blk,
-                   mask=dd[None, :] < 100)
+                   mask=dd[None, :] < DQ)
       if GROUPS == 2:
         _group_read(0, row, t, pos0, f0, f1, inv, r_a, NORMW, STD, s_std, COS, SIN, QK,
-                    s_qk, VO, s_vo, eps, qk_scale, vo_scale, q_mult, c_start, KC, skb, skh, skblk, VC, svb, svh, svs, seq, TAIL, stb, sth, N, QW, CR, CACHE, KTB)
+                    s_qk, VO, s_vo, eps, qk_scale, vo_scale, q_mult, c_start, KC, skb, skh, skblk, VC, svb, svh, svs, seq, TAIL, stb, sth, N, QK_COLS, DQ, QW, CR, CACHE, KTB)
         _group_read(1, row, t, pos0, f0, f1, inv, r_b, NORMW, STD, s_std, COS, SIN, QK,
-                    s_qk, VO, s_vo, eps, qk_scale, vo_scale, q_mult, c_start, KC, skb, skh, skblk, VC, svb, svh, svs, seq, TAIL, stb, sth, N, QW, CR, CACHE, KTB)
+                    s_qk, VO, s_vo, eps, qk_scale, vo_scale, q_mult, c_start, KC, skb, skh, skblk, VC, svb, svh, svs, seq, TAIL, stb, sth, N, QK_COLS, DQ, QW, CR, CACHE, KTB)
       else:
         if g0 == 0:
           _group_read(0, row, t, pos0, f0, f1, inv, r_a, NORMW, STD, s_std, COS, SIN, QK,
-                      s_qk, VO, s_vo, eps, qk_scale, vo_scale, q_mult, c_start, KC, skb, skh, skblk, VC, svb, svh, svs, seq, TAIL, stb, sth, N, QW, CR, CACHE, KTB)
+                      s_qk, VO, s_vo, eps, qk_scale, vo_scale, q_mult, c_start, KC, skb, skh, skblk, VC, svb, svh, svs, seq, TAIL, stb, sth, N, QK_COLS, DQ, QW, CR, CACHE, KTB)
         else:
           _group_read(1, row, t, pos0, f0, f1, inv, r_a, NORMW, STD, s_std, COS, SIN, QK,
-                      s_qk, VO, s_vo, eps, qk_scale, vo_scale, q_mult, c_start, KC, skb, skh, skblk, VC, svb, svh, svs, seq, TAIL, stb, sth, N, QW, CR, CACHE, KTB)
+                      s_qk, VO, s_vo, eps, qk_scale, vo_scale, q_mult, c_start, KC, skb, skh, skblk, VC, svb, svh, svs, seq, TAIL, stb, sth, N, QK_COLS, DQ, QW, CR, CACHE, KTB)
 
 
 @triton.jit
@@ -265,11 +275,12 @@ def fused_read(m_old: torch.Tensor, c1: torch.Tensor, g1: torch.Tensor, a1: torc
                batch: int, has_write: bool, has_prev: bool, write_eps: float, eps: float, key_eps: float,
                key_scale: float, static_scale: float, qk_scale: float, vo_scale: float, q_mult: float,
                tok: int, k_cache: Optional[torch.Tensor] = None, v_cache: Optional[torch.Tensor] = None,
-               k_tail: Optional[torch.Tensor] = None) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+               k_tail: Optional[torch.Tensor] = None, qk_cols: int = 80
+               ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
   """Token rows r = b * T + t (all 2-D [rows, features], unit inner stride). Returns
-  (m_new [rows, K*V] (empty when not has_write), qk [rows, 2, N, 112] (100 used), vo [rows, 2, N, 80]).
+  (m_new [rows, K*V] (empty when not has_write), qk [rows, 2, N, QW] (DQ used), vo [rows, 2, N, 80]).
 
-  k_cache [B,N,S/64,100,64] ('kt' layout), k_tail [B,N,2,64,100], v_cache [B,N,S,80] (one-token decode):
+  k_cache [B,N,S/64,DQ,64] ('kt' layout), k_tail [B,N,2,64,DQ], v_cache [B,N,S,80] (one-token decode):
   the token's key goes to tail slot (pos // 64) % 2 (moved into k_cache one head per step during the next
   block) and its value to v_cache. Not declared as a mutation (see decode_attention.
   attend_and_append): within a decode step only this op writes a layer's caches, and the strictly causal
@@ -277,7 +288,9 @@ def fused_read(m_old: torch.Tensor, c1: torch.Tensor, g1: torch.Tensor, a1: torc
   rows = m_old.shape[0]
   t = rows // batch
   n = static_key.shape[0] // 4
-  qk = m_old.new_empty((rows, 2, n, QK_WIDTH))
+  dq = qk_cols + 20
+  qw = -(-dq // 16) * 16
+  qk = m_old.new_empty((rows, 2, n, qw))
   vo = m_old.new_empty((rows, 2, n, 80))
   m_new = m_old.new_empty((rows if has_write else 0, 80 * 64))
   dummy = m_old
@@ -313,7 +326,7 @@ def fused_read(m_old: torch.Tensor, c1: torch.Tensor, g1: torch.Tensor, a1: torc
   kc = k_cache if cache else dummy
   vc = v_cache if cache else dummy
   tl_tail = k_tail if cache else dummy
-  assert not cache or (k_tail.shape[-3:] == (2, kc.shape[-1], 100) and k_tail.is_contiguous())
+  assert not cache or (k_tail.shape[-3:] == (2, kc.shape[-1], dq) and k_tail.is_contiguous())
   _read_kernel[((3 - groups) * sub, triton.cdiv(rows, tok))](
       m_old, m_old.stride(0), m_new if fuse else dummy, c1, c1.stride(0), g1, g1.stride(0), a1, a1.stride(0), c2,
       c2.stride(0), g2, g2.stride(0), a2, a2.stride(0), write_eps, m_prev, m_prev.stride(0), prev_valid, pos,
@@ -322,7 +335,7 @@ def fused_read(m_old: torch.Tensor, c1: torch.Tensor, g1: torch.Tensor, a1: torc
       kc, kc.stride(0), kc.stride(1), kc.stride(2) if cache else 0, vc, vc.stride(0), vc.stride(1),
       vc.stride(2) if cache else 0, tl_tail, tl_tail.stride(0), tl_tail.stride(1),
       t, rows, eps, key_eps, key_scale, static_scale, qk_scale, vo_scale, q_mult,
-      HAS_PREV=has_prev, N=n, QW=QK_WIDTH, GROUPS=groups, TOK=tok, FUSE_WRITE=fuse, SUB=sub,
+      HAS_PREV=has_prev, N=n, QK_COLS=qk_cols, DQ=dq, QW=qw, GROUPS=groups, TOK=tok, FUSE_WRITE=fuse, SUB=sub,
       CACHE=cache, KTB=kc.shape[-1] if cache else 64, num_warps=warps)
   return m_new, qk, vo
 
@@ -330,10 +343,12 @@ def fused_read(m_old: torch.Tensor, c1: torch.Tensor, g1: torch.Tensor, a1: torc
 @fused_read.register_fake
 def _(m_old, c1, g1, a1, c2, g2, a2, m_prev, prev_valid, pos, shift, std, up, gates, static_key, norm_w, cos, sin,
       batch, has_write, has_prev, write_eps, eps, key_eps, key_scale, static_scale, qk_scale, vo_scale, q_mult,
-      tok, k_cache=None, v_cache=None, k_tail=None):
+      tok, k_cache=None, v_cache=None, k_tail=None, qk_cols=80):
   rows = m_old.shape[0]
   n = static_key.shape[0] // 4
-  return (m_old.new_empty((rows if has_write else 0, 80 * 64)), m_old.new_empty((rows, 2, n, QK_WIDTH)),
+  dq = qk_cols + 20
+  qw = -(-dq // 16) * 16
+  return (m_old.new_empty((rows if has_write else 0, 80 * 64)), m_old.new_empty((rows, 2, n, qw)),
           m_old.new_empty((rows, 2, n, 80)))
 
 

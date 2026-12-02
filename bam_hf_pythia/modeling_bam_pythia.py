@@ -129,6 +129,8 @@ class BamAttention(nn.Module):
     d, n = config.hidden_size, config.num_attention_heads
     k, v, s, r = config.bam_k, config.bam_v, config.standard_qk_dim, config.read_bottleneck_dim
     self.layer_idx, self.n, self.k, self.v, self.s = layer_idx, n, k, v, s
+    self.qk_cols = (k - s) if getattr(config, 'rope_overwrite', False) else k
+    self.qk_dim = self.qk_cols + s
     self.eps, self.key_eps, self.key_scale = config.layer_norm_eps, config.read_key_eps, config.read_key_scale
     self.write_eps, self.static_init = config.write_eps, config.static_read_gate_init
     self.m_shift = nn.Linear(d, v, bias=True)
@@ -142,8 +144,8 @@ class BamAttention(nn.Module):
       setattr(self, f'{arm}_static_key', nn.Parameter(torch.zeros(v, n)))
     self.qk_scale = nn.Parameter(torch.ones(1))
     self.vo_scale = nn.Parameter(torch.ones(1))
-    self.q_norm = ScaledRMSNorm(k + s, config.layer_norm_eps)
-    self.k_norm = ScaledRMSNorm(k + s, config.layer_norm_eps)
+    self.q_norm = ScaledRMSNorm(self.qk_dim, config.layer_norm_eps)
+    self.k_norm = ScaledRMSNorm(self.qk_dim, config.layer_norm_eps)
     self.rotary = Rotary(s, config.rope_min_timescale, config.rope_max_timescale)
     self.out = nn.Linear(n * k, d, bias=True)
     self.has_write = layer_idx in config.attention_write_layers
@@ -183,17 +185,17 @@ class BamAttention(nn.Module):
     local = []
     for arm in 'qk':
       col = self._dynamic(Mh, arm, hidden, self._gate(arm, x)) + self._static(Mh, arm, x)
-      local.append((col.float() * self.qk_scale).to(col.dtype))
+      local.append((col[..., :self.qk_cols].float() * self.qk_scale).to(col.dtype))
     q = self.q_norm(torch.cat((local[0], q_std), -1))
     kk = self.k_norm(torch.cat((local[1], k_std), -1))
     cos, sin = rope
-    q = torch.cat((q[..., :self.k], Rotary.apply(q[..., self.k:], cos, sin)), -1)
-    kk = torch.cat((kk[..., :self.k], Rotary.apply(kk[..., self.k:], cos, sin)), -1)
+    q = torch.cat((q[..., :self.qk_cols], Rotary.apply(q[..., self.qk_cols:], cos, sin)), -1)
+    kk = torch.cat((kk[..., :self.qk_cols], Rotary.apply(kk[..., self.qk_cols:], cos, sin)), -1)
     value = self._dynamic(Mh, 'v', hidden) * self._gate('v', x) + self._static(Mh, 'v', x)
     local_o = self._dynamic(Mh, 'o', hidden) * self._gate('o', x) + self._static(Mh, 'o', x)
     value = (value.float() * self.vo_scale).to(value.dtype)
     local_o = (local_o.float() * self.vo_scale).to(local_o.dtype)
-    q = q / torch.tensor(math.sqrt(self.k + self.s), dtype=q.dtype)
+    q = q / torch.tensor(math.sqrt(self.qk_dim), dtype=q.dtype)
     if past_key_value is not None:
       kk, value_all = (z.transpose(1, 2) for z in past_key_value.update(
           kk.transpose(1, 2), value.transpose(1, 2), self.layer_idx))

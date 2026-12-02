@@ -30,6 +30,7 @@ class BamV5Config(PretrainedConfig):
       bam_k=96,
       bam_v=32,
       standard_qk_dim=24,
+      rope_overwrite=False,
       read_bottleneck_dim=256,
       write_bottleneck_dim=256,
       embedding_write_bottleneck_dim=256,
@@ -65,6 +66,7 @@ class BamV5Config(PretrainedConfig):
     self.bam_k = bam_k
     self.bam_v = bam_v
     self.standard_qk_dim = standard_qk_dim
+    self.rope_overwrite = bool(rope_overwrite)
     self.read_bottleneck_dim = read_bottleneck_dim
     self.write_bottleneck_dim = write_bottleneck_dim
     self.embedding_write_bottleneck_dim = embedding_write_bottleneck_dim
@@ -84,14 +86,19 @@ class BamV5Config(PretrainedConfig):
     self.use_cache = use_cache
     if bam_enabled:
       assert bam_k == head_dim and standard_qk_dim % 2 == 0
+      assert not self.rope_overwrite or standard_qk_dim <= bam_k
     else:
       assert (head_dim - mha_nope_dim) % 2 == 0
     super().__init__(bos_token_id=bos_token_id, eos_token_id=eos_token_id,
                      tie_word_embeddings=tie_word_embeddings, **kwargs)
 
   @property
+  def qk_nope_dim(self):
+    return (self.bam_k - self.standard_qk_dim) if self.rope_overwrite else self.bam_k
+
+  @property
   def qk_dim(self):
-    return self.bam_k + self.standard_qk_dim if self.bam_enabled else self.head_dim
+    return (self.qk_nope_dim + self.standard_qk_dim) if self.bam_enabled else self.head_dim
 
   def intermediate_size_of(self, layer):
     if self.bam_enabled and layer == self.num_hidden_layers - 1:

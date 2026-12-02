@@ -245,6 +245,9 @@ class FastBamPythia(nn.Module):
     m = hf.model
     self.d, self.n, self.kd, self.vd, self.s = c.hidden_size, c.num_attention_heads, c.bam_k, c.bam_v, \
         c.standard_qk_dim
+    self.rope_overwrite = bool(getattr(c, 'rope_overwrite', False))
+    self.qk_cols = (self.kd - self.s) if self.rope_overwrite else self.kd
+    self.dqk = self.qk_cols + self.s
     self.eps, self.key_eps, self.write_eps, self.key_scale = c.layer_norm_eps, c.read_key_eps, c.write_eps, \
         c.read_key_scale
     self.static_scale = 1.1 / c.static_read_gate_init
@@ -312,7 +315,7 @@ class FastBamPythia(nn.Module):
   def new_state(self, batch, max_len, layout=None):
     if layout is None:      # the Triton path writes keys through the 'kt' tail block; the torch path uses rows
       layout = 'kt' if self.kernels else 'rows'
-    return State(len(self.layers), batch, self.n, max_len, self.kd + self.s, self.kd, (self.kd, self.vd),
+    return State(len(self.layers), batch, self.n, max_len, self.dqk, self.kd, (self.kd, self.vd),
                  device=self.embed.device, layout=layout)
 
   def _heads(self, x):
@@ -329,9 +332,9 @@ class FastBamPythia(nn.Module):
     return torch.matmul(content.transpose(-1, -2), address)           # [B,T,K,V]
 
   def _rope(self, x, cos, sin):
-    kd, h = self.kd, self.s // 2
-    a, b = x[..., kd:kd + h], x[..., kd + h:]
-    return torch.cat((x[..., :kd], a * cos - b * sin, b * cos + a * sin), -1)
+    qkc, h = self.qk_cols, self.s // 2
+    a, b = x[..., qkc:qkc + h], x[..., qkc + h:]
+    return torch.cat((x[..., :qkc], a * cos - b * sin, b * cos + a * sin), -1)
 
   def _layer(self, i, p, x, M, M_prev, valid, cos, sin, state, positions, decode):
     b, t = x.shape[:2]
@@ -358,11 +361,11 @@ class FastBamPythia(nn.Module):
     reads = (reads.float() * inv[..., None, None]).transpose(-1, -2).unflatten(-2, (4, n))   # [B,T,4,N,K]
     q_loc, k_loc, value, local_o = reads.unbind(2)
     dt = x.dtype
-    q = torch.cat(((q_loc * p.qk_scale).to(dt), self._heads(q_std)), -1)
-    k = torch.cat(((k_loc * p.qk_scale).to(dt), self._heads(k_std)), -1)
+    q = torch.cat(((q_loc[..., :self.qk_cols] * p.qk_scale).to(dt), self._heads(q_std)), -1)
+    k = torch.cat(((k_loc[..., :self.qk_cols] * p.qk_scale).to(dt), self._heads(k_std)), -1)
     q = (_rms(q, self.eps).to(dt) * p.q_norm)
     k = (_rms(k, self.eps).to(dt) * p.k_norm)
-    q = self._rope(q, cos, sin) / torch.tensor(math.sqrt(kd + self.s), dtype=dt)
+    q = self._rope(q, cos, sin) / torch.tensor(math.sqrt(self.dqk), dtype=dt)
     k = self._rope(k, cos, sin)
     value = (value * p.vo_scale).to(dt)
     local_o = (local_o * p.vo_scale).to(dt)
@@ -463,13 +466,14 @@ class FastBamPythia(nn.Module):
           M, *write, m_prev, prev_valid, pos, z[:, :o['shift'][1]], z[:, o['q_std'][0]:o['k_std'][1]], up,
           z[:, o['gates'][0]:o['gates'][1]], p.static_key_rows, p.norm_w, self.rope_cos, self.rope_sin,
           b, pending is not None, decode, self.write_eps, self.eps, self.key_eps, self.key_scale,
-          self.static_scale, p.qk_scale, p.vo_scale, 1.0 / math.sqrt(kd + self.s), 1 if decode else 8,
-          state.k(i) if decode else None, state.v(i) if decode else None, state.tail(i) if decode else None)
+          self.static_scale, p.qk_scale, p.vo_scale, 1.0 / math.sqrt(self.dqk), 1 if decode else 8,
+          state.k(i) if decode else None, state.v(i) if decode else None, state.tail(i) if decode else None,
+          self.qk_cols)
       if pending is not None:
         M = m_new
       if state is not None:
         state.m(i).copy_(M.view(b, t, kd * vd)[:, -1].view(b, kd, vd))
-      q, k = (qk[:, j, :, :kd + self.s].view(b, t, n, kd + self.s) for j in (0, 1))
+      q, k = (qk[:, j, :, :self.dqk].view(b, t, n, self.dqk) for j in (0, 1))
       value, local_o = vo[:, 0].view(b, t, n, kd), vo[:, 1].view(b, t, n, kd)
       if decode:
         # the read kernel already wrote this token's key and value to the caches
@@ -478,8 +482,12 @@ class FastBamPythia(nn.Module):
       else:
         if state is not None:
           state.store_prefill(i, k.transpose(1, 2), value.transpose(1, 2))
-        y = None
-        o_head = strict_causal_attention(q, k, value, local_o).view(rows, n * kd)
+        if os.environ.get('BAM_PYTHIA_PREFILL', 'triton') == 'flash' and self.dqk == kd:
+          y = _prefill_attention(q, k, value, strict=True)
+          o_head = None
+        else:
+          y = None
+          o_head = strict_causal_attention(q, k, value, local_o).view(rows, n * kd)
       if y is not None:
         o_head = (y + local_o).view(rows, n * kd)
       sh = p.split_h

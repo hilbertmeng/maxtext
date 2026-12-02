@@ -81,6 +81,9 @@ def main():
         model.prefill(ids[row:row + piece], part)
         state.load_rows(part, row)
       del part
+      state.reset(a.context)
+      model.decode(nxt, state)      # warm up custom Triton cubins before CUDA graph capture
+      state.reset(a.context)
       step = compiled(lambda x: model.decode(x, state), a.compile)
 
       def run():

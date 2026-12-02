@@ -222,6 +222,9 @@ class FastBamV5(_Base):
     c = hf.config
     m = hf.model
     self.kd, self.vd, self.s = c.bam_k, c.bam_v, c.standard_qk_dim
+    self.rope_overwrite = bool(getattr(c, 'rope_overwrite', False))
+    self.qk_cols = (self.kd - self.s) if self.rope_overwrite else self.kd
+    self.dqk = self.qk_cols + self.s
     self.key_eps, self.write_eps, self.key_scale = c.read_key_eps, c.write_eps, c.read_key_scale
     self.static_scale = 1.1 / c.static_read_gate_init
     ew = m.embedding_write
@@ -249,7 +252,7 @@ class FastBamV5(_Base):
       p.up_w, p.up_b = _cat_linear([getattr(a, f'{arm}_key_up') for arm in 'qkvo'])
       p.static_key = _p(torch.stack([getattr(a, f'{arm}_static_key').float().t() for arm in 'qkvo']))   # [4,N,V]
       p.static_key_rows = _p(p.static_key.flatten(0, 1).to(self.embed.dtype).contiguous())          # [4N,V]
-      p.qk_scale, p.vo_scale = float(a.qk_scale.float()), float(a.vo_scale.float())
+      p.qk_scale, p.vo_scale = float(a.qk_scale.detach().float()), float(a.vo_scale.detach().float())
       p.out_w = _p(a.out.weight)
       if a.has_write:
         p.wup_w, p.wup_b = _p(a.write_up.weight), _p(a.write_up.bias)
@@ -284,7 +287,7 @@ class FastBamV5(_Base):
       self.layers.append(p)
 
   def new_state(self, batch, max_len, layout='rows'):
-    return PaddedState(len(self.layers), batch, self.n, max_len, self.kd + self.s, self.kd, (self.kd, self.vd),
+    return PaddedState(len(self.layers), batch, self.n, max_len, self.dqk, self.kd, (self.kd, self.vd),
                  dtype=self.embed.dtype, device=self.embed.device, layout=layout)
 
   def _heads(self, x):
@@ -319,10 +322,10 @@ class FastBamV5(_Base):
     reads = torch.matmul(mixed, keys.to(M.dtype).flatten(2, 3).transpose(-1, -2))     # [B,T,K,4N]
     reads = (reads.float() * inv[..., None, None]).transpose(-1, -2).unflatten(-2, (4, n))   # [B,T,4,N,K]
     q_loc, k_loc, value, local_o = reads.unbind(2)
-    q = torch.cat(((q_loc * p.qk_scale).to(dt), self._heads(q_std)), -1)
-    k = torch.cat(((k_loc * p.qk_scale).to(dt), self._heads(k_std)), -1)
-    q = _rope_tail(q, kd, cos, sin) / torch.tensor(math.sqrt(self.hd), dtype=dt)
-    k = _rope_tail(k, kd, cos, sin)
+    q = torch.cat(((q_loc[..., :self.qk_cols] * p.qk_scale).to(dt), self._heads(q_std)), -1)
+    k = torch.cat(((k_loc[..., :self.qk_cols] * p.qk_scale).to(dt), self._heads(k_std)), -1)
+    q = _rope_tail(q, self.qk_cols, cos, sin) / torch.tensor(math.sqrt(self.hd), dtype=dt)
+    k = _rope_tail(k, self.qk_cols, cos, sin)
     value, local_o = (value * p.vo_scale).to(dt).contiguous(), (local_o * p.vo_scale).to(dt)
     if decode:
       y = attend_and_append(q[:, 0], state.k(i), state.v(i), k[:, 0], value[:, 0], state.pos, lengths, True,
@@ -421,7 +424,7 @@ class FastBamV5(_Base):
           self.rope_sin, p.xb, wb, b, n, kd, vd, s, pending is not None, decode, self.write_eps, self.eps, self.key_eps,
           self.key_scale, self.static_scale, p.qk_scale, p.vo_scale, q_mult, sub, groups, warps,
           state.k(i) if decode else None, state.v(i) if decode else None, g1_off, g2_off, o['shift'][0],
-          o['std'][0], o['gates'][0], c1_vo)
+          o['std'][0], o['gates'][0], c1_vo, self.qk_cols)
       if pending is not None:
         M = m_new
       if state is not None and not (decode and pending is not None):   # else the read kernel stored it
@@ -430,12 +433,16 @@ class FastBamV5(_Base):
       q, k = (qk[:, j].view(b, t, n, qw) for j in (0, 1))       # zero-padded widths
       value, local_o = (vo[:, j].view(b, t, n, vw)[..., :kd] for j in (0, 1))
       if decode:     # the read kernel already wrote this token's key and value to the caches
-        y = decode_attention(q[:, 0, :, None, :kd + s], state.k(i), state.v(i), lengths,
+        y = decode_attention(q[:, 0, :, None, :self.dqk], state.k(i), state.v(i), lengths,
                              state.layout)[:, None, :, 0]
       else:
         if state is not None:
-          state.store_prefill(i, k[..., :kd + s].transpose(1, 2), value.transpose(1, 2))
-        y = _strict_attention_cudnn(q, k, vo[:, 0].view(b, t, n, vw))[..., :kd]
+          state.store_prefill(i, k[..., :self.dqk].transpose(1, 2), value.transpose(1, 2))
+        if os.environ.get('BAM_PREFILL_BACKEND', 'auto') == 'flash' or (
+            os.environ.get('BAM_PREFILL_BACKEND', 'auto') == 'auto' and self.rope_overwrite and qw == vw):
+          y = _prefill_attention(q, k, vo[:, 0].view(b, t, n, vw), strict=True)[..., :kd]
+        else:
+          y = _strict_attention_cudnn(q, k, vo[:, 0].view(b, t, n, vw))[..., :kd]
       o_head = (y + local_o).reshape(rows, n * kd)
       x = x + F.linear(o_head, p.out_w)
       # one-token decode: the write takes the two addends (o_head then only feeds the out-projection GEMV, which

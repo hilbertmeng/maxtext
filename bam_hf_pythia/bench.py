@@ -25,8 +25,8 @@ PYTHIA_DIR = ('/data0/mengqy/cache/huggingface/hub/models--EleutherAI--pythia-2.
               '2a259cdd96a4beb1cdf467512e3904197345f6a9')
 
 
-def load(name, impl):
-  path = {'bam': BAM_DIR, 'pythia': PYTHIA_DIR}[name]
+def load(name, impl, bam_dir=BAM_DIR):
+  path = {'bam': bam_dir, 'pythia': PYTHIA_DIR}[name]
   model = AutoModelForCausalLM.from_pretrained(path, trust_remote_code=True, dtype=torch.bfloat16,
                                                attn_implementation='sdpa' if name == 'pythia' else None)
   model = model.cuda().eval()
@@ -71,7 +71,6 @@ def bench_decode(model, impl, b, context, steps, mode):
   with torch.no_grad():
     if impl == 'fast':
       state = model.new_state(b, context + steps)
-      step = compiled(lambda x: model.decode(x, state), mode)
       piece = min(b, 8)
       part = model.new_state(piece, context + steps, state.layout)
       for r in range(0, b, piece):
@@ -79,6 +78,10 @@ def bench_decode(model, impl, b, context, steps, mode):
         model.prefill(ids[r:r + piece], part)
         state.load_rows(part, r)
       del part
+      state.reset(context)
+      model.decode(nxt, state)      # warm up custom Triton cubins before CUDA graph capture
+      state.reset(context)
+      step = compiled(lambda x: model.decode(x, state), mode)
 
       def run():
         state.reset(context)
@@ -107,12 +110,13 @@ def main():
   p.add_argument('--decode', default='1,16,64')
   p.add_argument('--context', type=int, default=1984)
   p.add_argument('--steps', type=int, default=32)
+  p.add_argument('--bam-dir', default=BAM_DIR)
   p.add_argument('--out')
   a = p.parse_args()
   print('device', torch.cuda.get_device_name(0), 'impl', a.impl, 'compile', a.compile, flush=True)
   results = {'device': torch.cuda.get_device_name(0), 'impl': a.impl, 'compile': a.compile}
   for name in a.models.split(','):
-    model = load(name, a.impl)
+    model = load(name, a.impl, a.bam_dir)
     r = results[name] = {}
     for shape in filter(None, a.prefill.split(',')):
       b, t = map(int, shape.split('x'))

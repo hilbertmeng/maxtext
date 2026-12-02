@@ -22,7 +22,8 @@ class BamPythiaConfig(PretrainedConfig):
       head_dim=80,                    # V / output head width (= bam_k)
       bam_k=80,
       bam_v=64,
-      standard_qk_dim=20,             # projected + rotated tail of each Q/K head (Q/K width 100)
+      standard_qk_dim=20,             # projected + rotated tail of each Q/K head (Q/K width 100, or 80 w/ rope_overwrite)
+      rope_overwrite=False,
       read_bottleneck_dim=640,        # shared GELU bottleneck of the Q/K/V/O read keys
       write_bottleneck_dim=640,       # attention write address down/up
       embedding_write_bottleneck_dim=640,
@@ -56,6 +57,7 @@ class BamPythiaConfig(PretrainedConfig):
     self.bam_k = bam_k
     self.bam_v = bam_v
     self.standard_qk_dim = standard_qk_dim
+    self.rope_overwrite = bool(rope_overwrite)
     self.read_bottleneck_dim = read_bottleneck_dim
     self.write_bottleneck_dim = write_bottleneck_dim
     self.embedding_write_bottleneck_dim = embedding_write_bottleneck_dim
@@ -79,9 +81,17 @@ class BamPythiaConfig(PretrainedConfig):
     self.initializer_range = initializer_range
     self.use_cache = use_cache
     assert bam_k == head_dim and num_attention_heads * bam_k == hidden_size
-    assert standard_qk_dim % 2 == 0
+    assert standard_qk_dim % 2 == 0 and (not self.rope_overwrite or standard_qk_dim <= bam_k)
     super().__init__(bos_token_id=bos_token_id, eos_token_id=eos_token_id,
                      tie_word_embeddings=tie_word_embeddings, **kwargs)
+
+  @property
+  def qk_nope_dim(self):
+    return (self.bam_k - self.standard_qk_dim) if self.rope_overwrite else self.bam_k
+
+  @property
+  def qk_dim(self):
+    return self.qk_nope_dim + self.standard_qk_dim
 
   def intermediate_size_of(self, layer):
     return self.last_intermediate_size if layer == self.num_hidden_layers - 1 else self.intermediate_size

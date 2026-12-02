@@ -57,6 +57,8 @@ class LoomConfig:
   loom_splash_ignore_segments: bool = False
   loom_splash_residual_name: str = ""
   loom_pallas_vmem_mib: int = 48
+  loom_pallas_read_tile: int = 128
+  loom_pallas_read_chunk: int = 8
   loom_replicate_rank_up: str = "auto"  # 'auto' | 'true' | 'false'
   loom_read_gate_init: float = 0.05
   loom_static_read_gate_init: float = 0.99

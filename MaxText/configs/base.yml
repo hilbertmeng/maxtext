@@ -798,6 +798,8 @@ loom_splash_seq_minor: null
 loom_splash_ignore_segments: False
 loom_splash_residual_name: ''
 loom_pallas_vmem_mib: 48
+loom_pallas_read_tile: 128
+loom_pallas_read_chunk: 8
 loom_replicate_rank_up: 'auto' # 'auto' | 'true' | 'false'
 loom_read_gate_init: 0.05
 loom_static_read_gate_init: 0.99

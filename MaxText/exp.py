@@ -23513,6 +23513,8 @@ class LoomFormerXL(LoomArchitecture, SplashTunedBlocks1024, TrainXL, Llama2XLPro
     loom_last_ffn_x_dim = 6277
     loom_embed_write_divisor = 0.0016052833 * math.sqrt(1920 / 1200)
     loom_pallas_vmem_mib = 63
+    loom_pallas_read_tile = 256
+    loom_pallas_read_chunk = 16
     per_device_batch_size = 8.0   # 16 chips (v5p-32): global batch 128 seqs = 524,288 tok/step
 
 
@@ -23551,6 +23553,65 @@ class OverheadLoomFormerMediumSpeedProfile(_OverheadSpeedProfile, LoomFormerMedi
     model_name = 'OverheadLoomFormerMediumSpeedProfile'
     float32_logits = False
     record_training_health_metrics = True
+
+
+class OverheadLoomFormerMediumRoPEOverwriteSpeedProfile(OverheadLoomFormerMediumSpeedProfile):
+    """Paired Medium T=4096 speed-profile arm with rope_overwrite=True (full remat)."""
+    model_name = 'OverheadLoomFormerMediumRoPEOverwriteSpeedProfile'
+    rope_overwrite = True
+
+
+class OverheadLoomFormerLargeSpeedProfile(_OverheadSpeedProfile, LoomFormerLarge):
+    """100-step T=4096 speed-profile arm for clean LoomFormerLarge (v5p-32, bs=8/chip, full remat)."""
+    model_name = 'OverheadLoomFormerLargeSpeedProfile'
+    float32_logits = False
+    record_training_health_metrics = True
+
+
+class OverheadLoomFormerLargeRoPEOverwriteSpeedProfile(OverheadLoomFormerLargeSpeedProfile):
+    """Paired Large T=4096 speed-profile arm with rope_overwrite=True (v5p-32, bs=8/chip, full remat)."""
+    model_name = 'OverheadLoomFormerLargeRoPEOverwriteSpeedProfile'
+    rope_overwrite = True
+
+
+class OverheadLoomFormerXLSpeedProfile(_OverheadSpeedProfile, LoomFormerXL):
+    """100-step T=4096 speed-profile arm for clean LoomFormerXL (v5p-32, bs=8/chip, full remat)."""
+    model_name = 'OverheadLoomFormerXLSpeedProfile'
+    float32_logits = False
+    record_training_health_metrics = True
+
+
+class OverheadLoomFormerXLRoPEOverwriteSpeedProfile(OverheadLoomFormerXLSpeedProfile):
+    """Paired XL T=4096 speed-profile arm with rope_overwrite=True (v5p-32, bs=8/chip, full remat)."""
+    model_name = 'OverheadLoomFormerXLRoPEOverwriteSpeedProfile'
+    rope_overwrite = True
+
+
+class OverheadLoomPythia2p8BMinimalSpeedProfile(_OverheadSpeedProfile, LoomPythia2p8B):
+    """Paired 2.8B T=2048 speed-profile arm on v5p-128 (bs=16/chip, plain minimal remat)."""
+    model_name = 'OverheadLoomPythia2p8BMinimalSpeedProfile'
+    remat_policy = 'minimal'
+    loom_splash_residual_name = ''
+    loss_chunk_size = 512
+    sharding_tolerance = 0.06
+
+
+class OverheadLoomPythia2p8BFullSpeedProfile(OverheadLoomPythia2p8BMinimalSpeedProfile):
+    """Paired 2.8B T=2048 speed-profile arm on v5p-128 (bs=16/chip, full remat)."""
+    model_name = 'OverheadLoomPythia2p8BFullSpeedProfile'
+    remat_policy = 'full'
+
+
+class OverheadLoomPythia2p8BMinimalRoPEOverwriteSpeedProfile(OverheadLoomPythia2p8BMinimalSpeedProfile):
+    """Paired 2.8B T=2048 speed-profile arm with rope_overwrite=True (minimal remat)."""
+    model_name = 'OverheadLoomPythia2p8BMinimalRoPEOverwriteSpeedProfile'
+    rope_overwrite = True
+
+
+class OverheadLoomPythia2p8BFullRoPEOverwriteSpeedProfile(OverheadLoomPythia2p8BFullSpeedProfile):
+    """Paired 2.8B T=2048 speed-profile arm with rope_overwrite=True (full remat)."""
+    model_name = 'OverheadLoomPythia2p8BFullRoPEOverwriteSpeedProfile'
+    rope_overwrite = True
 
 
 class OverheadLoomFormerMediumSaveResSpeedProfile(OverheadLoomFormerMediumSpeedProfile):

@@ -30,6 +30,19 @@ all 15 retained keep steps, TB sync and task resource release were verified.
 Reproduction, forecast checks and complete leases:
 [h_prenorm_qkscale_fp32_300b.md](h_prenorm_qkscale_fp32_300b.md).
 
+## Clean Loom RoPE-overwrite ablation completed (2026-12-02)
+
+`LoomFormerMediumRoPEOverwrite` completed 13,500 at `b7724d4`, with the same
+432,112,228 parameters as clean Loom. Keeping 57 M-derived NoPE coordinates plus
+18 vector RoPE coordinates instead of 75+18 gives final-five gap +.00602904 and
+MHA-reference gain multiplier .96538206. The absolute deficit slowly narrows;
+the multiplier falls from .980 at 2k to .965 late. Most Loom gain therefore survives
+equal 75-wide Q/K, while complete NoPE supplies a modest persistent increment.
+K+V cache is 10.7% smaller; startup throughput is 1.0% higher (unpaired). This is
+an ablation, not a stopped SOTA contender; the .98 prior was mildly optimistic
+but within its .96--1.00 range. CP/cursor/TB and both-region teardown verified;
+full evidence and all 9 leases: [study](loom_rope_overwrite_medium.md).
+
 ## Matched clean Loom parent completed (2026-12-01)
 
 `LoomFormerMedium` completed 13,500 at `a78f415`, full remat/no QKNorm.

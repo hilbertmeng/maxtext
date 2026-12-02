@@ -31,6 +31,9 @@ active leases are censored, and manual migration releases are not preemptions.
 
 | RUN | TPU | Zone | Start UTC | End UTC | End reason | Passive candidates |
 |---|---|---|---|---|---|---|
+| `LoomFormerMediumRoPEOverwrite` | v5p-16 (`xd-v5p-16-311564-maxtext`) | `us-east5-a` | 2026-12-01 14:29:57 | 2026-12-01 17:15:59 | resource_switch; P8 | UE5a primary; UC1a backup; EW4b excluded; resumed-progress/CP retention 200 steps, cap 600s |
+| `LoomFormerMediumRoPEOverwrite` | v5p-16 (`xd-v5p-16-311564-maxtext`) | `us-central1-a` | 2026-12-01 17:15:59 | 2026-12-01 18:28:10 | resource_switch; P8 | UE5a primary; UC1a backup; EW4b excluded; resumed-progress/CP retention 200 steps, cap 600s |
+| `LoomFormerMediumRoPEOverwrite` | v5p-16 (`xd-v5p-16-311564-maxtext`) | `us-east5-a` | 2026-12-01 18:28:10 | 2026-12-02 02:50:06 | completed 13,500; CP/cursor/TB/regional teardown verified; P8 | UE5a primary; UC1a backup; EW4b excluded; resumed-progress/CP retention 200 steps, cap 600s |
 | `LoomFormerMedium` | v5p-16 (`xd-v5p-16-311563-maxtext`) | `us-east5-a` | 2026-12-01 01:21:41 | 2026-12-01 06:47:58 | resource_switch; two preemptions; committed resume states retained | UE5a primary; UC1a backup; UC1a selected during second recovery |
 | `LoomFormerMedium` | v5p-16 (`xd-v5p-16-311563-maxtext`) | `us-central1-a` | 2026-12-01 06:47:58 | 2026-12-01 07:26:46 | completed 13,500; CP/cursor/TB/regional teardown verified; P2 | UE5a primary; UC1a active; unused UE5a candidate released after FIRST |
 | `DC2MuddLlama2MediumPropRouterFixedPostNormTruePile` | v5p-16 (`xd-v5p-16-311560-maxtext`) | `us-east5-a` | 2026-11-30 11:38:41 | 2026-11-30 21:55:20 | completed 13,500; CP/cursor/TB/regional teardown verified; P0; retained TPU through numerical recovery | UE5a primary; UC1a backup; no active-zone switch |
@@ -2975,6 +2978,15 @@ active leases are censored, and manual migration releases are not preemptions.
 | `LoomFormerMedium` | 1 | `us-east5-a` | 2026-12-01 01:26:04 | 2026-12-01 06:16:20 | 4h50m16s | preempted |
 | `LoomFormerMedium` | 2 | `us-east5-a` | 2026-12-01 06:24:11 | 2026-12-01 06:36:23 | 12m12s | preempted |
 | `LoomFormerMedium` | 3 | `us-central1-a` | 2026-12-01 06:48:01 | 2026-12-01 07:26:46 | 38m45s | completed 13,500; teardown verified |
+| `LoomFormerMediumRoPEOverwrite` | 1 | `us-east5-a` | 2026-12-01 14:34:40 | 2026-12-01 15:43:29 | 1h08m49s | preempted; end observed after failed rescue, not exact physical preemption time |
+| `LoomFormerMediumRoPEOverwrite` | 2 | `us-east5-a` | 2026-12-01 15:50:31 | 2026-12-01 17:01:36 | 1h11m05s | preempted |
+| `LoomFormerMediumRoPEOverwrite` | 3 | `us-central1-a` | 2026-12-01 17:16:01 | 2026-12-01 17:48:34 | 32m33s | preempted |
+| `LoomFormerMediumRoPEOverwrite` | 4 | `us-central1-a` | 2026-12-01 18:00:34 | 2026-12-01 18:18:57 | 18m23s | preempted |
+| `LoomFormerMediumRoPEOverwrite` | 5 | `us-east5-a` | 2026-12-01 20:03:14 | 2026-12-01 20:11:40 | 8m26s | preempted |
+| `LoomFormerMediumRoPEOverwrite` | 6 | `us-east5-a` | 2026-12-01 20:40:47 | 2026-12-01 21:39:20 | 58m33s | preempted |
+| `LoomFormerMediumRoPEOverwrite` | 7 | `us-east5-a` | 2026-12-02 00:42:05 | 2026-12-02 01:23:01 | 40m56s | preempted |
+| `LoomFormerMediumRoPEOverwrite` | 8 | `us-east5-a` | 2026-12-02 01:47:21 | 2026-12-02 02:05:15 | 17m54s | preempted |
+| `LoomFormerMediumRoPEOverwrite` | 9 | `us-east5-a` | 2026-12-02 02:11:54 | 2026-12-02 02:50:06 | 38m12s | completed 13,500; teardown verified |
 
 ### Medium depth-family MHA12 resource closeout (2026-11-13)
 

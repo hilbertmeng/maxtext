@@ -95,3 +95,76 @@ late completed-control reporting fixes.
 Native group `loom-rope-overwrite-medium-20261201`: cadence 4000, no review steps;
 only the direct clean parent is a loss comparator, with matched MHA as the
 registered gain reference. A cached-state watcher handles quiet waiting.
+
+
+## Completed result (2026-12-02)
+
+Completed the authorized 13,500 updates without performance stopping. The fixed
+4k cadence followed an initial 2k report; subsequent reports were at 4k, 8k,
+12k and completion. Main implementation remains runtime `b7724d4`; all source
+changes were made on main, not an experimental worktree.
+
+Native matched 200-step windows, with five loss samples within +/-25 updates:
+
+| Report horizon | Mean gap vs clean Loom | Mean MHA-reference gain multiplier |
+|---:|---:|---:|
+| 2,000 | +.00823368 | .98012907 |
+| 4,000 | +.00723396 | .97159161 |
+| 8,000 | +.00647700 | .96704574 |
+| 12,000 | +.00615676 | .96475595 |
+| Final 12,600--13,400 | +.00602904 | .96538206 |
+
+The final five-window train loss is 2.25473360 versus the parent's 2.24870456.
+The multiplier is the mean of native per-window ratios, not a ratio of rounded
+aggregate losses. The 8k row averages the five available centers
+6,800/7,000/7,600/7,800/8,000; preemption gaps were not interpolated. A one-time
+TB repair added five missing raw points; completion sync recovered another 72.
+Both imports preserved every existing console point; unavailable windows remain
+blank. The final curve starts at 600.
+
+The overwrite arm retains 96.5% of the clean parent's improvement over MHA.
+Its absolute deficit slowly contracts, while the multiplier drops from about
+.980 to .965 and then stabilizes late. Thus the extra 18 M-derived NoPE
+coordinates provide a small, persistent increment; most of Loom's gain survives
+at the same 75-coordinate Q/K width as MHA. This does not isolate information
+content from score geometry, since dropping coordinates changes both. Full
+NoPE remains the quality choice in this matched control. Truncation offers a
+K+V cache reduction with zero parameter savings and about 1.0% historical
+startup throughput improvement. The .98 point prediction was mildly optimistic;
+.96538 falls inside the stated .96--1.00 range. No extra seed or causal mechanism
+has been established by this single paired run.
+
+### Completion and operational evidence
+
+Checkpoint 13500 has both top-level and items commit markers. Its cursor agrees
+on step 13500, seed 9876, global batch 128, two infeed hosts and the active UE5a
+TruePile4096 replica. TensorBoard sync reports `SYNC_OK`; the final exported loss
+reaches 13490, the expected ten-step logging grid. The complete registry and
+independent cloud descriptions verify both node and queued-resource absence in
+UE5a and UC1a. Native closeout returned `already_closed=true` with no resource
+operations and no failures. Checkpoints, AOT and TB were retained.
+
+The RUN incurred 8 preemptions and 9 observed READY leases, with active-zone path
+UE5a -> UC1a -> UE5a. All assignments and every chronological lease are recorded
+in `experiments/tpu_region_preemption_history.md` and `final-leases.json`.
+Lease boundaries are observation times; the first end was delayed by an obsolete
+checkpoint rescue against an already-preempted worker and is not an exact
+physical preemption timestamp. EW4b was never requested; a scoped exception was
+asked about but not approved. Passive queues do not count as zone switches.
+
+During P1, the orchestration controller entered checkpoint rescue before noticing
+its worker had become terminal. The authoritative scripts fix `8fdee23` checks
+terminal resource state before rescue and bounds rescue by the native resource
+watch. All 25 selected maintenance/rescue tests passed. Only the controller was
+adopted in attach mode; worker PIDs, model runtime, AOT, optimizer and data cursor
+were unchanged. After repeated short leases, the existing per-RUN candidate
+retention was set to 200 resumed updates plus a newer committed checkpoint, with
+a 600s cap; no extra zones or compiler/training resources were added.
+
+Local evidence root: `/data0/xd/bam_diagnostics/loom-rope-overwrite-20261201/`.
+Curated completion artifacts, native report/plot provenance, checkpoint/cursor,
+full leases, startup/recovery receipts and resource proofs are backed up under
+`gs://newproject-1-llm_base_models_us-central1/log/diagnostics/loom-rope-overwrite-20261201/`.
+The 210MB executable stays at the canonical AOT path above and is not duplicated
+in the diagnostic archive. Generic health was retained, internal activations were
+off; no new large health collection was added for this ablation.

@@ -369,7 +369,7 @@ class MlpBlock(nn.Module):
     # Zero hidden units (zero kernel/bias columns, zero output rows) give the same values and gradients.
     multiple = getattr(cfg, 'mlp_compute_multiple', 0)
     width = -(-self.intermediate_dim // multiple) * multiple if multiple else self.intermediate_dim
-    if width != self.intermediate_dim and (cfg.fused_mlp or self.bam_memory_output or self.bam_memory_direct_hidden
+    if width != self.intermediate_dim and (cfg.fused_mlp or self.output_dim is not None
                                            or cfg.mgate_dim >= 2 or 'xmlp' in cfg.deep_embed_type):
       raise ValueError('mlp_compute_multiple supports only the plain unfused MLP')
     if cfg.fused_mlp:

@@ -490,3 +490,376 @@ recovery controller remains active; UC1a replacement was provisioning at09:56.
 The Pythia mHC lease was also SERVICE-reclaimed (09:50:43); its synchronized loss
 reaches1040 and committed checkpoints1000/1050 were independently listed, ahead
 of stale registry981/972. Preserve actual storage as recovery evidence.
+
+## 2026-11-07: why the Llama mHC gain is smaller (provisional diagnosis)
+
+At the common step4000 window, Pythia mHC improves its MHA by0.059961,
+versus0.035985 for TruePile4096 Llama. Averaging native windows2000–4000
+gives0.065148 and0.040759, respectively. This is a sustained difference,
+not a single-batch comparison. Mudd's gains at4000 are0.095899 and0.125323;
+the Llama control therefore does not simply have less improvement headroom.
+
+Actual TensorBoard configurations confirm matching LR/Adam/WD rules, seeds,
+precision, data path, batch and context *within* each Llama pair. LR and active
+weight counts match at both0 and4000. Controller parameters are repaid by
+SwiGLU3200→3133 versus GELU4800→4699 (about2.1% width reduction in either case).
+The mHC controller/update code is shared; Llama keeps the pure BamAttention
+MHA-control path without a matrix stream. No stopped-gradient or missing-router
+path was found in the inspected code. This is a code audit, not a proof that
+all operational/numerical differences have been excluded.
+
+Remaining comparison confounds include scanned controls versus unrolled mHC
+(parameter RNG paths differ), historical versus current runtimes, and Pythia's
+fusion adapter versus its control's dedicated decoder. Across families, context,
+data packing, RoPE, normalization, activation, and initialization all differ.
+No single-factor architecture conclusion follows from these two training pairs.
+
+Per-leaf raw-gradient energy at exactly4000 (one batch, not a window) sums to
+the squared global norm: Pythia0.0424766, Llama0.0419628. Controller/learned-head
+shares are16.795% and10.403%. Both have nonzero controller-kernel/scale gradients;
+Llama mHC is learning, not disconnected. This share is not a causal loss attribution.
+Evidence: local training_reports/mhc_pythia_medium_20261107/architecture-diagnosis.json.
+
+A concrete hypothesis is initialization-dependent stream diversification. All four
+streams initially copy the embedding; zero router kernels, doubly-stochastic mixing
+and unit post gates preserve equal streams before learned asymmetry develops.
+Selected pre biases do not select distinct information while those streams coincide.
+The random learned head provides small asymmetry. Both families share this start.
+However, normal0.006+SwiGLU has much weaker initial FFN output than Pythia's
+small/wang+GELU recipe. A normalized-input, independent-Gaussian moment estimate
+at the repaid widths gives FFN output RMS0.00737 versus0.08400 (~11.4x).
+This is an initialization estimate, NOT a measured checkpoint activation or proof
+of causality; trained weights need not obey it.
+
+Most discriminating next diagnostic: on matched saved checkpoints, measure stream
+cosines/diversity and pre/post/head gates by layer, plus branch RMS; then compare
+mHC's learned gates to frozen initial gates with paired validation loss. A later
+training control should align context/data and initialization separately, rather
+than changing RMSNorm/SwiGLU/init together. Do not hot-edit either active run.
+
+
+## Llama mHC versus depth-memory source audit (2026-11-09)
+
+Compared the actual trained runtime `de3d1b1f04229e075af2c4fd409f44f234dcdf28`
+with local depth-memory snapshot `9a6865feeb43a153a4501cc9a6457e047ffef3c3`,
+especially `nn/hyper_connections.py`, `nn/mhc_ops.py`, `nn/transformer/block.py`,
+and `paper-experiments/pretrain/configs/400m/{mhc,preln,train}.json` plus train.py.
+This is a source audit, not a CUDA/TPU forward/backward parity test.
+
+The connection equations and initial routing agree: repeated embedding streams;
+independent attention/FFN connectors indexed 2*l and 2*l+1; global nD affine RMS;
+zero dynamic projection; pre selected +3/others -3; post bias0 and factor2;
+residual diagonal+3/offdiag-3; three learned scales initialized .01; 20 differentiable
+Sinkhorn iterations with eps1e-6; learned final sigmoid reduction with weightstd.02,
+scale.01 and bias0 before final RMS/LM head. Stream shape and transposed projection
+storage are layout choices. Static router/head scales, biases and RMS weights are
+excluded from weight decay in both paths.
+
+Material differences from the published 400M configuration:
+- Ours L18/D1200/16x75, RoPE74 and TruePile T4096; theirs L24/D1024/16x64,
+  full RoPE64, T2048 and a different tokenizer/data pipeline.
+- Ours repays 4,344,977 added controller/head parameters with FFN3200->3133,
+  net+3,377. Their mhc/preln JSON both retain FFN2736: added router/head parameters
+  (~4.937M) are not repaid by an FFN reduction.
+- Ours ordinary backbone Normal(.006); theirs InitMethod.normal uses truncated
+  Normal(.02), truncated at +/-3std. Router/head initialization itself agrees.
+- Ours uses shared peakLR3e-4 for MHA/mHC, Adam-Pax, 13,500 steps (~7.078B tokens),
+  1%warmup, batch128x4096. Their README selects mhcLR.002 versus prelnLR.001,
+  AdamW, 47,684 steps (~50.000B tokens), warmup1,000, batch512x2048.
+  Betas(.9,.95), eps1e-8, WD.1, cosinefloor.1 and clip1 agree.
+- Ours JAX differentiates the FP32 routing graph with BF16 stream boundaries;
+  theirs uses TileKernels/TF32 projections and custom backward (default Inductor
+  TF32 GEMMs), plus a shared parameter bank and six-connector recompute groups.
+  These execution paths need numerical parity testing before claiming bitwise equivalence.
+
+Identical initial streams plus zero controller projection is also depth-memory's
+recipe; it is not evidence of a port deviation. Backbone initialization, depth,
+LR tuning and parameter budget are higher-value controlled ablations than assuming
+missing mHC gates. No training code, checkpoint or resource was changed for this audit.
+
+
+## Executed Pythia versus Llama mHC configuration audit (2026-11-09)
+
+Compared saved TensorBoard config dictionaries from actual runtimes c1c4683/de3d1b1
+in architecture-diagnosis.json. All mhc_* fields agree. Both models have L18/D1200,
+16x75 attention, vocab50432, 36 controllers, the same learned final reducer, unscanned
+full remat, BF16 activations/FP32 parameters, Adam-Pax LR3e-4/betas(.9,.95)/WD.1,
+13,500 updates and 524,288 tokens/update, seed9876 and no dropout. Llama's inherited
+pythia_parallel_residual=True field is inactive (condition explicitly checks decoder_block
+==pythia); it is not a parallel-residual Llama model. Likewise its bam_enabled=True
+selects the pure-MHA adapter (bam_mha_control=True/all modes none), not a matrix-M state.
+
+Effective differences: Pythia serial LayerNorm(eps1e-5), biased QKV/O/MLP, exact GELU,
+FFN4800->4699, RoPE18/75, legacy2048 batch256, Pythia small-init std.0182574 and
+residual-output Wang-init std.00320750, flash attention/float32_logits=True. Llama
+RMSNorm(eps1e-6), bias-free attention/FFN, SwiGLU, FFN3200->3133, RoPE74/75,
+TruePile4096 batch128, normal.006 backbone initialization, chunked pureMHA C256,
+attention float32_logits=False (BF16 logits on this path). This flag concerns attention
+scores, not the final LM vocabulary projection. Pythia params432,339,959 versus
+Llama432,124,577. Both repay the same added mHC budget; widths differ because GELU
+uses two FFN matrices and SwiGLU three. Equal widths would not be parameter matching.
+
+The exact same mHC module is embedded in different branch functions and data/context
+recipes; normalization, FFN nonlinearity/initialization and attention positional coverage
+are substantive model differences. Present observations do not isolate their causal effects.
+
+
+## Existing early-training metric evidence (2026-11-09)
+
+Parsed existing local TB for both mHC RUNs and matched MHA controls through step2020;
+no new inference/training resources. Artifacts: Bam/training_reports/
+mhc_early_diagnosis_20261109/{early-metrics,summary}.json and early-routing-comparison.png.
+All available non-config scalars are learning/perf and per-leaf raw_grads/total_params;
+no stream cosine/variance, gate activations or branch-output RMS were logged.
+Summed squared per-leaf gradients were checked against global raw_grad_norm squared.
+Gradient windows center+/-20 at period10 (5 samples except Llama200 has4);
+parameter norms are logged only at center/100-step cadence, not every10 steps.
+
+At400/600/1000, controller+head gradient energy fractions are Pythia11.49/18.44/20.35%
+versus Llama1.84/21.44/33.19%. Combined controller projection norms (identical parameter
+geometry, zero initialization) are Pythia27.05/36.79/45.79 versus Llama13.35/25.78/36.86.
+FFN-side controllers at400 account for7.81% versus0.764%; at600,13.57% versus1.926%.
+Llama attention-side controller gradients become strong by600 (19.37% of total),
+while FFN-side catches up by1000 (11.80%). This supports delayed early routing
+optimization, especially FFN-side, but disproves a claim that Llama controllers remain
+weak throughout training. Gradient energy is not loss attribution.
+
+Atstep0 the FFN backbone gradient energy fraction is62.48% Pythia versus4.96% Llama;
+matched plain controls also show62.9% versus4.7%. The family recipe already changes
+the initial backward signal before learned routing develops. Initialization/activation/
+normalization/data are competing explanations; existing gradients cannot separate them
+or directly establish slower stream specialization. Parameter L2 growth also cannot
+recover gate outputs or direction-specific functional effects.
+
+
+### Router400 gradient decomposition and observability (2026-11-09)
+
+Important refinement: the400-step routing-energy fractions11.49%/1.84% mostly
+measure learned alpha gradients. Alpha/head-scale leaves account for99.14% of
+Pythia routing energy and97.68% of Llama routing energy. FFN router-scale gradient
+RMS norm .184486 versus.0629932 (2.93x), while FFN router-kernel gradient norm
+.0112220 versus.0082094 (1.37x). Total global gradient energy .437958 versus.531553
+(only1.21x denominator difference). This does not support saying all router weights
+are six times less sensitive; energy share depends on alpha/Phi parameterization.
+Projection norm400 is27.05 versus13.35; smaller Phi can reduce dL/dalpha because
+logits=alpha*(z@Phi)+bias, but its functional projection output/alignment is unmeasured.
+
+Chain: h=sum pre_i X_i; y=F(branch_norm(h)); X'_j=sum_i R_ij X_i+post_j*y;
+final s=sum_j head_gate_j(X) X_j; vocabulary logits=W final_norm(s).
+For upstream stream gradients G_j: dL/dpost_j=<G_j,y>,
+dL/dpre_i=<q,X_i> with q=J_norm^T J_F^T sum_j post_j G_j,
+dL/dR_ij=<G_j,X_i> before Sinkhorn's Jacobian. The head's stream-dependent
+coefficients also have gradients; G_j is not merely a fixed head weight times dL/ds.
+When all streams coincide, Sinkhorn's column-sum constraint removes residual-mixing
+tangent sensitivity, and branch RMS/LayerNorm removes positive common read scaling
+(up to eps/rounding). Final norm similarly removes common head scale. Distinct
+stream directions make these routing changes observable to downstream logits.
+
+Do not claim identical streams permanently lock all gate gradients: cyclic pre biases
+already distribute downstream branch-input gradients asymmetrically across streams.
+Thus a preceding post connector can receive unequal stream gradients even with an
+initially uniform final read. A CPU float64 two-connector toy with normalized branches
+verified near-zero pre gradients and Sinkhorn-tangent derivatives for identical streams,
+but nonuniform first-connector post gradients. Reproducible check_stream_symmetry.py
+in the early-diagnosis report directory; it is an algebra check, not trained activation data.
+
+Present evidence locates slow early growth mainly in FFN-side alpha/projection, not a
+disconnected gradient path or universal router failure. It cannot separate insufficient
+stream/branch diversity, smaller projected router signal, downstream Jacobian/alignment,
+or cancellation in batch-reduced gradients. Existing scalar leaf norms do not split
+router_scale[3] into pre/post/res components, and no gate/stream activation traces exist.
+
+
+### Step0 absolute versus relative router gradient scale (2026-11-09)
+
+Actual raw gradients: global22.4929/4.4410 (Pythia/Llama,5.06x), all routing
+.025331/.004802 (5.28x). Routing-to-global norm ratios are .1126%/.1081%; squared
+energy fractions .00012683%/.00011693% are nearly equal. Alpha and controller RMS
+gradients are exactly zero in both as expected from Phi=0; projection and bias
+receive gradients. The final head gradients are tiny and actually larger for Llama,
+so the absolute difference is not a uniform scaling of every added leaf.
+
+FFN main gradient17.7790/.988828 (17.98x), FFN router .0196747/.000863436 (22.79x).
+Relative to their FFN main gradients, router norm ratios .1107%/.0873% differ by only
+1.27x. Attention main13.6099/3.89929 and router.0159554/.00472394 have nearly equal
+router-to-main ratios .1172%/.1211%. Thus initial branch/backward signal scale,
+particularly FFN, is a better-supported explanation than a router-specific gradient break.
+Both step0 raw gradients clip to~1 and LR=0; these are not parameter-update magnitudes.
+
+Independent-Gaussian moment estimate with unit-RMS branch inputs and actual initial
+FFN widths/weight stds yields output RMS .0838865 Pythia versus .00736671 Llama
+(~11.39x); init-ffn-moment-estimate.json records assumptions. This is a distributional
+calculation, not checkpoint activation measurement. For post logits at bias0,
+dL/d(post_logit_j)=.5*<G_j,y>; router projection gradient additionally includes alpha*z.
+Smaller initial FFN output can therefore weaken the gate signal, but downstream G,
+normalization, data and attention differ too. No unique causal attribution from norms.
+
+## 2026-11-09 Llama mHC initialization-only training ablation
+
+Owner requested normal training with 400/1000-step comparisons after the early-gradient investigation. RUN `BamMHAMediumPropC256TruePilemHCPythiaInit`, sealed runtime `118cc2d59723cab0c1f6c83d60a071f5292825be`, retains original TruePile Llama mHC topology/data/seed/LR/normalization/precision and all mHC initialization. Only backbone random-weight rules change: NeoX small std sqrt(2/(5D)) for token embedding, QKV, both SwiGLU inputs and LM head; Wang std 2/(L sqrt(D)) for O/down. A narrow validation exception permits this recipe on the existing fusion MHA-control mHC path; output initializers are selected by the recipe, without changing biases, activation or RoPE.
+
+Actual initialized parameters were compared at the same RNG against the original parent: all targeted projections follow the expected scale ratios; all remaining parameters, including routers/head/norms, are identical. Formal effective config differs only in identity/comparison metadata and init_method. Three ablation-specific checks, 47 BAM regressions, 24 residual/summary tests, and 8/16-device formal FSDP checks passed; total432124577 unchanged. Main infrastructure847de6bb audited; common logging/checkpoint/optimizer/AOT helpers identical, no operational fixes pending. First runtime preparation uses borrowed EW4a FLEX_START compiler without lifecycle ownership and fresh Spot v5p16 ID6110901 with UC1a primary.
+
+Prediction: earlier useful loss improvement around400, and possibly improved1000-step loss versus original mHC. A rise in router gradients alone does not validate the hypothesis. Weight-rule alignment does not make SwiGLU activation statistics identical to GELU. Preserve the full13500 schedule; review windows400/1000 +/-25 with period10 after425/1025 observed steps. Detailed run/recovery state is `.auto-agent/bam-llama-mhc-pythiainit-monitor.md` in the Bam project; this ablation does not reopen the completed original runs.
+
+### 2026-11-09 correction: evidence for higher optimal mHC LR is weak
+
+Primary-source follow-up: Depth Memory Appendix B.3/D.1 Table7 (https://arxiv.org/html/2610.18809v1#A4.SS1) reports 400M held-out CE: PreLN .0005/ .001/ .002 ->2.5627/2.5441/2.5465; mHC ->2.5291/2.5043/2.5041. Thus the selected mHC .002 vs PreLN .001 differs by only .0002 CE within mHC. The authors' stopping rule explicitly accepts adjacent LR results differing by less than .001 nats; no multi-seed significance is established here. At1.5B both select .001: PreLN2.2554/2.2496/2.2633 and mHC2.2336/2.2244/2.2366. Higher optimal LR is not universal, nor does400M show a strong dependence on doubling .001. Official mHC arXiv2512.24880v2 gives per-scale base LRs but no architecture-specific LR sweep establishing mHC > baseline. tokenbender's public FineWeb10B baseline/mHC configs both use6e-4; this is configuration evidence, not an optimality study. Downgrade unsupported inference that our smaller-than-depth-memory LR explains weak Llama gains. Keep current initialization-only ablation LR unchanged; any LR causal claim requires a paired local sweep.
+
+
+### Initialization ablation at400: large early improvement, mechanism narrower than router share
+
+Native380–420/period10 mean loss4.0603804 with Pythia init vs original mHC4.9972228 (delta-.9368424), MHA4.993141268 (-.932760868), Mudd4.118429186 (-.058048786). Independent TB means agree within2e-7; original/new LR and valid-token counts match exactly at all5steps. Same initialization-only sealed config/tree from launch. Early benefit substantially exceeds the qualitative prediction; no final-loss conclusion yet. There is no matched-Pythia-init MHA control, so do not attribute this entire gain specifically to mHC.
+
+At400, FFN-main gradient energy share rises18.53275%→47.33496%, router-kernel L2 atcenter13.34869→25.37055, rawgradient.68728085→.47637568. Totalrouting energy1.84206%→2.80785%, but FFNrouting.764388%→.766781% is essentially unchanged; alpha dominates91.83% of new routing energy. These observations favor changed backbone optimization; they do not validate a simple higher FFNrouter gradient-fraction mechanism. Continue to1000 and the default endpoint. Source artifacts training_reports/mhc_llama_pythia_init_20261109/report-400.json, summary-400.json and paired-400-audit.json in the Bam project.
+
+
+### Initialization ablation at1000: early speedup persists but narrows; Mudd reverses ordering
+
+Native980–1020/period10 mean: new3.1692326 vs originalmHC3.448857 (-.2796244), MHA3.500787356 (-.331554756), Mudd3.11354885 (+.05568375). Independent TB/native means agree<1e-6 and paired original/new LR/token counts match exactly. New-original gap400/600/800/1000 narrows -.9368424/-.6165848/-.3993802/-.2796244. AgainstMudd it crosses from-.004417 at600 to+.041271 at800. Initialization clearly improves early convergence withinmHC, but no evidence yet for persistent endpoint gain or mHC-specific advantage over matched-new-init MHA.
+
+New/original1000 rawgrad.27817/.42378; FFNmain gradientenergy38.677%/17.129%, totalrouting14.581%/33.190%, FFNrouting9.673%/11.795%, routerPhiL2atcenter43.782/36.864. Betterloss despite lowerrouterenergyfraction contradicts that fraction alone as a useful causal indicator. Continue normal13500 as authorized, monitor native200-step trend near the Mudd crossing; next regular public milestone2000. Artifacts report-1000.json, summary-1000.json, paired-1000-audit.json in current Bam training report directory.
+
+
+### Initialization ablation at2000
+
+Native1980..2020/10step mean new2.8610376/original2.9237842/MHA2.97125001/Mudd2.774034214. New initialization still improves the originalmHC by.0627466loss (2.146%), but its advantage shrank from.936842at400 and.279624at1000. MHA-referenced gain.11021241 vsMudd.197215796; native ratio.5588416964 (55.88%), down from85.62%at1000. Mudd deficit+.087003386, roughly.08 since1400. Healthy~.509step/s/no preemptions. Continue the owner-authorized13500 schedule; no endpoint claim or newly launched controls. Detailed native cumulative evidence report-2000.json in current Bam reportdir.
+
+### External reproduction / scale recipe audit — 2026-11-09
+
+Owner asked for other mHC papers/code and scale-dependent changes. Read primary papers plus shallow-cloned public source in /tmp (no experiment launches or training changes).
+
+- xHC arXiv2607.14530v1 AppendixA/B: matched optimization across vanilla/mHC/xHC per scale; total2.5/10/18/28B MoE (active0.5/1.4/1.7/2.7B), LR6.95e-4/4.82e-4/3.97e-4/3.5e-4. n=4 for ordinary mHC, alpha.01/SK20. Repo aHapBean/xHC at101875cd44be9f431474f6999766837278c61d5a is October Megatron reimplementation, not necessarily exact original private training code. Checked configs2.5B/10B/18B_mHC.yaml: n4, alpha.01,SK20,init-method-std.006,row_sum_clamp=false at all3 scales. hyper_connections.py: projNormal(config.init_std), all pre/post/res biases0, FP32 flatten RMS without additive epsilon, log-space row then column SK, summed finalstreams. Hence near-uniform initial residual mixing rather than our Phi0/diagonal±3 nearidentity. hyper_connection_layer.py passes backbone init_method_std into controller. Cannot treat this as proven better; no matched ablation. Paper describes row-sum clamping for xHC extreme activations; do NOT attribute clamp to published repo ordinarymHC configs (false).
+- SimpleHC arXiv2611.05984v1 (Nov4), AppendixA/E: mHC baselines15B-A1B/30B-A2B, n4, inheritedxHCinit, peakLR9e-4/7.4e-4; backboneMuongatesAdamW. Combinedstress230B-A6B/64layers/10xLR: FFNoutliers, SK20 rows(2,1,.5,.5), dynamicmixinginputgrad~9.4x fixedpath in captured event; authors explicitly leave numericalvs mathematicalbackwardsensitivity unresolved. Stress evidence, not proof currenthealthy400M has same issue. Suggest monitor FFN RMS, actualSK row/colsumerrors, dynamicgradientpath.
+- KromHC arXiv2601.21579v2 §5.1/AppH: mHC baseline + lite/KromHC compared~60M/186M. Shared mainMuonLR.02, HCAdamWLR.005, HC LR unchanged between scales; embedding/head LR change. Different optimizers => numbers not meaningful LR multiplier. KromHC uses zero controllerweights/prepostbias−1except+1/alpha.01/resfactorbias[0,−8], not±3recipe; replacesSKwithKronecker exact stochastic factors. Describes otherparameterization, not scalingrule for originalmHC.
+- StreamCollapse arXiv2606.03483v1, code brain-lab-research/hc-stream-collapse atd570800248ab7d705d233e9b20f7c568ddf9e0f1. nanoGPT~.12/.36B, n4, LR6e-4/3e-4, ordinarybackbone.02/downprojection.02/sqrt(2L). Explicit LSS x_s=x*h_s nearuniform random learnable perstreamfeature scales, improvesfullmHCOWTval26.44→26.08(M),24.61→22.78(L). Evidence for stream-expansion initialization effects, NOT Pythia-vsLlamabackboneinitvariance. MostdetailedcollapseprobesonmHC-lite, avoidovergeneralization. Five-seedclaimlowseed sensitivity refersmHC-litefixedrecipe, doesnotcontradictinitializationschemeeffects.
+- lucidrains/hyper-connections at e89e30357d1f79945b0d3558e6721451ff68789a mHCv2.py: defaultSK20 FP32exp,colthenrow,L1normalize; logdomainoption. Dynamicparameters0/scales.01; staticpreonehotlogits=>sigmoid1/.0=.731/.5, staticpostones=>2sigmoid1=1.462, residentitylogits=>diag e/(e+3)=.475 at n4, not nearidentity. Perstreamdim projection rather than ourflatnD projection. Libraryoptions not multi-scaleoptimality evidence.
+- Poisson repo15ebcf4ccb4b46a159f5ecf8ff61d3e7b6d57dd6 reports1.7/2.5B but train_c4.py pools z across sequence before computing controller, uses tanh before sigmoid/SK, postbiasfirststream2, others0. Not strict tokenwise causalpaperreproduction; exclude from authoritative recipe recommendations.
+
+Overall: no universal rule found to increase mHC alpha, controllerstd, SKtemperature or SKiterations as backbonegrows. ChangesmostlyglobalLR/batch and optimizerpartition. Some studies redesignstreamcount/initialization/mixingstability. Current primaryunresolveddiagnostics remainstreamdiversity andbranchscale/SKconvergence; these papers motivate probes, not causal conclusions about ourrun. DepthMemory400MLR.002vsbaseline.001 marginal.0002loss,1.5Bboth.001 remains strongestmatchedLRsweepcounterexample to universalhigherLRclaim.
+
+### Initialization ablation at4000
+Native3980..4020/10step mean new2.6550554/originalmHC2.6580472/MHA2.694032238/Mudd2.568709326. New-original difference-.0029918(-.11256%), nearvanished vs-.9368424at400. MHA-referencedMudd gain31.10% vs55.88%at2000 and85.62%at1000. At4200 new-original-.0018334, notcrossedyet. Strongcurrentevidence of transient early optimization acceleration; no finalendpointor mHCspecificinitializationsensitivityclaim. Healthy~.509/s/no preemptions, continue13500. Native snapshot/inspectedgapgainfigure in training_reports/mhc_llama_pythia_init_20261109/report-4000.json and init-4000-20261109-081323-585406.png (actualhorizon4200).
+
+### Llama Full AttnRes early review (400/600), 2026-11-09
+Matched original 0.006 Llama Medium TruePile4096 recipe, runtime83476b9. At400 window380..420: AttnRes4.4476312 vsMHA4.993141268,originalmHC4.9972228,Mudd4.118429186; gain62.36% ofMudd. At600window580..620: AttnRes3.6801684 vs4.15636978/4.1411648/3.528996994, gain75.90%. Mudddeficit+.3292→+.15117, earlyoriginalmHC advantage~-.55→-.461. IndependentTB/native<2e-7, exactmatchedLR/validtokensall10samples; rawgradfinite1.0752/.8562. Healthy~.543/s onUC1a,no preemptions. KEEPfull13500,next1000review; noendpointinference. NativeJSON/pairedhealth/inspectedfigure in training_reports/llama_attnres_medium_20261109. HistoricalMuddhas+0.453%params vsMHA, AttnRes+0.0050% afterrepayment. AOTstack-historyOOMresolvedbysourcewisereads, sameformula/batch, testedforward/allgradientparity.
+
+### Pythia-initialized Llama mHC stopped by owner, 2026-11-09
+
+The owner stopped this ablation after its early advantage disappeared. Native closeout
+retained committed checkpoint 6,835, preserved logs, synced TensorBoard, and verified
+all owned training nodes and queues absent across UC1a, EW4b and UE5a. AttnRes continues.
+There was one Spot v5p-16 READY lease in UC1a, 05:49:13–09:38:11 UTC (3h48m58s),
+with zero preemptions. Resource release completed at 09:41:23 UTC.
+At the final complete 6,800 window, loss gaps were +0.0106022 versus original mHC,
+-0.018134172 versus MHA, and +0.081557028 versus Mudd; Mudd-gain fraction was 18.19%.
+The original-init advantage changed from -0.9368 at 400 to nearly zero at 4,000,
+then stayed slightly positive after 4,400. This supports transient early acceleration,
+not a persistent improvement observed within this run. The experiment ended early;
+it does not establish the scheduled 13,500-step endpoint. No resume is authorized.
+
+### Llama Full AttnRes at 1,000 steps
+
+The 980–1,020 window averages AttnRes 3.2148422, MHA 3.500787356, original mHC
+3.448857, and Mudd 3.11354885. Gaps are -0.285945156 / -0.2340148 / +0.10129335;
+AttnRes captures 73.84% of Mudd's MHA-referenced gain. At 1,200 the gaps are
+-0.225738122 / -0.1702132 / +0.08647802, with a gain fraction of 72.30%.
+The absolute Mudd deficit shrinks, but the gain fraction is roughly flat/slightly
+lower than 75.90% at 600; this is not continuing improvement in relative benefit.
+The advantage over original mHC also shrinks. Keep the authorized 13,500-step run,
+review next at 2,000, and do not infer endpoint ordering. Native/TB means agree
+within 1e-6; all ten paired LR and valid-token samples match MHA exactly.
+Training is healthy at about 0.542 steps/s, with no preemptions. Evidence is in
+training_reports/llama_attnres_medium_20261109/report-1000.json and the paired health
+file; the inspected cumulative figure includes all three comparisons through 1,200.
+
+## Final-checkpoint pre/mixing/post contribution probe (2026-11-09)
+
+Owner requested a direct comparison of the two trained mHC controllers, rather
+than interpreting gradient-energy shares as routing utility. Restored final
+checkpoint 13,500 read-only for `PythiaMediumPropT2048SerialMLPmHC` (c1c4683) and
+`BamMHAMediumPropC256TruePilemHC` (de3d1b1). Both use the same four-stream controller.
+Current forward source differs from those runtimes only in inactive AttnRes code
+and initialization choices; restored mHC forward algebra is unchanged.
+
+For state X[source, feature], the implemented equations are r = a^T X,
+X_next = M^T X + p b^T, and y = h^T X_final. With ideal double stochasticity,
+write X = 1 mu^T + Delta: mixing preserves mu and transports Delta, while
+p = mean(p)1 + p_contrast writes a common branch update and a distinct-stream
+update separately. Pre and the final head must read the useful distinct part.
+Thus controller parameter/gradient magnitudes do not measure useful residual
+contribution. A frozen-route branch's coefficient in the final reduced state is
+q^T p, with q propagated backwards as M q; this omits nonlinear dependence of
+later branches and is not a loss attribution.
+
+Method: CPU BF16 replay, same 32 seed-20261109 Pile records, 128-token prefixes;
+all records contain 2,049 tokens, no padding. CPU dense attention/no Splash,
+remat disabled. Residual-statistics replay bypasses unembedding. Separate paired
+interventions use eight of those records, actual restored final norm/unembedding,
+BF16 model logits and standardized FP32 next-token CE. Short context and CPU
+kernel differences limit generalization to formal TPU/full-context evaluation.
+No training or paid diagnostic resource was started or changed.
+
+Observed Pythia/Llama, respectively:
+
+- Final distinct-stream energy / total state energy: 30.18% / 21.95%.
+  Both have substantial specialization; complete stream collapse is ruled out
+  on this cohort. Layer-averaged new-write contrast fraction is 45.45% / 43.10%.
+- Mean mixing diagonal: 94.64% / 95.10%. Both mostly retain stream identity.
+  Pre's largest mean gate accounts for 63.20% / 63.76% of the local gate sum
+  (averaged over connectors); this summary is not an activation attribution.
+- Both final heads emphasize stream 1: mean gate .9223 / .9207. Its directional
+  share in the reduced vector is 74.34% / 79.45%, not its gate value expressed
+  as a contribution percentage. Head concentration is not unique to Llama.
+- Frozen-route directional shares from attention/FFN branches are
+  35.81%/64.09% versus 31.74%/68.20%; embedding accounts for .104%/.0625%.
+  These are signed dot-product shares before final normalization, not explained
+  loss or orthogonal energy shares. Reconstruction relative RMS errors are
+  .328% / .345% from omitted persistent BF16 rounding; total shares are
+  1.000016 / 1.000026. Pre contrast-component/read-energy ratios can exceed one
+  because components cancel; do not interpret them as bounded partitions.
+
+Paired interventions preserve each affected local gate sum. Positive deltas
+mean that removing the mechanism harms the frozen model:
+
+| Intervention | Pythia CE increase | Llama CE increase |
+|---|---:|---:|
+| Pre: equal read gates | .906719 | .809488 |
+| Mixing: identity | .109759 | .101251 |
+| Post: equal write gates | 1.701997 | 1.066617 |
+| Head: equal read gates | .678339 | .436395 |
+| All equal gates + identity mixing | 1.703471 | 1.065677 |
+
+All eight sequences have a larger post-uniform penalty in Pythia. Paired
+bootstrap 95% intervals for Pythia-minus-Llama penalty are [.4545,.8251] for
+post and [.1397,.3492] for head; mixing's [-.0295,.0514] does not establish a
+cross-model difference. These are descriptive small-cohort intervals, not a
+population-wide test. With equal post writes, initially copied streams stay
+nearly identical because column normalization preserves equal streams; pre,
+mixing and head lose most stream-selection functionality. This explains why
+post-only and joint uniformization have nearly the same damage.
+
+Best current localization: the weaker Llama benefit is more consistent with
+less useful distinct-stream representations and their final readout than with
+an untrained/incorrectly oriented mixing module or absent pre routing. Post
+specialization and head selection matter in both, but their frozen-network
+necessity is weaker in Llama. Do not equate intervention damage with the gain
+from retraining against a baseline, or claim this identifies initialization,
+RMSNorm or SwiGLU as the unique cause. The earlier identical-stream/weak-router
+hypothesis is insufficient for the final checkpoints. A full-context paired
+intervention, followed by a separately authorized post/head architecture
+ablation, would test whether this localization explains the training-gain gap.
+
+Numerical observation: 20-step Sinkhorn is not exactly double stochastic here.
+The per-connector/per-sequence worst-token row-sum errors average .06412/.06463;
+column-sum errors remain about 1.2e-6. Therefore exact mean-conservation claims
+need the ideal-projection qualifier. This defect is comparable in both models
+and does not independently explain their different improvements. Increasing
+iterations is a separate intervention, not an already verified fix.
+
+Evidence: task runners/metadata/logs/inspected figure in
+`training_reports/mhc_stream_contribution_20261109/` relative to the Bam workspace;
+immutable checkpoint caches, per-sequence statistics and paired ablation JSONs
+in `/data0/mengqy/bam_diagnostics/mhc_stream_contribution_20261109/`.
+Both cohort hashes agree exactly; all outputs are finite and reconstruction
+errors are below 1%. Existing active AttnRes training remains untouched.

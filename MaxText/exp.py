@@ -9823,7 +9823,13 @@ class Llama2XLPropTruePileMHA(Llama2XLPropTrain):
 
 class Llama2XLPropTruePileMHAAttnRes(SplashTunedBlocks1024, AttnResConfig, Llama2XLPropTruePileMHA):
     """Full Attention Residuals on the matched XLProp TruePile MHA backbone."""
-    # Configuration only; not launched. Worktree maxtext, branch mqy/refactor-bam-hc.
+    # code_commit: bcf992df (optimized formal runtime; actual FIRST_STEP 2026-11-13 02:15UTC).
+    # v5p-32 ~.513/s; running 50k in UC1a, latest verified restore3705.
+    # 4k matched window: loss2.5165228 vsMHA2.570384216 (-2.095%);
+    # vs mHC +.348%, DHC +.655%; finite raw norms, keep50k (early result).
+    # Runtime bcf992df in .auto-agent/worktrees/llama-xl-attnres, branch
+    # mqy/llama-xl-attnres-optimized-sealed: Pallas + minimal_save_attnres (~.520/s profile).
+    # Ledger here retains the original XLA config; use the sealed runtime for this RUN.
     # Keep D1920/L28, 20x96 RoPE heads, T4096, batch8/device and the 50k schedule.
     # Full growing history: embedding plus each raw attention/FFN branch output.
     # 56 learned reads (D query + D affine RMS key scale): +215,040 params
@@ -9831,6 +9837,9 @@ class Llama2XLPropTruePileMHAAttnRes(SplashTunedBlocks1024, AttnResConfig, Llama
     # Repay one SwiGLU FFN unit/layer: -161,280; net +53,760 (+0.00375%) vs MHA.
     # Total 1,432,452,480 vs MHA 1,432,398,720; integer-width remainder retained.
     # Growing history requires an unrolled stack; same Splash tiles/minimal remat as XL HC.
+    # At12k loss2.316343 vs MHA -1.47188%, vs same-step mHC +.49329%; raw10k-12k max1.20263, finite. KEEP50k.
+    # At14k loss2.214431 vs MHA2.24782295 (-1.48552%); vs mHC2.2045262 +.44929%.
+    # Raw12k-14k200samples median.32672/p95.48431/max.55241, all finite; KEEP50k.
     model_name = 'Llama2XLPropTruePileMHAAttnRes'
     base_mlp_dim = 5119
     remat_policy = 'minimal'
@@ -9845,13 +9854,36 @@ class Llama2XLPropTruePileMHAmHC(SplashTunedBlocks1024, MHCConfig, Llama2XLPropT
     TPU runtime: Splash 1024 blocks, minimal remat, stream-major [n,B,T,D] state and
     fused Pallas update/connector/Sinkhorn (layers/hc_pallas.py); math unchanged.
     """
-    # code_commit: 6752818 (TPU runtime; math unchanged). Not launched.
+    # code_commit: b8fa7aff; formal Spot v5p-32 UE5a launched2026-11-11; same optimized math/runtime.
+    # UC1a SERVICE preemption 8 at2026-11-13 01:00:11UTC; rescueCP31755 committed/metadata verified; auto recovery.
+    # UC1a SERVICE preemption 7 at2026-11-12 23:46:47UTC; rescueCP31501 committed/metadata verified; auto recovery.
+    # UC1a SERVICE preemption 6 at2026-11-12 16:11:29UTC; rescueCP30910 committed/metadata verified; auto recovery.
     # v5p-32 UE5a paired: 0.559 step/s vs MHA formal 0.550 (+1.6%), MHA Splash1024+minimal 0.632 (-11.6%);
     # original runtime 0.398 (-27.6%). experiments/xlprop_hc_speed.md.
     # Original mHC recipe: SK20, A.6 initialization, learned final head.
     # Keep the XL backbone/data/optimizer/50k schedule; unroll residual streams.
     # Routing/head overhead is repaid automatically: FFN5120 ->5053.
     # Added routing/head: 0.10455 W_Q per layer; integer-width remainder -13,843 params.
+    # Native FIRST_STEP20 verified; last observed104 before SERVICE preemption14:45:18UTC.
+    # Resumed CP138 at ~0.556/s; second SERVICE preemption after21m26s, rescue CP736 committed.
+    # At2k loss2.7532768 vs MHA2.839148856 (gap-.0858721); advantage peaked1k then narrowed.
+    # At4k loss2.507784409 vs MHA2.570384216 (gap-.062599807); KEEP50k.
+    # At6k loss2.4136317798 vs MHA2.46599202 (gap-.0523602402); rawgrad4k-6k max.25634, finite/stable.
+    # At8k loss2.393934948 vs MHA2.444664716 (gap-.050729768/-2.0751%); rawgrad6k-8k med.1852/p95.2202/max.4036, finite. KEEP50k.
+    # At10k loss2.312471 vs MHA2.360547112 (gap-.048076112/-2.0367%); rawgrad8k-10k med.1880/p95.2319/max.4568, finite. KEEP50k.
+    # At12k loss2.3049728 vs MHA2.350946046 (gap-.045973246/-1.9555%); rawgrad10k-12k med.1885/p95.2367/max.5776, finite. KEEP50k.
+    # At14k loss2.2045262 vs MHA2.24782295 (gap-.04329675/-1.9262%); rawgrad12k-14k med.1891/p95.2252/max.3064, finite. KEEP50k.
+    # At16k loss2.2489134 vs MHA2.292771292 (gap-.043857892/-1.9129%); rawgrad14k-16k med.1871/p95.2269/max.3866, finite. KEEP50k.
+    # At18k loss2.196068 vs MHA2.238710976 (gap-.042642976/-1.9048%); rawgrad16k-18k med.1890/p95.2276/max.2696, finite. KEEP50k.
+    # At20k loss2.1967794 vs MHA2.2370636 (gap-.0402842/-1.8008%); rawgrad18k-20k med.1897/p95.2376/max.2770, finite. KEEP50k.
+    # UC1a SERVICE preemption2026-11-12 05:59:17 after9h23m02s; late rescueCP20776 root/items commits+metadata verified; existing controller recovers.
+    # Third SERVICE preemption16:18:04UTC after54m11s; rescue CP2412 committed; continuing50k.
+    # Fourth training-lease SERVICE preemption16:39:19 after6m24s; later rescue CP2509 verified17:40.
+    # UC1a selected18:11:03, CP2509 copied; all4workers unreachable, zero FIRST_STEP.
+    # Scoped generation release verified18:43; original controller resumed/requeued.
+    # UC1a actual recovery verified20:50: restored2509+compiled, step2824 at0.551/s; CP2750 committed.
+    # Rawgrad finite through2k; 1400 spike1.747 clipped to1.
+    # At46k loss2.0639344 vs MHA2.099311066 (-1.68516%); raw44k-46k median.18729/p95.19981/max.22112, finite. KEEP50k.
     model_name = 'Llama2XLPropTruePileMHAmHC'
     compare_runs = ['Llama2XLPropTruePileMHA']
     jax_cache_dir = ''
@@ -9868,7 +9900,15 @@ class Llama2XLPropTruePileMHADHC4Tanh(SplashTunedBlocks1024, MHCConfig, Llama2XL
     TPU runtime: Splash 1024 blocks, minimal remat, stream-major [n,B,T,D] state and
     fused Pallas update/connector (layers/hc_pallas.py); math unchanged.
     """
-    # code_commit: 6752818 (TPU runtime; math unchanged). Not launched.
+    # OWNER STOP 2026-11-13 (room796): pause this XL DHC run; supersedes historical KEEP50k notes below.
+    # Final checkpoint 40933 committed; native closeout completed and TPU/queue absence independently verified.
+    # Last mature native window at 40.5k: loss 2.0499756; gaps MHA -2.2583% / mHC -0.5091% (five samples).
+    # Preserve checkpoints/logs; no automatic restart. At 40k, loss 2.0413936; gaps: MHA -2.2199% / mHC -0.4512%.
+    # Stop is user-directed, not a numerical-failure or convergence verdict; final closeout evidence: training_reports/llama_xl_hc_20261111/dhc-stop-20261113/.
+    # code_commit: b8fa7aff; formal Spot v5p-32 UE5a launched2026-11-11; same optimized math/runtime.
+    # UC1a SERVICE preemption 13 at2026-11-13 01:00:29UTC; rescueCP28575 committed/metadata verified; auto recovery.
+    # UC1a SERVICE preemption 12 at2026-11-12 23:46:46UTC; rescueCP28301 committed/metadata verified; auto recovery.
+    # UC1a SERVICE preemption 11 at2026-11-12 16:11:47UTC; rescueCP27717 committed/metadata verified; auto recovery.
     # v5p-32 UE5a paired: 0.551 step/s vs MHA formal 0.550 (+0.2%), MHA Splash1024+minimal 0.632 (-12.8%);
     # original runtime 0.386 (-29.8%). experiments/xlprop_hc_speed.md.
     # Same DHC recipe as the Medium run: per-stream affine LN,
@@ -9876,6 +9916,51 @@ class Llama2XLPropTruePileMHADHC4Tanh(SplashTunedBlocks1024, MHCConfig, Llama2XL
     # Preserve XL data/optimizer/50k schedule and initialization; final stream SUM.
     # Routing overhead is repaid automatically: FFN5120 ->5115.
     # Added routing: 0.00835 W_Q per layer; integer-width remainder +55,216 params.
+    # Native FIRST_STEP11 verified; last observed33 before SERVICE preemption14:47:00UTC.
+    # Resumed CP71 at ~0.546/s; second SERVICE preemption after21m21s, rescue CP657 committed.
+    # At2k loss2.733711864, gaps vs MHA-.1054370 / mHC-.0195649; early advantage narrows.
+    # Rawgrad1400 spike5.9177 clipped to1 and recovered; no nonfinite/persistent divergence through2k.
+    # At4k loss2.5001484, gapMHA-.070235816/mHC-.0076358; advantage continues narrowing; KEEP50k.
+    # Rawgrad2k-4k med.3620/p95.9050/max1.5190; 3950 peak recovers nextsample.
+    # At5.5k loss2.3831718444, gapsMHA-.06243520/mHC-.00769138.
+    # Rawgrad4k-5.53k med.4633/p951.1909/max1.8816, distribution rising; clip works, no nonfinite.
+    # UC1a SERVICE preemption22:31:26 after59m57s; restored5533 onUE5a; KEEP50k/200-step gradient watch.
+    # At6k loss2.4068902, gapsMHA-.05910182/mHC-.0067416.
+    # Latest5800-6000 rawgradmed.3786/p95.9867 improved vs previous200; last500 max2.1679, clip works/finite.
+    # At6.5k loss2.388187838, gapsMHA-.0627079004/mHC-.0055708886; still slight lead.
+    # Rawgrad6k-6.95k med.5022/p951.4082/max1.5834; latest200 med.6352/p951.0453, clip works/no nonfinite or loss jump. KEEP50k/watch.
+    # At8k loss2.3879394, gapsMHA-.056725316/mHC-.0059956; rawgrad6k-8k med.5177/p951.3938/max1.7343.
+    # Latest8k-8.2k rawgradmed.7866/p951.5615/max1.9385, >1 in8/20; clip works/finite/no loss jump, watch after recovery.
+    # UE5a SERVICE preemption00:09:17Nov12 after1h27m01s; late rescueCP8216 commit+metadata verified; KEEP50k.
+    # UC1a resumed from8216, exactb8fa7aff/compiled/global128/seed9876 verified; actual8339 at.543/s.
+    # Actualgradthrough8350 finite; latest200 med.6793/p951.1694/>1 in4/20 overlaps restore boundary, retain watch.
+    # At9290 rawgrad3.5840 (clipped1), next9300 raw1.2407; no loss jump/nonfinite; spike escalation reported, keep200-step watch.
+    # At10k loss2.3079238, gapsMHA-.052623312/mHC-.0045472; slight lead persists, KEEP50k.
+    # At10.5k loss2.2870868, gapsMHA-.051943562/mHC-.0041254; rawgradthrough10790 finite/clip works.
+    # At11k loss2.3128394, gapsMHA-.052040588/mHC-.0062806; UC1a restored10796 with exactb8fa7aff/compiled/global128 verified.
+    # At12k loss2.2984678, gapsMHA-.052478246 (-2.2322%)/mHC-.006505; KEEP50k.
+    # At13k loss2.2906554, gapsMHA-.051006196 (-2.1782%)/mHC-.0060282; slight lead persists.
+    # At14k loss2.1984944, gapsMHA-.04932855 (-2.1945%)/mHC-.0060318; KEEP50k.
+    # At15k loss2.1826032, gapsMHA-.049017206 (-2.1965%)/mHC-.005724; slight lead persists.
+    # At16k loss2.2420894, gapsMHA-.050681892 (-2.2105%)/mHC-.006824; KEEP50k.
+    # At17k loss2.23122, gapsMHA-.048777112 (-2.1393%)/mHC-.0068184; slight lead persists.
+    # UC1a SERVICE preemption2026-11-12 05:58:54 after3h40m04s; late rescueCP17787 root/items commits+metadata verified; existing controller recovers.
+    # Actual16k-17.15k rawgradmed.4139/p951.0718/max1.1921; latest200 med.4767/p951.0831/max1.1306, >1 2/20; finite/clip works, KEEP50k/watch.
+    # Rawgrad14k-16k med.3857/p951.1168/max1.6852; latest15970-16170 med.3800/p951.0790/max1.1921, >1 3/20; finite/clip works, keep watching.
+    # Actual14k-15.22k rawgradmed.4530/p951.1118/max1.5133; latest200 med.4563/p951.0189/max1.0238, >1 2/20; finite/clip works, KEEP50k/watch.
+    # Rawgrad12k-14k med.5003/p951.1287/max1.8384; latest14050-14250 med.3065/p95.5848/max1.1240, >1 1/20; finite/clip works, keep watching.
+    # Actual12k-13.3k rawgradmed.5021/p951.1218/max1.8384; latest200 med.4008/p951.1012/>1 2/20, finite/clip works; KEEP50k/watch.
+    # Rawgrad10k-12k med.4752/p951.2586/max2.6533; latest12120-12320 med.4667/p951.3071/max1.8384, >1 2/20; finite/clip works, keep watching.
+    # Latest11170-11370 rawgradmed.4538/p95.7721/>1 0/20; last500 max2.6533, finite/clip normal; KEEP50k/watch.
+    # UC1a SERVICE preemption01:51:30Nov12 after1h29m30s; CP10796 commit+metadata verified, original controller recovers.
+    # Rawgrad8k-10k med.4571/p951.3868/max3.5840; latest10050-10250 med.5498/p95.9202/>1 0/20, finite/clip normal; keep watching tails.
+    # Third SERVICE preemption16:12:04UTC after48m06s; CP2023 secured; continue50k/recover.
+    # Later installation-only SERVICE loss, brief EW4b assignment, then UE5a resumed to2092.
+    # UE5a SERVICE preemption16:38:57 after5m47s; later rescue CP2122 verified/copied EW4b.
+    # EW4b replacement SERVICE loss17:35 during installation; no resumed FIRST_STEP; resource counts lag.
+    # UC1a selected18:10:03, restored2122+compiled, ~0.546/s; SERVICE preemption18:33:50 after23m44s.
+    # Rescue CP2691 committed; UC1a actual recovery20:50 reaches3000, compiled loaded.
+    # UC1a SERVICE preemption21:19:52 after43m47s; latest rescueCP3803 verified, mHC still running.
     model_name = 'Llama2XLPropTruePileMHADHC4Tanh'
     residual_connection = 'dhc'
     mhc_learned_head = False
@@ -14606,6 +14691,45 @@ class MuddLlama2MediumPropL27PrePostNormTruePile(MuddLlama2MediumPropL27TruePile
     mudd_prenorm = True
     mudd_postnorm = True
     compare_runs = ['MuddLlama2MediumPropL27TruePile']
+
+class BamMHAMediumPropL27C256TruePilemHC(MHCConfig, BamMHAMediumPropL27C256TruePile):
+    """Four-stream A.6/SK20 mHC on the deep L27 MHA control, budget matched."""
+    # code_commit: 40533e6b; room797 new deep L27 run, UC1a Spot v5p-16, 2026-11-13.
+    # Actual FIRST_STEP4 verified; observed ~.479/s near200, 13500-step plan; review400/1000.
+    # At400 native5-sample loss5.0958324 vs deepMHA5.1548264504 (-1.14444%); raw40samples median.79605/P952.58911/max2.92859, finite. KEEP13500/review1000.
+    model_name = 'BamMHAMediumPropL27C256TruePilemHC'
+    # ResidualDecoderStack requires an unrolled stream stack; backbone remains L27.
+    scan_layers = False
+    mhc_stream_major_layout = True
+    mhc_pallas_update = True
+    mhc_pallas_connector = True
+    mhc_pallas_sinkhorn = True
+    record_training_health_metrics = True
+    record_internal_nn_metrics = False
+    tensorboard_gcs_rotate_period = 500
+    compare_runs = ['BamMHAMediumPropL27C256TruePile']
+    jax_cache_dir = ''
+
+
+class BamMHAMediumPropL27C256TruePileDHC4Tanh(MHCConfig, BamMHAMediumPropL27C256TruePile):
+    """Four-stream signed x4-tanh DHC/sum head on the deep L27 control."""
+    # code_commit: 40533e6b; room797 new deep L27 run, UC1a Spot v5p-16, 2026-11-13.
+    # Actual FIRST_STEP17 verified; observed ~.461/s near200, 13500-step plan; review400/1000.
+    # At400 native5-sample loss4.8053634 vs deepMHA5.1548264504 (-6.77934%); raw40samples median.78913/P952.47854/max2.62193, finite. KEEP13500/review1000.
+    model_name = 'BamMHAMediumPropL27C256TruePileDHC4Tanh'
+    residual_connection = 'dhc'
+    scan_layers = False
+    mhc_learned_head = False
+    mhc_identity_mixing = False
+    dhc_norm_epsilon = 1e-5
+    mhc_stream_major_layout = True
+    mhc_pallas_update = True
+    mhc_pallas_connector = True
+    record_training_health_metrics = True
+    record_internal_nn_metrics = False
+    tensorboard_gcs_rotate_period = 500
+    compare_runs = ['BamMHAMediumPropL27C256TruePile', 'BamMHAMediumPropL27C256TruePilemHC']
+    jax_cache_dir = ''
 
 
 class BamMediumPropL27K75EmbedVOnlyQK57AllLocalMLPWriteIndependentEveryThirdTruePile(
@@ -23589,3 +23713,181 @@ class BamMediumPropV5AblationStaticAllWritesNoGateTruePile(BamMediumPropV5Ablati
     base_mlp_dim = 2763
     bam_last_mlp_dim = 4051
     compare_runs = ['BamMediumPropV5AblationStaticAllWritesTruePile', 'BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedReadScaleInitOneMPreNormQKScaleTruePile']
+
+
+# Owner-authorized total-budget depth controls, 2026-11-16.
+
+# Runtime 71095c6; v5p-16 / 13,500 steps; actual FIRST_STEP verified 2026-11-17.
+class Llama2MediumPropL12TotalBudgetTruePileDHC4Tanh(MHCConfig, Llama2MediumPropL12TotalBudgetTruePile):
+    """12-layer total-budget DHC4Tanh; matched parent recipe and 13,500 steps."""
+    model_name = 'Llama2MediumPropL12TotalBudgetTruePileDHC4Tanh'
+    compare_runs = ['Llama2MediumPropL12TotalBudgetTruePile']
+    record_training_health_metrics = True
+    record_internal_nn_metrics = 0
+    checkpoint_period = 200
+    tensorboard_gcs_rotate_period = 500
+    max_to_keep = 2
+    keep_period = 0
+    force_final_checkpoint = True
+    jax_cache_dir = ''
+    remat_policy = 'minimal'
+    mhc_stream_major_layout = True
+    mhc_pallas_update = True
+    mhc_pallas_connector = True
+    residual_connection = 'dhc'
+    mhc_learned_head = False
+    mhc_identity_mixing = False
+    dhc_norm_epsilon = 1e-5
+
+# Runtime 71095c6; v5p-16 / 13,500 steps; actual FIRST_STEP verified 2026-11-17.
+class Llama2MediumPropL12TotalBudgetTruePilemHC(MHCConfig, Llama2MediumPropL12TotalBudgetTruePile):
+    """12-layer total-budget mHC; matched parent recipe and 13,500 steps."""
+    model_name = 'Llama2MediumPropL12TotalBudgetTruePilemHC'
+    compare_runs = ['Llama2MediumPropL12TotalBudgetTruePile']
+    record_training_health_metrics = True
+    record_internal_nn_metrics = 0
+    checkpoint_period = 200
+    tensorboard_gcs_rotate_period = 500
+    max_to_keep = 2
+    keep_period = 0
+    force_final_checkpoint = True
+    jax_cache_dir = ''
+    remat_policy = 'minimal'
+    mhc_stream_major_layout = True
+    mhc_pallas_update = True
+    mhc_pallas_connector = True
+    mhc_pallas_sinkhorn = True
+
+# Runtime 71095c6; v5p-16 / 13,500 steps; actual FIRST_STEP verified 2026-11-17.
+class Llama2MediumPropL12TotalBudgetTruePileAttnRes(AttnResConfig, Llama2MediumPropL12TotalBudgetTruePile):
+    """12-layer total-budget AttnRes; matched parent recipe and 13,500 steps."""
+    model_name = 'Llama2MediumPropL12TotalBudgetTruePileAttnRes'
+    compare_runs = ['Llama2MediumPropL12TotalBudgetTruePile']
+    record_training_health_metrics = True
+    record_internal_nn_metrics = 0
+    checkpoint_period = 200
+    tensorboard_gcs_rotate_period = 500
+    max_to_keep = 2
+    keep_period = 0
+    force_final_checkpoint = True
+    jax_cache_dir = ''
+    remat_policy = 'minimal'
+    # Nearest uniform FFN width offsets 2D per nontrivial read (2L reads).
+    base_mlp_dim = 3727
+
+# Runtime 71095c6; v5p-16 / 13,500 steps; actual FIRST_STEP verified 2026-11-17.
+class Llama2MediumPropL24TotalBudgetTruePileDHC4Tanh(MHCConfig, Llama2MediumPropL24TotalBudgetTruePile):
+    """24-layer total-budget DHC4Tanh; matched parent recipe and 13,500 steps."""
+    model_name = 'Llama2MediumPropL24TotalBudgetTruePileDHC4Tanh'
+    compare_runs = ['Llama2MediumPropL24TotalBudgetTruePile']
+    record_training_health_metrics = True
+    record_internal_nn_metrics = 0
+    checkpoint_period = 200
+    tensorboard_gcs_rotate_period = 500
+    max_to_keep = 2
+    keep_period = 0
+    force_final_checkpoint = True
+    jax_cache_dir = ''
+    remat_policy = 'minimal'
+    mhc_stream_major_layout = True
+    mhc_pallas_update = True
+    mhc_pallas_connector = True
+    residual_connection = 'dhc'
+    mhc_learned_head = False
+    mhc_identity_mixing = False
+    dhc_norm_epsilon = 1e-5
+
+# Runtime 71095c6; v5p-16 / 13,500 steps; actual FIRST_STEP verified 2026-11-17.
+class Llama2MediumPropL24TotalBudgetTruePilemHC(MHCConfig, Llama2MediumPropL24TotalBudgetTruePile):
+    """24-layer total-budget mHC; matched parent recipe and 13,500 steps."""
+    model_name = 'Llama2MediumPropL24TotalBudgetTruePilemHC'
+    compare_runs = ['Llama2MediumPropL24TotalBudgetTruePile']
+    record_training_health_metrics = True
+    record_internal_nn_metrics = 0
+    checkpoint_period = 200
+    tensorboard_gcs_rotate_period = 500
+    max_to_keep = 2
+    keep_period = 0
+    force_final_checkpoint = True
+    jax_cache_dir = ''
+    remat_policy = 'minimal'
+    mhc_stream_major_layout = True
+    mhc_pallas_update = True
+    mhc_pallas_connector = True
+    mhc_pallas_sinkhorn = True
+
+# Runtime 71095c6; v5p-16 / 13,500 steps; actual FIRST_STEP verified 2026-11-17.
+class Llama2MediumPropL24TotalBudgetTruePileAttnRes(AttnResConfig, Llama2MediumPropL24TotalBudgetTruePile):
+    """24-layer total-budget AttnRes; matched parent recipe and 13,500 steps."""
+    model_name = 'Llama2MediumPropL24TotalBudgetTruePileAttnRes'
+    compare_runs = ['Llama2MediumPropL24TotalBudgetTruePile']
+    record_training_health_metrics = True
+    record_internal_nn_metrics = 0
+    checkpoint_period = 200
+    tensorboard_gcs_rotate_period = 500
+    max_to_keep = 2
+    keep_period = 0
+    force_final_checkpoint = True
+    jax_cache_dir = ''
+    remat_policy = 'minimal'
+    # Nearest uniform FFN width offsets 2D per nontrivial read (2L reads).
+    base_mlp_dim = 2873
+
+# Large residual runtime f4ba33c; standalone worktree large-residual.
+
+
+# Owner-authorized LargeProp27k residual controls, 2026-11-18.
+
+class Llama2LargeProp27kDHC4Tanh(MHCConfig, Llama2LargeProp27k):
+    """Parameter-matched L22 Large residual control; fresh 27,000-step run."""
+    model_name = 'Llama2LargeProp27kDHC4Tanh'
+    compare_runs = ['Llama2LargeProp27k', 'MuddLlama2LargeProp27k']
+    record_training_health_metrics = True
+    record_internal_nn_metrics = 0
+    checkpoint_period = 200
+    tensorboard_gcs_rotate_period = 500
+    max_to_keep = 2
+    keep_period = 0
+    force_final_checkpoint = True
+    jax_cache_dir = ''
+    remat_policy = 'minimal'
+    mhc_stream_major_layout = True
+    mhc_pallas_update = True
+    mhc_pallas_connector = True
+    residual_connection = 'dhc'
+    mhc_learned_head = False
+    mhc_identity_mixing = False
+    dhc_norm_epsilon = 1e-5
+
+class Llama2LargeProp27kmHC(MHCConfig, Llama2LargeProp27k):
+    """Parameter-matched L22 Large residual control; fresh 27,000-step run."""
+    model_name = 'Llama2LargeProp27kmHC'
+    compare_runs = ['Llama2LargeProp27k', 'MuddLlama2LargeProp27k']
+    record_training_health_metrics = True
+    record_internal_nn_metrics = 0
+    checkpoint_period = 200
+    tensorboard_gcs_rotate_period = 500
+    max_to_keep = 2
+    keep_period = 0
+    force_final_checkpoint = True
+    jax_cache_dir = ''
+    remat_policy = 'minimal'
+    mhc_stream_major_layout = True
+    mhc_pallas_update = True
+    mhc_pallas_connector = True
+    mhc_pallas_sinkhorn = True
+
+class Llama2LargeProp27kAttnRes(AttnResConfig, Llama2LargeProp27k):
+    """Parameter-matched L22 Large residual control; fresh 27,000-step run."""
+    model_name = 'Llama2LargeProp27kAttnRes'
+    compare_runs = ['Llama2LargeProp27k', 'MuddLlama2LargeProp27k']
+    record_training_health_metrics = True
+    record_internal_nn_metrics = 0
+    checkpoint_period = 200
+    tensorboard_gcs_rotate_period = 500
+    max_to_keep = 2
+    keep_period = 0
+    force_final_checkpoint = True
+    jax_cache_dir = ''
+    remat_policy = 'minimal'
+    base_mlp_dim = 4095  # Nearest integer offsets 2D per nontrivial residual read.

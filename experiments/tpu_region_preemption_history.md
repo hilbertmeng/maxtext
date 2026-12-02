@@ -994,6 +994,23 @@ active leases are censored, and manual migration releases are not preemptions.
 | `BamMHAMediumPropC256TruePileDHC4TanhIdentity` | v5p-16 (`xd-v5p-16-6111101-maxtext`) | `europe-west4-b` | ? | 2026-11-11 03:08:11 | failed allocation before FIRST_STEP; READY observation already coincided with SERVICE SUSPENDING, actual READY start unknown; no training stint | UC1a/UE5a waiting queues retained |
 | `BamMHAMediumPropC256TruePileDHC4TanhIdentity` | v5p-16 (`xd-v5p-16-6111101-maxtext`) | `us-central1-a` | 2026-11-11 03:33:38 | 2026-11-11 04:26:00 | first actual training stint; SERVICE preemption, CP1288 committed, automatic same-RUN recovery; resource count3 includes2 before training | backups released after FIRST_STEP; primary requeued04:27:51 with stagedEW4b/UE5a |
 
+| `Llama2XLPropTruePileMHAmHC` | v5p-32 (`xd-v5p-32-6111102-maxtext`) | `us-east5-a` | 2026-11-11 14:37:34 | 2026-11-11 14:45:18 | first actual training stint, native last observed104/TB120; SERVICE preemption before CP250, rescue CP138 committed/restored; automatic same-RUN recovery | staged UC1a/EW4b; no validated zone switch |
+| `Llama2XLPropTruePileMHAmHC` | v5p-32 (`xd-v5p-32-6111102-maxtext`) | `us-east5-a` | 2026-11-11 14:54:34 | 2026-11-11 15:16:00 | resumed from138; second SERVICE preemption, rescue CP736 committed; same-RUN requeue | UC1a/EW4b staged backups; no zone switch |
+| `Llama2XLPropTruePileMHADHC4Tanh` | v5p-32 (`xd-v5p-32-6111103-maxtext`) | `us-east5-a` | 2026-11-11 14:42:00 | 2026-11-11 14:47:00 | first actual training stint, native last observed33/TB60; SERVICE preemption before CP250, rescue CP71 committed/restored; automatic same-RUN recovery | staged UC1a/EW4b; no validated zone switch |
+| `Llama2XLPropTruePileMHADHC4Tanh` | v5p-32 (`xd-v5p-32-6111103-maxtext`) | `us-east5-a` | 2026-11-11 14:54:48 | 2026-11-11 15:16:09 | resumed from71; second SERVICE preemption, rescue CP657 committed; same-RUN requeue | UC1a/EW4b staged backups; no zone switch |
+| `Llama2XLPropTruePileMHADHC4Tanh` | v5p-32 (`xd-v5p-32-6111103-maxtext`) | `us-east5-a` | 2026-11-11 15:23:58 | 2026-11-11 16:12:04 | resumed657; third SERVICE preemption, rescue CP2023 commit and metadata verified; automatic recovery | mHC remains healthy; no zone switch |
+
+| `Llama2XLPropTruePileMHAmHC` | v5p-32 (`xd-v5p-32-6111102-maxtext`) | `us-east5-a` | 2026-11-11 15:23:53 | 2026-11-11 16:18:04 | resumed736; third SERVICE preemption, rescue CP2412 commit and metadata verified; automatic recovery | staged UC1a/EW4b; no zone switch |
+
+
+| `Llama2XLPropTruePileMHAmHC` | v5p-32 (`xd-v5p-32-6111102-maxtext`) | `us-east5-a` | 2026-11-11 16:32:55 | 2026-11-11 16:39:19 | resumed beyond CP2412, observed2472; SERVICE preemption after6m24s, latest committed remains2412 | same-RUN recovery; staged UC1a/EW4b |
+| `Llama2XLPropTruePileMHADHC4Tanh` | v5p-32 (`xd-v5p-32-6111103-maxtext`) | `europe-west4-b` | 2026-11-11 16:29:00 | 2026-11-11 16:33:06 | recovery assignment only; CP2023 migrated; no verified training READY lease in this zone | returned UE5a before actual resumed training |
+| `Llama2XLPropTruePileMHADHC4Tanh` | v5p-32 (`xd-v5p-32-6111103-maxtext`) | `us-east5-a` | 2026-11-11 16:33:10 | 2026-11-11 16:38:57 | resumed beyond CP2023, observed2092; SERVICE preemption after5m47s, latest committed remains2023 | same-RUN recovery; installation-only previous attempt separately noted |
+
+
+| `Llama2XLPropTruePileMHAmHC` | v5p-32 (`xd-v5p-32-6111102-maxtext`) | `us-central1-a` | 2026-11-11 18:11:03 | 2026-11-11 18:43:14 | all4workers unreachable, zero FIRST_STEP; manual scoped generation release verified, originalcontroller resumed | CP2509 retained; not a SERVICE preemption |
+| `Llama2XLPropTruePileMHADHC4Tanh` | v5p-32 (`xd-v5p-32-6111103-maxtext`) | `us-central1-a` | 2026-11-11 18:10:03 | 2026-11-11 18:33:50 | restoredCP2122, SERVICE preemption; latestrescue2691 committed/metadata verified | previous EW4b installation SERVICE loss documented separately |
+
 ## READY leases
 
 | RUN | # | Zone | Start UTC | End UTC | Duration | Exit |
@@ -2798,6 +2815,19 @@ active leases are censored, and manual migration releases are not preemptions.
 | `BamMHAMediumPropC256TruePileDHC4TanhIdentity` | 1 | `us-central1-a` | 2026-11-11 02:30:31 | 2026-11-11 02:31:18 | 47s | SERVICE preemption during install, before FIRST_STEP; resource READY lease, not a training lease; native count reconciled once |
 | `BamMHAMediumPropC256TruePileDHC4TanhIdentity` | 2 | `europe-west4-b` | ? | 2026-11-11 03:08:11 | ? | SERVICE preemption before FIRST_STEP; READY observed only alongside SUSPENDING; actual start/duration unknown, not a training lease |
 | `BamMHAMediumPropC256TruePileDHC4TanhIdentity` | 3 | `us-central1-a` | 2026-11-11 03:33:38 | 2026-11-11 04:26:00 | 52m22s | SERVICE preemption during first actual training lease; CP1288 commit and metadata independently verified, same-RUN recovery |
+| `Llama2XLPropTruePileMHAmHC` | 1 | `us-east5-a` | 2026-11-11 14:37:34 | 2026-11-11 14:45:18 | 7m44s | SERVICE preemption after verified native FIRST_STEP20; native last observed104/TB120; rescue CP138 committed/restored, no CP250 |
+| `Llama2XLPropTruePileMHADHC4Tanh` | 1 | `us-east5-a` | 2026-11-11 14:42:00 | 2026-11-11 14:47:00 | 5m00s | SERVICE preemption after verified native FIRST_STEP11; native last observed33/TB60; rescue CP71 committed/restored, no CP250 |
+| `Llama2XLPropTruePileMHAmHC` | 2 | `us-east5-a` | 2026-11-11 14:54:34 | 2026-11-11 15:16:00 | 21m26s | SERVICE preemption, rescue CP736 committed; second training lease |
+| `Llama2XLPropTruePileMHADHC4Tanh` | 2 | `us-east5-a` | 2026-11-11 14:54:48 | 2026-11-11 15:16:09 | 21m21s | SERVICE preemption, rescue CP657 committed; second training lease |
+| `Llama2XLPropTruePileMHADHC4Tanh` | 3 | `us-east5-a` | 2026-11-11 15:23:58 | 2026-11-11 16:12:04 | 48m06s | SERVICE preemption; rescue CP2023 committed; not a gradient failure; mHC still running |
+| `Llama2XLPropTruePileMHAmHC` | 3 | `us-east5-a` | 2026-11-11 15:23:53 | 2026-11-11 16:18:04 | 54m11s | SERVICE preemption; rescue CP2412 commit and metadata verified; automatic recovery |
+| `Llama2XLPropTruePileMHAmHC` | 4 | `us-east5-a` | 2026-11-11 16:32:55 | 2026-11-11 16:39:19 | 6m24s | SERVICE preemption; observed2472, latest committed CP2412 |
+| `Llama2XLPropTruePileMHADHC4Tanh` | 4* | `us-east5-a` | 2026-11-11 16:33:10 | 2026-11-11 16:38:57 | 5m47s | SERVICE preemption; observed2092, latest committed CP2023; native count4 omits prior installation-only attempt |
+| `Llama2XLPropTruePileMHADHC4Tanh` | 5* | `us-central1-a` | 2026-11-11 18:10:06 | 2026-11-11 18:33:50 | 23m44s | SERVICE preemption; rescueCP2691 verified; nativecountomitsinstallation-onlyattempts |
+| `Llama2XLPropTruePileMHADHC4Tanh` | 6* | `us-central1-a` | 2026-11-11 20:36:05 | 2026-11-11 21:19:52 | 43m47s | SERVICE preemption following maintenance; rescueCP3803 commit and metadata verified; mHC continues |
+| `Llama2XLPropTruePileMHADHC4Tanh` | 7* | `us-central1-a` | 2026-11-11 21:31:29 | 2026-11-11 22:31:26 | 59m57s | SERVICE preemption following maintenance; rescueCP5533 commit and metadata verified; mHC continues |
+| `Llama2XLPropTruePileMHADHC4Tanh` | 8* | `us-east5-a` | 2026-11-11 22:42:16 | 2026-11-12 00:09:17 | 1h27m01s | SERVICE suspension/deletion; late rescueCP8216 commit and metadata verified; mHC continues; native count omits installation-only attempts |
+| `Llama2XLPropTruePileMHADHC4Tanh` | 9* | `us-central1-a` | 2026-11-12 00:22:00 | 2026-11-12 01:51:30 | 1h29m30s | Maintenance then SERVICE preemption; CP10796 commit and metadata verified; mHC continues; native count omits installation-only attempts |
 
 | `BamPythia2p8BHUnit300BFastKernelMPreNormQKScale` | 1 | `us-east5-a` | 2026-11-03 04:09:26 | 2026-11-03 17:35:55 | 13h 26m 29s | preempted |
 | `BamPythia2p8BHUnit300BFastKernelMPreNormQKScale` | 2 | `us-east5-a` | 2026-11-03 17:41:53 | 2026-11-03 20:53:48 | 3h 11m 55s | preempted |
@@ -3203,3 +3233,82 @@ receipts and final cleanup checks are under
 `/data0/xd/bam_diagnostics/xlprop-v5-situ47-20261109/`.
 The [experiment closeout](bam_llama2_medium/xlprop_v5_situ47.md) distinguishes
 queue waiting, preparation assignments, READY leases and actual progress.
+
+XL DHC recovery assignment note (2026-11-11 16:30 UTC): UE5a replacement observed READY16:19:34, then SERVICE SUSPENDING16:21:01 during installation, before resumed FIRST_STEP. Native closed-lease/count record still omits this installation-only interval after regional reregistration; exact terminaltime unresolved, do not infer a fourth training stint. Automatic recovery selected EW4b16:29:00 and successfully copied CP2023 (29 objects/14.6GiB; commit marker published last); destination commit and metadata verified. EW4b actual training has not yet been observed.
+
+XL DHC EW4b recovery note (2026-11-11 17:40 UTC): selected17:34:22, observed READY17:34:26 then SERVICE SUSPENDING17:35:00 during installation, DELETING17:35:35; no verified training FIRST_STEP. Native lease still active/count4 at17:39, closed lifetime pending. Latest rescue CP2122 from the preceding UE5a training lease was subsequently found committed in both UE5a and EW4b, with metadata verified; earlier CP2023 was a stale observation, not the final rescue boundary.
+
+XL mHC late rescue verification17:40UTC: all retained committed checkpoints2500/2509; CP2509 commit_success and items/_METADATA verified. Prior16:39 CP2412/progress2472 snapshots preceded the later rescue commit. Resumeanchor2509; no new training lease implied.
+
+### XL paired UC1a SERVICE preemptions — 2026-11-12 05:59 UTC
+
+| RUN | Native training lease | READY start UTC | End UTC | Duration | Evidence / recovery |
+|---|---:|---|---|---|---|
+| Llama2XLPropTruePileMHAmHC | 5 | 2026-11-11 20:36:15 | 2026-11-12 05:59:17 | 9h23m02s | SERVICE SUSPENDING/DELETING; late CP20776 root/items commit_success and items/_METADATA verified; existing controller cleanup/recovery |
+| Llama2XLPropTruePileMHADHC4Tanh | 10* | 2026-11-12 02:18:50 | 2026-11-12 05:58:54 | 3h40m04s | SERVICE SUSPENDING/DELETING; late CP17787 root/items commit_success and items/_METADATA verified; existing controller cleanup/recovery |
+
+Native counts still omit earlier installation-only losses. At06:01UTC both old resources remain DELETING/SUSPENDING; native bounded cleanup retries receive Cloud TPU code10 errors. No manual deletion or duplicate controller was started. DHC synced through17770: finite raw/clipped gradients and loss, latest200 raw median.4405/P951.2309/max1.5597; no numerical divergence evidence.
+
+XL paired recovery follow-up06:10UTC: native cleanup retries succeeded; old DHC UC1a node/queue absence verified06:01:10 and mHC06:01:15. Existing controllers have accepted UE5a/UC1a/EW4b queues, all waiting for resources with nodes absent. No new training lease/FIRST_STEP yet; latest safe checkpoint anchors remain20776/17787.
+
+### XL paired UC1a SERVICE preemptions — 2026-11-12 16:11 UTC
+
+| RUN | Native training lease | READY start UTC | End UTC | Duration | Evidence / recovery |
+|---|---:|---|---|---|---|
+| Llama2XLPropTruePileMHAmHC | 6 | 2026-11-12 10:59:05 | 2026-11-12 16:11:29 | 5h12m24s | SERVICE SUSPENDING/DELETING; late rescueCP30910 root/items commit_success.txt and items/_METADATA independently verified; existing controller recovery |
+| Llama2XLPropTruePileMHADHC4Tanh | 11* | 2026-11-12 10:59:11 | 2026-11-12 16:11:47 | 5h12m36s | SERVICE SUSPENDING/DELETING; late rescueCP27717 root/items commit_success.txt and items/_METADATA independently verified; existing controller recovery |
+
+Bounded native cleanup code10 retries resolved: mHC old node/queue verified absent16:14:10, DHC16:14:12. Existing controllers accepted UE5a queues16:14:23/25, waiting for resources at16:16. Native last_committed30750/27500 and regional resume20776/17787 snapshots are stale relative to independently verified late rescue30910/27717; verify actual restoration/FIRST_STEP after allocation. DHC actual TB through27710 all finite, last500 rawmax1.040203 and lossmax2.229875; no numerical divergence evidence. No manual resource changes, duplicated controller or model adoption.
+
+XL paired EW4b installation-only SERVICE losses (2026-11-12 20:36–20:37 UTC): nodes created20:30:52/55, MHCselected20:36:12 then installerSSH failed DELETING; SERVICE SUSPENDING observed20:37:15. DHCselected20:36:38, DELETING/SERVICE SUSPENDING20:36:43. No verified FIRST_STEP or training READY lease; native counts remain6/11. Both exact nodes independently NOT_FOUND20:46; controllers requeuedEW4b20:41:06/03 and continue regional recovery. Journal resume anchors30910/27717, old first_step values are stale.
+
+### XL paired UC1a SERVICE preemptions — 2026-11-12 23:46 UTC
+
+| RUN | Native training lease | READY start UTC | End UTC | Duration | Evidence / recovery |
+|---|---:|---|---|---|---|
+| Llama2XLPropTruePileMHAmHC | 7 | 2026-11-12 23:24:49 | 2026-11-12 23:46:47 | 21m58s | SERVICE loss; late rescueCP31501 root/items commit_success.txt and items/_METADATA independently verified |
+| Llama2XLPropTruePileMHADHC4Tanh | 12* | 2026-11-12 23:24:51 | 2026-11-12 23:46:46 | 21m55s | SERVICE loss; late rescueCP28301 root/items commit_success.txt and items/_METADATA independently verified |
+
+Both actual runtime b8 and compiled restoration30910/27717 had been independently verified at23:34; FIRST_STEP30911/27729. Native cleanup code10 retries resolved, old UC node+queue absent23:49:28(mHC)/23:49:07(DHC). Existing controllers recover; no manual resource changes. DHC latest actual TB28290 finite, last200 rawmedian.264597/P95.357141/max.500621; no numerical divergence evidence.
+
+### XL paired UC1a SERVICE preemptions — 2026-11-13 01:00 UTC
+
+| RUN | Native training lease | READY start UTC | End UTC | Duration | Evidence / recovery |
+|---|---:|---|---|---|---|
+| Llama2XLPropTruePileMHAmHC | 8 | 2026-11-13 00:49:12 | 2026-11-13 01:00:11 | 10m59s | SERVICE loss; late rescueCP31755 root/items commit_success.txt and items/_METADATA independently verified |
+| Llama2XLPropTruePileMHADHC4Tanh | 13* | 2026-11-13 00:48:38 | 2026-11-13 01:00:29 | 11m51s | SERVICE loss; late rescueCP28575 root/items commit_success.txt and items/_METADATA independently verified |
+
+Actual runtime b8, Loadedcompiled, restore31501/28301 and FIRST_STEP31514/28302 independently verified before loss. Native cleanup resolved: old UC node+queue absent01:02:58(mHC)/01:02:40(DHC); existingcontrollersrecover. LastDHCactual28570 allfinite/rawpositive, last200rawmedian.279195/P95.721978/max.751721, last50049samplesmax.784288; no numerical divergence evidence.
+
+### XL DHC owner pause — 2026-11-13 09:58:03 UTC
+
+Owner-requested stop (room796), not a convergence or numerical-failure verdict. Native closeout stopped the controller and workers, committed checkpoint40933, and verified TPU/queue absence. Independent GCP checks found both objects absent in UC1a, UE5a and EW4b. mHC and AttnRes were not operated on. Checkpoints and logs remain available; no automatic DHC restart.
+
+Native totals: 18 preemptions, 19 chronological READY leases. Full lease evidence and all UTC durations are in `../../training_reports/llama_xl_hc_20261111/dhc-stop-20261113/leases.json` and the native closeout log. The last lease ended by manual stop, not preemption.
+
+Selected-resource assignment history for this RUN (installation periods may precede actual training):
+
+| RUN | Zone | Selected UTC | End UTC | End reason |
+|---|---|---|---|---|
+| Llama2XLPropTruePileMHADHC4Tanh | us-east5-a | 2026-11-11T14:36:00Z | 2026-11-11T16:29:00Z | resource_switch |
+| Llama2XLPropTruePileMHADHC4Tanh | europe-west4-b | 2026-11-11T16:29:00Z | 2026-11-11T16:33:06Z | resource_switch |
+| Llama2XLPropTruePileMHADHC4Tanh | us-east5-a | 2026-11-11T16:33:06Z | 2026-11-11T17:34:22Z | resource_switch |
+| Llama2XLPropTruePileMHADHC4Tanh | europe-west4-b | 2026-11-11T17:34:22Z | 2026-11-11T18:10:03Z | resource_switch |
+| Llama2XLPropTruePileMHADHC4Tanh | us-central1-a | 2026-11-11T18:10:03Z | 2026-11-11T22:42:13Z | resource_switch |
+| Llama2XLPropTruePileMHADHC4Tanh | us-east5-a | 2026-11-11T22:42:13Z | 2026-11-12T00:21:58Z | resource_switch |
+| Llama2XLPropTruePileMHADHC4Tanh | us-central1-a | 2026-11-12T00:21:58Z | 2026-11-12T20:36:38Z | resource_switch |
+| Llama2XLPropTruePileMHADHC4Tanh | europe-west4-b | 2026-11-12T20:36:38Z | 2026-11-12T22:00:40Z | resource_switch |
+| Llama2XLPropTruePileMHADHC4Tanh | us-central1-a | 2026-11-12T22:00:40Z | 2026-11-13T01:21:30Z | resource_switch |
+| Llama2XLPropTruePileMHADHC4Tanh | us-east5-a | 2026-11-13T01:21:30Z | 2026-11-13T01:59:47Z | resource_switch |
+| Llama2XLPropTruePileMHADHC4Tanh | us-central1-a | 2026-11-13T01:59:47Z | 2026-11-13T09:58:03Z | run_stop |
+
+READY lease events since the preceding 01:00 UTC history entry, ordered by UTC end time. Earlier leases remain in the full native evidence above.
+
+| RUN | Lease | Zone | READY UTC | End UTC | Duration | End reason |
+|---|---:|---|---|---|---|---|
+| Llama2XLPropTruePileMHADHC4Tanh | 14 | us-east5-a | 2026-11-13T01:21:34Z | 2026-11-13T01:45:24Z | 0h 23m 50s | preempted |
+| Llama2XLPropTruePileMHADHC4Tanh | 15 | us-central1-a | 2026-11-13T01:59:52Z | 2026-11-13T03:24:11Z | 1h 24m 19s | preempted |
+| Llama2XLPropTruePileMHADHC4Tanh | 16 | us-central1-a | 2026-11-13T03:35:50Z | 2026-11-13T04:56:10Z | 1h 20m 20s | preempted |
+| Llama2XLPropTruePileMHADHC4Tanh | 17 | us-central1-a | 2026-11-13T05:11:09Z | 2026-11-13T05:46:46Z | 0h 35m 37s | preempted |
+| Llama2XLPropTruePileMHADHC4Tanh | 18 | us-central1-a | 2026-11-13T06:08:24Z | 2026-11-13T08:22:48Z | 2h 14m 24s | preempted |
+| Llama2XLPropTruePileMHADHC4Tanh | 19 | us-central1-a | 2026-11-13T08:58:39Z | 2026-11-13T09:58:03Z | 0h 59m 24s | run_stop |

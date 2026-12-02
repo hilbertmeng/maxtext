@@ -9822,27 +9822,33 @@ class Llama2XLPropTruePileMHA(Llama2XLPropTrain):
 
 
 class Llama2XLPropTruePileMHAAttnRes(SplashTunedBlocks1024, AttnResConfig, Llama2XLPropTruePileMHA):
-    """Full Attention Residuals on the matched XLProp TruePile MHA backbone."""
+    """Full Attention Residuals on the matched XLProp TruePile MHA backbone.
+
+    TPU runtime: Pallas depth reads with per-source gradient accumulators and saved
+    read outputs (attnres_pallas, remat 'minimal_save_attnres'); math unchanged.
+    """
     # code_commit: bcf992df (optimized formal runtime; actual FIRST_STEP 2026-11-13 02:15UTC).
     # v5p-32 ~.513/s; running 50k in UC1a, latest verified restore3705.
     # 4k matched window: loss2.5165228 vsMHA2.570384216 (-2.095%);
     # vs mHC +.348%, DHC +.655%; finite raw norms, keep50k (early result).
     # Runtime bcf992df in .auto-agent/worktrees/llama-xl-attnres, branch
     # mqy/llama-xl-attnres-optimized-sealed: Pallas + minimal_save_attnres (~.520/s profile).
-    # Ledger here retains the original XLA config; use the sealed runtime for this RUN.
+    # v5p-32 UC1a paired: 0.520 step/s vs MHA formal 0.550 (-5.5%), MHA Splash1024+minimal 0.633 (-17.9%);
+    # XLA reads 0.453 (-17.6% vs formal). experiments/xlprop_attnres_speed.md.
     # Keep D1920/L28, 20x96 RoPE heads, T4096, batch8/device and the 50k schedule.
     # Full growing history: embedding plus each raw attention/FFN branch output.
     # 56 learned reads (D query + D affine RMS key scale): +215,040 params
     # = 0.05833 W_Q across the model. Values remain unnormalized; queries start zero.
     # Repay one SwiGLU FFN unit/layer: -161,280; net +53,760 (+0.00375%) vs MHA.
     # Total 1,432,452,480 vs MHA 1,432,398,720; integer-width remainder retained.
-    # Growing history requires an unrolled stack; same Splash tiles/minimal remat as XL HC.
+    # Growing history requires an unrolled stack; same Splash tiles as XL HC.
     # At12k loss2.316343 vs MHA -1.47188%, vs same-step mHC +.49329%; raw10k-12k max1.20263, finite. KEEP50k.
     # At14k loss2.214431 vs MHA2.24782295 (-1.48552%); vs mHC2.2045262 +.44929%.
     # Raw12k-14k200samples median.32672/p95.48431/max.55241, all finite; KEEP50k.
     model_name = 'Llama2XLPropTruePileMHAAttnRes'
     base_mlp_dim = 5119
-    remat_policy = 'minimal'
+    remat_policy = 'minimal_save_attnres'
+    attnres_pallas = True
     jax_cache_dir = ''
     compare_runs = ['Llama2XLPropTruePileMHA',
                     'Llama2XLPropTruePileMHAmHC', 'Llama2XLPropTruePileMHADHC4Tanh']
@@ -9996,6 +10002,7 @@ class _XLPropHCSpeedProfile(TrainStepProfile):
     mhc_pallas_update = False
     mhc_pallas_connector = False
     mhc_pallas_sinkhorn = False
+    attnres_pallas = False
 
 
 class _XLPropHCSplashArm:
@@ -10100,6 +10107,25 @@ class Llama2XLPropTruePileMHAmHCSplashFullPallasSinkhornSpeedProfile(Llama2XLPro
 class Llama2XLPropTruePileMHADHC4TanhSplashFullPallasConnectorSpeedProfile(Llama2XLPropTruePileMHADHC4TanhSplashMinimalPallasConnectorSpeedProfile):
     model_name = 'Llama2XLPropTruePileMHADHC4TanhSplashFullPallasConnectorSpeedProfile'
     remat_policy = 'full'
+
+
+class Llama2XLPropTruePileMHAAttnResSpeedProfile(_XLPropHCSplashArm, _XLPropHCSpeedProfile, Llama2XLPropTruePileMHAAttnRes):
+    """AttnRes speed baseline with Splash1024, minimal remat and XLA reads."""
+    model_name = 'Llama2XLPropTruePileMHAAttnResSpeedProfile'
+    remat_policy = 'minimal'
+    attnres_pallas = False
+
+
+class Llama2XLPropTruePileMHAAttnResPallasSpeedProfile(Llama2XLPropTruePileMHAAttnResSpeedProfile):
+    """Pallas reads with per-source gradient accumulators."""
+    model_name = 'Llama2XLPropTruePileMHAAttnResPallasSpeedProfile'
+    attnres_pallas = True
+
+
+class Llama2XLPropTruePileMHAAttnResPallasSaveReadSpeedProfile(Llama2XLPropTruePileMHAAttnResPallasSpeedProfile):
+    """Pallas reads, keeping read outputs under remat instead of recomputing them."""
+    model_name = 'Llama2XLPropTruePileMHAAttnResPallasSaveReadSpeedProfile'
+    remat_policy = 'minimal_save_attnres'
 
 
 class BamLlama2XLPropK72SharedRank4MLPPerLayerTrain(BamLlama2XLPropK72SharedRank4MLPPerLayer):

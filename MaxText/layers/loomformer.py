@@ -60,6 +60,7 @@ class LoomConfig:
   loom_pallas_read_tile: int = 128
   loom_pallas_read_chunk: int = 8
   loom_replicate_rank_up: str = "auto"  # 'auto' | 'true' | 'false'
+  loom_flat_m_carry: bool = True  # Flatten M to [B, T, d_k * d] across block boundaries to avoid d < 128 padding.
   loom_read_gate_init: float = 0.05
   loom_static_read_gate_init: float = 0.99
   loom_write_gate_init: float = 0.1
@@ -852,12 +853,13 @@ class LoomDecoder(nn.Module):
     x = self.shared_embedding(decoder_input_tokens.astype("int32"))
     x = self.emb_dropout(x, deterministic=deterministic).astype(cfg.dtype)
     M = self.embed_write(x)                                                   # btD->btkd
-    # Flatten `(d_k, d) -> d_k * d` across block boundaries so TPU `(8, 128)` tiling does not pad `d < 128` to 128.
-    M_flat = nn.with_logical_constraint(
-        M.reshape(x.shape[:2] + (M.shape[2] * M.shape[3],)),
-        ("activation_batch", "activation_norm_length", None),
-    )
-    carry = (x, M_flat)
+    if self.loom_cfg.loom_flat_m_carry:
+      # Flatten `(d_k, d) -> d_k * d` across block boundaries so TPU `(8, 128)` tiling does not pad `d < 128` to 128.
+      M = nn.with_logical_constraint(
+          M.reshape(x.shape[:2] + (M.shape[2] * M.shape[3],)),
+          ("activation_batch", "activation_norm_length", None),
+      )
+    carry = (x, M)
 
     del model_mode
     bcast = (decoder_segment_ids, decoder_positions, deterministic)

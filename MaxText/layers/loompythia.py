@@ -332,11 +332,12 @@ class LoomPythiaDecoder(nn.Module):
     x = self.shared_embedding(decoder_input_tokens.astype("int32"))
     x = self.emb_dropout(x, deterministic=deterministic).astype(cfg.dtype)
     M = self.embed_write(x)                                                   # btD->btkd
-    M_flat = nn.with_logical_constraint(
-        M.reshape(x.shape[:2] + (M.shape[2] * M.shape[3],)),
-        ("activation_batch", "activation_norm_length", None),
-    )
-    carry = (x, M_flat)
+    if self.loom_cfg.loom_flat_m_carry:
+      M = nn.with_logical_constraint(
+          M.reshape(x.shape[:2] + (M.shape[2] * M.shape[3],)),
+          ("activation_batch", "activation_norm_length", None),
+      )
+    carry = (x, M)
 
     del model_mode
     bcast = (decoder_segment_ids, decoder_positions, deterministic)

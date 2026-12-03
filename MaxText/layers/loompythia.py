@@ -210,6 +210,9 @@ class LoomPythiaDecoderLayer(nn.Module):
     cfg, lc = self.config, self.loom_cfg
     write_here = self.write_M and not self.is_last_layer
     x, M = carry
+    was_flat = M.ndim == 3
+    if was_flat:
+      M = M.reshape(x.shape[:2] + (lc.loom_d_k, cfg.head_dim))
 
     x = nn.with_logical_constraint(x, ("activation_batch", "activation_norm_length", "activation_embed"))
     x = jax.ad_checkpoint.checkpoint_name(x, "decoder_layer_input")
@@ -243,6 +246,11 @@ class LoomPythiaDecoderLayer(nn.Module):
 
     x_out = self.dropout(x_mid + df_x, deterministic=deterministic)
     x_out = nn.with_logical_constraint(x_out, ("activation_batch", "activation_norm_length", "activation_embed"))
+    if was_flat:
+      M = nn.with_logical_constraint(
+          M.reshape(x_out.shape[:2] + (lc.loom_d_k * cfg.head_dim,)),
+          ("activation_batch", "activation_norm_length", None),
+      )
     return (x_out, M), None
 
 
@@ -324,7 +332,11 @@ class LoomPythiaDecoder(nn.Module):
     x = self.shared_embedding(decoder_input_tokens.astype("int32"))
     x = self.emb_dropout(x, deterministic=deterministic).astype(cfg.dtype)
     M = self.embed_write(x)                                                   # btD->btkd
-    carry = (x, M)
+    M_flat = nn.with_logical_constraint(
+        M.reshape(x.shape[:2] + (M.shape[2] * M.shape[3],)),
+        ("activation_batch", "activation_norm_length", None),
+    )
+    carry = (x, M_flat)
 
     del model_mode
     bcast = (decoder_segment_ids, decoder_positions, deterministic)

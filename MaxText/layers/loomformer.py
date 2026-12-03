@@ -60,7 +60,7 @@ class LoomConfig:
   loom_pallas_read_tile: int = 128
   loom_pallas_read_chunk: int = 8
   loom_replicate_rank_up: str = "auto"  # 'auto' | 'true' | 'false'
-  loom_flat_m_carry: bool = True  # Flatten M to [B, T, d_k * d] across block boundaries to avoid d < 128 padding.
+  loom_flat_m_carry: bool = False  # Optional [B, T, d_k * d] block carry avoiding d < 128 TPU lane padding.
   loom_read_gate_init: float = 0.05
   loom_static_read_gate_init: float = 0.99
   loom_write_gate_init: float = 0.1

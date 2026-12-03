@@ -801,7 +801,7 @@ loom_pallas_vmem_mib: 48
 loom_pallas_read_tile: 128
 loom_pallas_read_chunk: 8
 loom_replicate_rank_up: 'auto' # 'auto' | 'true' | 'false'
-loom_flat_m_carry: True
+loom_flat_m_carry: False
 loom_read_gate_init: 0.05
 loom_static_read_gate_init: 0.99
 loom_write_gate_init: 0.1

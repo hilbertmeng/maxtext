@@ -23542,6 +23542,20 @@ class LoomFormerMediumDME16G6(LoomFormerMedium):
     compare_runs = ['LoomFormerMedium']
 
 
+class LoomFormerMediumDME16G6Fused(LoomFormerMediumDME16G6):
+    """Same DME architecture/budget; packed ports and one physical ROM table.
+
+    Four arms use two packed projections plus one ROM contraction per layer.
+    Six logical tables share one [50432,7200] parameter/gather. Restart from
+    scratch; the original RUN remains the measured unfused implementation.
+    """
+    # ledger only: codex/loom-medium-dme, /home/xd/.codex/worktrees/loom-medium-dme/maxtext.
+    # Prepared runtime3a3743bf; same architecture/budget, user-approved fresh restart.
+    model_name = 'LoomFormerMediumDME16G6Fused'
+    loom_dme_fuse_projections = True
+    loom_dme_fuse_tables = True
+
+
 class LoomFormerMediumMHAHeadGate(LoomFormerMedium):
     """Query-dependent per-head sigmoid on context output, before the localO sum.
 

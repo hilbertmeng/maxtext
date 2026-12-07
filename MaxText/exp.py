@@ -10500,6 +10500,30 @@ class BamMHAMediumPropC256TruePile(BamMHAMediumPropC256):
     jax_cache_dir = 'gs://newproject-1-llm_projects_us-east5/jax_caches/bam-mha-mediumprop-true-pile'
 
 
+class MHAMediumPropHeadGateTruePile(SplashTunedBlocks1024, BamMHAMediumPropC256TruePile):
+    """Matched MHA control for Loom's query-token context-output head gate.
+
+    The retained plain Attention path preserves 74 RoPE coordinates plus one
+    NoPE coordinate; the historical BAM MHA-control dispatcher is not used.
+    +345,600 gate parameters, width 3200 -> 3195 repays 324,000. Total
+    432,142,800: +21,600 (+.0050%) versus MHA, the nearest uniform-width budget.
+    """
+    model_name = 'MHAMediumPropHeadGateTruePile'
+    bam_enabled = False
+    mha_head_gate = True
+    mha_head_gate_init_std = 0.006
+    base_mlp_dim = 3195
+    attention = 'flash'
+    qk_norm = False
+    remat_policy = 'full'
+    bam_splash_residual_name = ''
+    record_training_health_metrics = True
+    record_internal_nn_metrics = False
+    tensorboard_gcs_rotate_period = 500
+    jax_cache_dir = ''
+    compare_runs = ['BamMHAMediumPropC256TruePile']
+
+
 class MuddLlama2MediumPropTruePile(Mudd, BamMHAMediumPropC256TruePile):
     """MediumProp TruePile4096 Mudd, matched RoPE74/C256 MHA backbone."""
     # Ledger only: codex/mudd-xlprop-truepile, /data0/xd/mudd-xlprop-truepile.

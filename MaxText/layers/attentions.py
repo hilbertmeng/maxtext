@@ -1269,6 +1269,28 @@ class Attention(nn.Module):
     query, key, value = qkv_proj[:, :, 0, ...], qkv_proj[:, :, 1, ...], qkv_proj[:, :, 2, ...]
     return query, key, value
 
+  def gate_mha_output(self, inputs_q: Array, out: Array) -> Array:
+    """Match Loom's context-output head gate without changing the attention kernel."""
+    if not getattr(self.config, "mha_head_gate", False):
+      return out
+    std = float(self.config.mha_head_gate_init_std)
+    if not math.isfinite(std) or std <= 0:
+      raise ValueError("mha_head_gate_init_std must be finite and positive")
+    init = nn.initializers.normal(std)
+    logits = DenseGeneral(
+        features=self.num_query_heads,
+        axis=-1,
+        kernel_init=lambda key, shape, dtype, *_: init(key, shape, dtype),
+        kernel_axes=("embed", "q_heads"),
+        dtype=self.dtype,
+        weight_dtype=self.weight_dtype,
+        name="mha_head_gate",
+        use_bias=False,
+        quant=self.quant,
+        matmul_precision=self.config.matmul_precision,
+    )(inputs_q)
+    return out * jax.nn.sigmoid(logits)[..., None].astype(out.dtype)
+
   def out_projection(self, output_dim: int, out: Array) -> Array:
     output_init = self.output_kernel_init or self.kernel_init
     if self.config.opt_type == 'muon':
@@ -1509,6 +1531,7 @@ class Attention(nn.Module):
     print(f'query: {query.shape} key: {key.shape} value: {value.shape}')
     out = self.attention_op(query, key, value, decoder_segment_ids, model_mode, inputs_q, inputs_kv, eos_sum=eos_sum)
 
+    out = self.gate_mha_output(inputs_q, out)
     out = nn.with_logical_constraint(out, self.out_axis_names)
 
     # apply output projection,  output dim is set to the input dim.

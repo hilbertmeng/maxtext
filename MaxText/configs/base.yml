@@ -555,6 +555,8 @@ pythia_last_mlp_dim: 0 # Positive: scan the plain Pythia prefix, then use this f
 pythia_rotary_fraction: 0.25
 pythia_rotary_dim: -1  # -1 derives an exact even width; explicit override for odd head dimensions.
 qk_norm: False
+mha_head_gate: False # Query-token sigmoid gate per head, after attention and before W_O.
+mha_head_gate_init_std: 0.006
 bam_qk_norm_after_concat: True # BAM concat-QK: normalize the complete head before partial RoPE; False reproduces standard-arm-only QKNorm.
 bam_pallas_fused_qk_norm: False # v8t: full-head QKNorm (and the Q logit scale) inside the read epilogue; same math.
 bam_pallas_packed_read_keys: False # v8t full-M read: one einsum into the kernel key layout (no split/concat/transpose copies).

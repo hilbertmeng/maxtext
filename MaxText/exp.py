@@ -23526,7 +23526,7 @@ class LoomFormerMediumDME16G6(LoomFormerMedium):
     # ledger only: codex/loom-medium-dme, /home/xd/.codex/worktrees/loom-medium-dme/maxtext.
     # Runtime 8d1d4858; DME implementation is experimental, not present on main.
     # Train loss only; pre-run bet gap -.025 [-.050,-.010], speed .63 [.59,.67] step/s.
-    # code_commit: 8d1d4858; UC1a v5p-16/311567; plan13500, startup ~.55 step/s.
+    # code_commit: 8d1d4858; UC1a v5p-16/311567; paused416 for user-approved physical restart; startup ~.55 step/s.
     model_name = 'LoomFormerMediumDME16G6'
     loom_dme_enabled = True
     loom_dme_slots = 16
@@ -23551,8 +23551,39 @@ class LoomFormerMediumDME16G6Fused(LoomFormerMediumDME16G6):
     """
     # ledger only: codex/loom-medium-dme, /home/xd/.codex/worktrees/loom-medium-dme/maxtext.
     # Prepared runtime3a3743bf; same architecture/budget, user-approved fresh restart.
+    # code_commit: 3a3743bf; same UC1a v5p-16/311567, fresh step0 verified.
+    # Measured20-99 median .529 step/s; matched-VM old336-399 .550.
     model_name = 'LoomFormerMediumDME16G6Fused'
     loom_dme_fuse_projections = True
+    loom_dme_fuse_tables = True
+
+
+class LoomDMEProfileUnfused(TrainStepProfile, LoomFormerMediumDME16G6):
+    """Full model, formal per-device batch, 13.5k LR endpoint; trace10-14 only."""
+    # ledger only: codex/loom-medium-dme; prepared profile runtime d6f0b71d.
+    model_name = 'LoomDMEProfileUnfused'
+    steps = 13500
+    learning_rate_schedule_steps = 13500
+    record_training_health_metrics = True
+    record_internal_nn_metrics = False
+    compare_runs = []
+
+
+class LoomDMEProfilePorts(LoomDMEProfileUnfused):
+    # ledger only: codex/loom-medium-dme; prepared profile runtime d6f0b71d.
+    model_name = 'LoomDMEProfilePorts'
+    loom_dme_fuse_projections = True
+
+
+class LoomDMEProfileTables(LoomDMEProfileUnfused):
+    # ledger only: codex/loom-medium-dme; prepared profile runtime d6f0b71d.
+    model_name = 'LoomDMEProfileTables'
+    loom_dme_fuse_tables = True
+
+
+class LoomDMEProfileBoth(LoomDMEProfilePorts):
+    # ledger only: codex/loom-medium-dme; prepared profile runtime d6f0b71d.
+    model_name = 'LoomDMEProfileBoth'
     loom_dme_fuse_tables = True
 
 

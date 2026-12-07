@@ -1317,6 +1317,7 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
                 use_qk_norm: bool, logit_scale_dim: int, valid_shift_mask):
   """Fused TPU Pallas execution path for `LoomMHA` and `LoomPythiaMHA`."""
   from flax import linen as nn
+  from layers.loomformer import mix_attention_outputs
   cfg, lc = mha.config, mha.loom_cfg
   b, t = x.shape[:2]
   n, d, d_k, r_dim = cfg.num_query_heads, cfg.head_dim, lc.loom_d_k, lc.loom_rope_dim
@@ -1339,6 +1340,8 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
         ("read_q", "W_rg_bar"), ("read_k", "W_rg_bar"), ("read_v", "W_rg_bar"), ("read_o", "W_rg_bar"),
         ("m_shift", "W_sg"),
     ) + ((("W_w1",), ("m_write", "W_wg")) if mha.write_M else ()) + ((("dc_proj", "dd"),) if fuse_dc_dd else ())
+    if lc.loom_mha_head_gate:
+      proj_paths += (("W_head_gate",),)
     raw = _fused_x_projections(x, params, proj_paths, cfg.dtype, cfg.matmul_precision)
     qr, kr = raw[("W_q",)], raw[("W_k",)]
     xr = nn.gelu(raw[("W_r1",)])
@@ -1467,7 +1470,9 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
     v = nn.with_logical_constraint(v, ("activation_kv_batch", "activation_length", "activation_kv_heads", "activation_kv_head_dim"))
 
   attend_kwargs = {"dc_args": dc_args} if use_dc else {}
-  o = o_m + mha.attend(q, k, v, segment_ids, window, seq_minor_default=False, **attend_kwargs)
+  context = mha.attend(q, k, v, segment_ids, window, seq_minor_default=False, **attend_kwargs)
+  gate_logits = raw[("W_head_gate",)] if fused and lc.loom_mha_head_gate else None
+  o = mix_attention_outputs(mha, x, context, o_m, gate_logits=gate_logits)
   o = nn.with_logical_constraint(o, ("activation_batch", "activation_length", "activation_heads", "activation_kv"))
   dx = mha.W_o(o)
 

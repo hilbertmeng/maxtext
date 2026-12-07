@@ -88,6 +88,8 @@ class LoomPythiaMHA(nn.Module):
     self.rotary_k = lf.rotary_layer(cfg, r_dim, name="rotary_k")
     self.W_o = lf.dense_proj(D, out_init, ("heads", "kv", "embed"), cfg,
                              in_features=(n, d), axis=(-2, -1), use_bias=True, name="W_o")
+    if lc.loom_mha_head_gate:
+      self.W_head_gate = lf.dense_proj(n, loom_init, ("embed", "q_heads"), cfg, name="W_head_gate")
 
     if self.write_M:
       self.W_w1 = lf.dense_proj(d_r, loom_init, ("embed", None), cfg, name="W_w1")
@@ -136,7 +138,8 @@ class LoomPythiaMHA(nn.Module):
     v = nn.with_logical_constraint(v, ("activation_kv_batch", "activation_length", "activation_kv_heads", "activation_kv_head_dim"))
 
     q_scaled = q / jnp.sqrt(jnp.asarray(scale_dim, cfg.dtype))
-    o = o_m + self.attend(q_scaled, k, v, segment_ids, window, seq_minor_default=False)  # btnd
+    context = self.attend(q_scaled, k, v, segment_ids, window, seq_minor_default=False)
+    o = lf.mix_attention_outputs(self, x, context, o_m)                       # btnd
     o = nn.with_logical_constraint(o, ("activation_batch", "activation_length", "activation_heads", "activation_kv"))
     dx = self.W_o(o)                                                          # btnd,(nd)D->btD
 

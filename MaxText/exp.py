@@ -23412,6 +23412,7 @@ class LoomArchitecture:
     decoder_block = 'loom'
     loom_backbone = 'llama'
     rope_overwrite = False
+    loom_mha_head_gate = False
     loom_pallas = True
     loom_splash = True
     loom_replicate_rank_up = 'auto'
@@ -23468,6 +23469,22 @@ class LoomFormerMedium(LoomArchitecture, SplashTunedBlocks1024, Llama2MediumProp
     learning_rate_schedule_steps = 13500
     eval_interval = 13500
     compare_runs = ['BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedReadScaleInitOneMPreNormQKScaleTruePile']
+
+
+class LoomFormerMediumMHAHeadGate(LoomFormerMedium):
+    """Query-dependent per-head sigmoid on context output, before the localO sum.
+
+    W_head_gate[D,N] is bias-free N(0,.006^2), so gates start near .5 with
+    token/head variation. The gated sum feeds both W_o and the attention M write.
+    +345,600 gate parameters are repaid exactly by ordinary MLP widths:
+    17*(2510-2505)*3*1200 + (3904-3893)*3*1200 = 345,600.
+    Small MLP width 1128, Pallas read/write, tuned Splash and full remat remain.
+    """
+    model_name = 'LoomFormerMediumMHAHeadGate'
+    loom_mha_head_gate = True
+    base_mlp_dim = 2505
+    loom_last_ffn_x_dim = 3893
+    compare_runs = ['LoomFormerMedium']
 
 
 class LoomFormerMediumRoPEOverwrite(LoomFormerMedium):

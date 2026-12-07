@@ -49,6 +49,7 @@ class LoomConfig:
   loom_d_r: int = 256
   loom_rope_dim: int = 18
   rope_overwrite: bool = False  # Replace trailing M-read Q/K coordinates instead of appending RoPE.
+  loom_mha_head_gate: bool = False
   loom_ffn_m_dim: int = 1128
   loom_last_ffn_x_dim: int = 3904
   loom_pallas: bool = True
@@ -110,6 +111,8 @@ class LoomConfig:
       raise ValueError(f"loom_rope_dim must be even, got {self.loom_rope_dim}")
     if not isinstance(self.rope_overwrite, bool):
       raise ValueError(f"rope_overwrite must be bool, got {self.rope_overwrite!r}")
+    if not isinstance(self.loom_mha_head_gate, bool):
+      raise ValueError(f"loom_mha_head_gate must be bool, got {self.loom_mha_head_gate!r}")
     if self.rope_overwrite and self.loom_rope_dim > head_dim:
       raise ValueError("rope_overwrite requires loom_rope_dim <= head_dim")
     if not 0.0 < self.loom_static_read_gate_init < 1.1:
@@ -200,6 +203,19 @@ def dense_proj(features, init, axes: tuple[Optional[str], ...], cfg: Any, *,
       matmul_precision=cfg.matmul_precision,
       name=name,
   )
+
+
+def mix_attention_outputs(mha, x: Array, context: Array, local_o: Array, *, gate_logits=None) -> Array:
+  """Gate query-token context per head, then merge the unchanged localO bypass.
+
+  Both the vector-stream projection and attention M write consume this mixture.
+  The fused path supplies logits from its existing packed input projection.
+  """
+  if mha.loom_cfg.loom_mha_head_gate:
+    if gate_logits is None:
+      gate_logits = mha.W_head_gate(x)
+    context = context * jax.nn.sigmoid(gate_logits)[..., None].astype(context.dtype)
+  return local_o + context
 
 
 def rms_norm_layer(cfg: Any, name: str):
@@ -542,6 +558,10 @@ class LoomMHA(nn.Module):
     self.rotary_k = rotary_layer(cfg, r_dim, name="rotary_k")
     self.W_o = dense_proj(cfg.emb_dim, loom_init, ("heads", "kv", "embed"), cfg,
                           in_features=(n, d), axis=(-2, -1), name="W_o")
+    if lc.loom_mha_head_gate:
+      # As in Gated Attention, use an ordinary random linear projection, no
+      # identity-preserving bias. Adopt Loom's .006 initializer, not Qwen's .02.
+      self.W_head_gate = dense_proj(n, loom_init, ("embed", "q_heads"), cfg, name="W_head_gate")
 
     if lc.loom_attention != "splash":
       if lc.loom_dc_qk_norm:
@@ -658,7 +678,8 @@ class LoomMHA(nn.Module):
     # 3. Strictly causal horizontal attention + local bypass o_m, then write back to M (Paper Eq. 8)
     dc_args = self.compute_dc_args(x, xr) if use_dc else None
     q_scaled = q / jnp.sqrt(jnp.asarray(d, cfg.dtype))
-    o = o_m + self.attend(q_scaled, k, v, segment_ids, window, seq_minor_default=True, dc_args=dc_args)  # btnd
+    context = self.attend(q_scaled, k, v, segment_ids, window, seq_minor_default=True, dc_args=dc_args)
+    o = mix_attention_outputs(self, x, context, o_m)                          # btnd
     o = nn.with_logical_constraint(o, ("activation_batch", "activation_length", "activation_heads", "activation_kv"))
     dx = self.W_o(o)                                                          # btnd,(nd)D->btD
 

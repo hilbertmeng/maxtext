@@ -81,6 +81,29 @@ class DMEFusionTest(unittest.TestCase):
     self.assertEqual(fwd.count('gather'),1,fwd)
     self.assertEqual(bwd.count('scatter-add'),1,bwd)
 
+  def test_adam_updates_commute_with_table_packing(self):
+    import optax
+    from optimizers import adam_pax
+    cfg=self.cfg()
+    params={'decoder':{'DMEEmbed_0':{'embedding':jnp.arange(32,dtype=jnp.float32).reshape(4,8)*.006},
+                       'DMEEmbed_1':{'embedding':jnp.arange(32,dtype=jnp.float32).reshape(4,8)*-.004,'b_w':jnp.zeros((4,))}}}
+    packed=pack_tables(params,2)
+    def optimizer(p):
+      return adam_pax(lambda _:3e-4,cfg.adam_b1,cfg.adam_b2,cfg.adam_eps,cfg.adam_eps_root,
+                      cfg.adam_weight_decay,wd_tree=train.get_wd_tree(cfg,p))
+    tx=optimizer(params);ptx=optimizer(packed)
+    state=tx.init(params);pstate=ptx.init(packed)
+    for _ in range(3):
+      g=jax.tree.map(lambda x:x*.2+.001,params);pg=pack_tables(g,2)
+      np.testing.assert_allclose(optax.global_norm(g),optax.global_norm(pg),rtol=1e-6)
+      updates,state=tx.update(g,state,params);pupdates,pstate=ptx.update(pg,pstate,packed)
+      params=optax.apply_updates(params,updates);packed=optax.apply_updates(packed,pupdates)
+      for a,b in zip(jax.tree.leaves(pack_tables(params,2)),jax.tree.leaves(packed)):
+        np.testing.assert_allclose(a,b,rtol=1e-6,atol=1e-8)
+      for first,second in ((state.mu,pstate.mu),(state.nu,pstate.nu)):
+        for a,b in zip(jax.tree.leaves(pack_tables(first,2)),jax.tree.leaves(second)):
+          np.testing.assert_allclose(a,b,rtol=1e-6,atol=1e-8)
+
   def test_three_dots_per_reader_and_all_parameter_gradients(self):
     for dtype in ('float32','bfloat16'):
       with self.subTest(dtype=dtype):

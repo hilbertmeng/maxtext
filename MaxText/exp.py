@@ -23551,6 +23551,31 @@ class LoomFormerMediumDME16G6Fused(LoomFormerMediumDME16G6):
     loom_dme_fuse_tables = True
 
 
+class LoomDMEProfileUnfused(TrainStepProfile, LoomFormerMediumDME16G6):
+    """Full model, formal per-device batch, 13.5k LR endpoint; trace10-14 only."""
+    model_name = 'LoomDMEProfileUnfused'
+    steps = 13500
+    learning_rate_schedule_steps = 13500
+    record_training_health_metrics = True
+    record_internal_nn_metrics = False
+    compare_runs = []
+
+
+class LoomDMEProfilePorts(LoomDMEProfileUnfused):
+    model_name = 'LoomDMEProfilePorts'
+    loom_dme_fuse_projections = True
+
+
+class LoomDMEProfileTables(LoomDMEProfileUnfused):
+    model_name = 'LoomDMEProfileTables'
+    loom_dme_fuse_tables = True
+
+
+class LoomDMEProfileBoth(LoomDMEProfilePorts):
+    model_name = 'LoomDMEProfileBoth'
+    loom_dme_fuse_tables = True
+
+
 class LoomFormerMediumMHAHeadGate(LoomFormerMedium):
     """Query-dependent per-head sigmoid on context output, before the localO sum.
 

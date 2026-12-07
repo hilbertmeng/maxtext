@@ -10527,6 +10527,21 @@ class MHAMediumPropHeadGateTruePile(SplashTunedBlocks1024, BamMHAMediumPropC256T
     compare_runs = ['BamMHAMediumPropC256TruePile']
 
 
+class MHAMediumPropSplashFP32CETruePile(MHAMediumPropHeadGateTruePile):
+    """Ungated current-runtime control for the MHA output-head-gate experiment.
+
+    Historical C256 MHA ignored cast_logits_to_fp32, so its CE used BF16.
+    Match the gated run's tuned Splash and effective FP32 CE instead; restore
+    MLP width3200 when the gate is disabled. Total432121200, exactly the old
+    MHA budget. Prepared control; no formal training submitted yet.
+    """
+    model_name = 'MHAMediumPropSplashFP32CETruePile'
+    mha_head_gate = False
+    base_mlp_dim = 3200
+    cast_logits_to_fp32 = True
+    compare_runs = ['BamMHAMediumPropC256TruePile']
+
+
 class MuddLlama2MediumPropTruePile(Mudd, BamMHAMediumPropC256TruePile):
     """MediumProp TruePile4096 Mudd, matched RoPE74/C256 MHA backbone."""
     # Ledger only: codex/mudd-xlprop-truepile, /data0/xd/mudd-xlprop-truepile.

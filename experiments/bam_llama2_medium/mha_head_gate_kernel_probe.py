@@ -3,6 +3,8 @@
 Run against a sealed runtime checkout. Keeps formal width, heads, RoPE and T4096;
 uses one sequence/device, not the formal distributed train graph. This tests
 single-batch numerical equivalence, not accumulated retraining effects.
+The 2x2 is attention kernel (C256/Splash) x CE input dtype (BF16/FP32).
+The old control ignored cast_logits_to_fp32; modern OutputHead honors it.
 """
 from __future__ import annotations
 import argparse, contextlib, hashlib, json, os
@@ -103,10 +105,18 @@ def main():
       den=jnp.sum(r*r)
       return jnp.stack([jnp.sqrt(jnp.sum(g*g)),jnp.sqrt(den),jnp.sqrt(jnp.sum((g-r)**2)/jnp.maximum(den,1.e-30)),jnp.max(jnp.abs(g-r))])
     ref_grads=None;reference_losses=None
-    for mode in ['splash','c256_bf16','c256_fp32_softmax']:
+    variants=[('splash',True),('c256_bf16',True),('splash',False),('c256_bf16',False)]
+    for kernel,ce_fp32 in variants:
+      mode=kernel+('_ce_fp32'if ce_fp32 else'_ce_bf16')
+      cfg.get_keys()['cast_logits_to_fp32']=ce_fp32
       start=time.monotonic()
-      with attention_mode(mode):
-        forward=jax.jit(loss);backward=jax.jit(jax.value_and_grad(loss))
+      # Distinct Python callable identities force retracing after each static
+      # kernel hook / CE setting. Re-jitting the same loss can reuse its cache.
+      def variant_loss(params,batch):
+        print('VARIANT_TRACE',mode,'cast_logits_to_fp32',cfg.cast_logits_to_fp32,flush=True)
+        return loss(params,batch)
+      with attention_mode(kernel):
+        forward=jax.jit(variant_loss);backward=jax.jit(jax.value_and_grad(variant_loss))
         values=[]
         for i in range(a.sequences):
           batch={k:jnp.asarray(v[i:i+1])for k,v in cohort.items()}

@@ -198,3 +198,28 @@ internal activations OFF. CP200 has both commit markers and a matching
 seed 9876/global128/two-host TruePile cursor. Recovery retains UE5a primary and
 UC1a backup. MHA-specific proofs and AOT/launch state are retained under
 `/data0/xd/bam_diagnostics/mha-head-gate-20261207/`.
+
+
+## Historical MHA comparison caveat and prepared matched control
+
+The 2026-12-07 audit found an effective loss-path difference that equal config
+values did not expose. Historical MHA runtime0d31a3d ignored
+`cast_logits_to_fp32=True` in `OutputHead.project_logits`, passing BF16 logits
+to CE. Commit2826e91b (2026-11-03) restored the cast; gated MHA runtime3425074
+therefore uses FP32 CE. Clean Loom parenta78f415 already contains this fix,
+so the Loom gate/no-gate pair remains numerically matched.
+
+The gated MHA versus historical MHA loss gap includes the gate, effective CE
+precision restoration and the tuned Splash replacement of C256. The four-RUN
+K series is descriptive of those combined recipes, not a causal gate interaction.
+Earlier interim interpretations that treated it as isolated gate benefit are
+withdrawn. FP32 small-model parity cannot detect an old BF16 CE path difference;
+the BF16 probe also changed the attention kernel and CE together.
+
+`MHAMediumPropSplashFP32CETruePile` prepares the ungated current-runtime control:
+MLP3200,432121200 parameters, tuned Splash/full remat, FP32 CE, no QKNorm;
+T4096/global128/13500 schedule retained. It has not been submitted for training.
+A read-only numerical probe separately crosses C256/Splash with BF16/FP32 CE
+on an identical trained checkpoint and a fixed32-sequence real-Pile cohort.
+The probe uses formal width/head/layer/sequence geometry at batch1 on a v6e;
+it does not claim to reproduce the distributed training trajectory.

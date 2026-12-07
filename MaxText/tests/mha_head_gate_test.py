@@ -48,6 +48,23 @@ class MHAHeadGateTest(unittest.TestCase):
       self.assertTrue(cfg.sa_use_fused_bwd_kernel)
       self.assertEqual((cfg.sa_block_q, cfg.sa_block_kv, cfg.sa_block_kv_compute), (1024, 1024, 512))
 
+  def test_ungated_current_runtime_control_budget(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      (Path(tmp) / 'loom_merge_test').mkdir()
+      cfg = _init_cfg(tmp, ['exp_name=MHAMediumPropSplashFP32CETruePile',
+                           'per_device_batch_size=1', 'max_target_length=128'])
+      model, mesh = _make_model_and_mesh(cfg)
+      tok = jnp.ones((1, 128), jnp.int32)
+      with mesh, nn_partitioning.axis_rules(cfg.logical_axis_rules):
+        tree = jax.eval_shape(lambda key: model.init({'params': key}, tok,
+            jnp.arange(128)[None], tok, jnp.ones_like(tok, jnp.float32), tok,
+            enable_dropout=False), jax.random.PRNGKey(0))
+      params = max_utils.unbox_logicallypartioned(tree['params'])
+      self.assertEqual(sum(np.prod(v.shape) for v in jax.tree.leaves(params)), 432121200)
+      self.assertFalse(cfg.mha_head_gate or cfg.qk_norm or cfg.bam_enabled)
+      self.assertTrue(cfg.cast_logits_to_fp32)
+      self.assertEqual((cfg.mlp_dim, cfg.attention, cfg.remat_policy), (3200, 'flash', 'full'))
+
   def test_gate_value_and_weight_gradient(self):
     with tempfile.TemporaryDirectory() as tmp:
       (Path(tmp) / 'loom_merge_test').mkdir()

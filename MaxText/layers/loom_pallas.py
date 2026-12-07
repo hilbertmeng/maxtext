@@ -1314,7 +1314,7 @@ def _fused_x_projections(x, params, paths, dtype, matmul_precision):
 
 
 def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
-                use_qk_norm: bool, logit_scale_dim: int, valid_shift_mask):
+                use_qk_norm: bool, logit_scale_dim: int, valid_shift_mask, E=None):
   """Fused TPU Pallas execution path for `LoomMHA` and `LoomPythiaMHA`."""
   from flax import linen as nn
   from layers.loomformer import mix_attention_outputs
@@ -1458,6 +1458,17 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
       stride_skew="auto",
   )
   q, k, v, o_m, M_pass = outs[:5]
+  if lc.loom_dme_enabled:
+    if E is None:
+      raise ValueError("DME-enabled Pallas wrapper requires its segment ROM")
+    dq, dk, dv, do = mha.dme_reads(E, x, xr)
+    # The fused RAM read already scales the entire query, including RoPE.
+    # Add ROM only to the NoPE prefix, with that same query scaling.
+    q = jnp.concatenate((q[..., :nope_dim] + dq[..., :nope_dim] * q_scale,
+                         q[..., nope_dim:]), axis=-1)
+    k = jnp.concatenate((k[..., :nope_dim] + dk[..., :nope_dim],
+                         k[..., nope_dim:]), axis=-1)
+    v, o_m = v + dv, o_m + do
   if use_dc and lc.loom_dc_qk_norm and not use_qk_norm:
     eps = float(cfg.normalization_layer_epsilon)
     q = (_norm(q, eps, -1) * jnp.asarray(mha.q_norm_scale, F32) / math.sqrt(logit_scale_dim)).astype(cfg.dtype)

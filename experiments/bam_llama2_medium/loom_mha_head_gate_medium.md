@@ -102,8 +102,10 @@ records, global batch 128 (per-device 16 on eight v5p-16 chips), and the same
 13,500-update LR endpoint. Parameter count remains 432112228. Native Medium
 loss windows retain a 200-step stride; public reports use fixed 4k milestones
 with no performance stopping reviews. Direct loss baseline is clean Loom;
-MHA-reference gain triple is candidate / LoomFormerMedium /
-BamMHAMediumPropC256TruePile. Cumulative figures begin at 600.
+The initial three-way gain prediction uses candidate / LoomFormerMedium /
+BamMHAMediumPropC256TruePile. With the added matched MHA arm, routine figures
+show each model against its own parent and the paired multiplier below.
+Cumulative figures begin at 600.
 
 Pre-run terminal gain-multiplier bet: 1.02, range .99--1.05. Throughput prior:
 parity to 2% slower. Independent query-token selection after aggregation is
@@ -138,3 +140,61 @@ Readiness/config/AOT/worker/cursor receipts and monitoring helpers are retained
 under `/data0/xd/bam_diagnostics/loom-mha-head-gate-20261207/`.
 Interim training reports stay in registry/figures; exp.py gets no interim
 scientific conclusions before closeout.
+
+
+## Paired plain-MHA gate control
+
+The user additionally authorized `MHAMediumPropHeadGateTruePile`, runtime
+`3425074be580800aa1356f41bc807a42204938db`, on owned v5p-16
+`xd-v5p-16-311566-maxtext`. It uses the retained standard Attention path with
+no matrix stream (`bam_enabled=False`), preserving the historical
+`BamMHAMediumPropC256TruePile` control's 74 rotary coordinates plus one leading
+NoPE coordinate, self-attention mask, .006 initialization and no QKNorm.
+Its independent gate has the same [D,N] shape, .006 normal initialization,
+no bias and post-aggregation/pre-W_O position as the Loom arm. Tuned Pallas
+Splash and full remat are enabled; no low-level kernel changes are needed.
+
+The new gate adds 345600 parameters. Uniform ordinary MLP width 3200 -> 3195
+repays 324000, leaving +21600 (+.0050%) versus the parent's 432121200 parameters.
+The actual model count is 432142800. This is the nearest uniform integer width;
+no new per-layer-width or scan mechanism is introduced merely to erase that
+small rounding residual. T4096, global batch 128, the 13500-update schedule and
+other training hyperparameters match the direct MHA parent. The updated
+attention kernel versus historical C256 follows the user's established tuned
+Splash policy; a historical speed delta cannot isolate gate cost.
+
+Primary paired metric, with all four losses using exactly the same updates:
+
+    K = (L_MHA+gate - L_Loom+gate) / (L_MHA - L_Loom)
+
+K>1 means the gate expands Loom's advantage, i.e. it helps Loom more than MHA
+in absolute loss. A larger own-parent Loom gain alone does not establish that.
+The pre-run paired bet is .99, range .96--1.03: both may benefit, but plain MHA
+lacks the existing selective value-read/local-bypass structure and may benefit
+slightly more. This is separate from the original Loom-only 1.02 gain prior.
+
+Both RUNs belong to `loom-mha-head-gate-medium-20261207`, with Loom as the clock,
+fixed 4k reports and no performance stopping. Late MHA progress does not block
+Loom's calendar. Figures overlay the two own-parent loss-gap curves, with the
+native four-RUN K sequence in the other panel; no custom gain arithmetic is
+added. Registry `--paired-gain-ratio` is the calculation authority. The group
+stores scientific parents separately from report membership.
+
+Three targeted MHA tests passed (formal parameter count, analytic gate/weight
+gradients and full-model forward/backward with the gate enabled/disabled).
+All 11 retained BAM regression checks also passed; the five rotating-writer
+checks are unchanged and already passed in this task. The exact CPU-compiled
+v5p-16/s13500 executable and manifest were verified before requesting training:
+`gs://newproject-1-llm_base_models_us-central1/log/compiled_trainsteps/3425074/jax081-i0ae3f58-c2b35559/v5p-16/s13500/MHAMediumPropHeadGateTruePile.pickle`.
+Executable SHA256:
+`f02b76e8b3d4cf163cf6c04b0a599d44186614f38e32d7bfd8a9ccedd7ba53b0`.
+
+The MHA RUN allocated UC1a after primary UE5a queueing. Both workers loaded
+this AOT/runtime and reached step 113. Startup harmonic speed over steps 20--99
+is .78510/.78517 step/s (mean .78514), versus historical MHA ~.714; the roughly
+10% difference is kernel-unmatched. Actual configuration confirms the gate,
+width 3195, no QKNorm, full remat, tuned Splash, global batch 128, generic health ON and
+internal activations OFF. CP200 has both commit markers and a matching
+seed 9876/global128/two-host TruePile cursor. Recovery retains UE5a primary and
+UC1a backup. MHA-specific proofs and AOT/launch state are retained under
+`/data0/xd/bam_diagnostics/mha-head-gate-20261207/`.

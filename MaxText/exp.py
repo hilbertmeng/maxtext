@@ -10508,6 +10508,9 @@ class MHAMediumPropHeadGateTruePile(SplashTunedBlocks1024, BamMHAMediumPropC256T
     +345,600 gate parameters, width 3200 -> 3195 repays 324,000. Total
     432,142,800: +21,600 (+.0050%) versus MHA, the nearest uniform-width budget.
     """
+    # code_commit: 3425074; UC1a v5p-16 /311566; plan 13,500, matched plain MHA parent.
+    # Both-worker AOT/FIRST and CP200/cursor verified; startup ~.7851 step/s.
+    # Historical parent ~.714 used C256: kernel-unmatched, not an isolated gate speed delta.
     model_name = 'MHAMediumPropHeadGateTruePile'
     bam_enabled = False
     mha_head_gate = True

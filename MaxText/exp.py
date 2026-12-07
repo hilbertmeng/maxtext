@@ -23515,6 +23515,32 @@ class LoomFormerMedium(LoomArchitecture, SplashTunedBlocks1024, Llama2MediumProp
     compare_runs = ['BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedReadScaleInitOneMPreNormQKScaleTruePile']
 
 
+class LoomFormerMediumDME16G6(LoomFormerMedium):
+    """Segment ROM:6 x [50432,16,75], independent q/k/v/o ports, shared xr.
+
+    +363110400 lookup parameters; +7972640 dense parameters before repayment.
+    Uniform FFN_x decrement123 gives2387 / last3781; accepted dense residual
+    +2240. Total795224868. Context W_c uses parameter-free RMS-normalized x,
+    with zero per-slot b_w and no weight decay. All q_bar_e start at zero.
+    """
+    # ledger only: codex/loom-medium-dme, /home/xd/.codex/worktrees/loom-medium-dme/maxtext.
+    # Runtime 8d1d4858; DME implementation is experimental, not present on main.
+    # Train loss only; pre-run bet gap -.025 [-.050,-.010], speed .63 [.59,.67] step/s.
+    model_name = 'LoomFormerMediumDME16G6'
+    loom_dme_enabled = True
+    loom_dme_slots = 16
+    loom_dme_groups = 6
+    base_mlp_dim = 2387
+    loom_last_ffn_x_dim = 3781
+    wd_mults = LoomArchitecture.wd_mults + [('.*/DMEEmbed_[0-9]+/b_w$', 0.0)]
+    record_training_health_metrics = True
+    record_internal_nn_metrics = False
+    tensorboard_gcs_rotate_period = 500
+    checkpoint_period = 200
+    eval_interval = 0  # Compare training loss with the existing clean Loom parent.
+    compare_runs = ['LoomFormerMedium']
+
+
 class LoomFormerMediumMHAHeadGate(LoomFormerMedium):
     """Query-dependent per-head sigmoid on context output, before the localO sum.
 

@@ -23480,6 +23480,9 @@ class LoomFormerMediumMHAHeadGate(LoomFormerMedium):
     17*(2510-2505)*3*1200 + (3904-3893)*3*1200 = 345,600.
     Small MLP width 1128, Pallas read/write, tuned Splash and full remat remain.
     """
+    # code_commit: 51d1555; UC1a v5p-16 /311565; plan 13,500, direct clean Loom parent.
+    # Both-worker AOT/FIRST verified; ~.7123 step/s, -0.65% vs parent (unpaired).
+    # Params matched; full remat/no QKNorm, tuned Splash and Pallas read/write.
     model_name = 'LoomFormerMediumMHAHeadGate'
     loom_mha_head_gate = True
     base_mlp_dim = 2505

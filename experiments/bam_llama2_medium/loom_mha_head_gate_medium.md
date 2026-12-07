@@ -3,8 +3,11 @@
 Implementation on main `refactor-bam`, `/home/xd/projects/maxtext`.
 Configuration: `LoomFormerMediumMHAHeadGate`; direct control: completed
 `LoomFormerMedium` (`a78f415`, not the RoPE-overwrite ablation).
-This change has not been compiled for a training TPU or launched.
-No TPU, compiler, remote RUN or monitoring group is owned by this task.
+Formal training was authorized on 2026-12-07 and launched at runtime
+`51d15559b3051ecf7ea686ccb16ba543c2cb63a8`. Owned training TPU:
+`xd-v5p-16-311565-maxtext`, initially allocated in UC1a after UE5a primary
+queueing; recovery policy remains UE5a primary / UC1a backup. No compiler TPU
+was borrowed or allocated. Monitoring group: `loom-mha-head-gate-medium-20261207`.
 
 ## Definition and research question
 
@@ -77,7 +80,7 @@ The option loom_mha_head_gate defaults to False in base.yml, LoomConfig and
 LoomArchitecture. Historical classes create no gate parameters and retain
 exactly their old addition. The candidate keeps Pallas reads/writes, tuned
 Splash 1024/1024/512 plus fused backward, full remat, no QKNorm, 75+18 Q/K,
-T4096/global128 and the parent's 13500-step schedule. Training is not started.
+T4096/global128 and the parent's 13500-step schedule.
 
 ## Validation
 
@@ -88,4 +91,50 @@ initialization, and complete native/Pallas-interpreted model gradients for
 both LoomFormer and LoomPythia. This is CPU interpretation of the actual
 packed read/write kernels; it is not a hardware speed measurement. All four
 tests passed in 83.6 seconds, including full-size budget checks and both
-backbones' complete parameter gradients. No hardware throughput claim is made.
+backbones' complete parameter gradients. The initial formal throughput check
+is recorded below and is separate from those CPU checks.
+
+
+## Launch verification and pre-run prediction
+
+The confirmed parent budget is retained: 13,500 updates, T4096 TruePile4097
+records, global batch 128 (per-device 16 on eight v5p-16 chips), and the same
+13,500-update LR endpoint. Parameter count remains 432112228. Native Medium
+loss windows retain a 200-step stride; public reports use fixed 4k milestones
+with no performance stopping reviews. Direct loss baseline is clean Loom;
+MHA-reference gain triple is candidate / LoomFormerMedium /
+BamMHAMediumPropC256TruePile. Cumulative figures begin at 600.
+
+Pre-run terminal gain-multiplier bet: 1.02, range .99--1.05. Throughput prior:
+parity to 2% slower. Independent query-token selection after aggregation is
+expected to help modestly; the existing source-token read gates and normalized
+write content may limit extra benefit. These predictions are not observations.
+
+The main source was current at 51d15559, including the complete rotating-writer
+path (period 500, begin_step before scalars), checkpoint handling and existing
+preemption fixes. The task's clean detached compiler-only clone is
+`/data0/xd/bam_diagnostics/loom-mha-head-gate-20261207/source`; implementation
+remains on main. The CPU compiler exactly matches the verified installed worker
+environment (JAX/jaxlib 0.8.1, libtpu 0.0.30 plus recorded library SHA and all pinned
+dependencies). Local and deployed orchestration/installer hashes matched.
+
+Canonical verified AOT/manifest:
+`gs://newproject-1-llm_base_models_us-central1/log/compiled_trainsteps/51d1555/jax081-i0ae3f58-c2b35559/v5p-16/s13500/LoomFormerMediumMHAHeadGate.pickle`.
+Executable SHA256:
+`edf0f56290fc997b9b4dd4f96edd9609eb01cddb7ce90c1a74baa8d294c7f645`.
+Both workers loaded the exact AOT/runtime and reached step 103. Their actual
+configuration confirms the new gate, ordinary/small/final widths 2505/1128/3893,
+Pallas read/write, tuned Splash, full remat, no QKNorm, default full NoPE,
+global batch 128, generic health ON/internal OFF, and TB rotation 500.
+
+Startup harmonic throughput over steps 20--99: .71230/.71227 step/s, averaging
+.71228, versus the clean parent's recorded .71697 (-.65%, unpaired). This is
+within the throughput prior; it is not a paired speed benchmark. Checkpoint 200
+has both commit markers and a matching cursor (seed 9876/global128/two infeed
+hosts, UC1a TruePile4096 replica). Model weights and optimizer are initialized
+from scratch; no parent checkpoint is loaded.
+
+Readiness/config/AOT/worker/cursor receipts and monitoring helpers are retained
+under `/data0/xd/bam_diagnostics/loom-mha-head-gate-20261207/`.
+Interim training reports stay in registry/figures; exp.py gets no interim
+scientific conclusions before closeout.

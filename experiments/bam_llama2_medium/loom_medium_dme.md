@@ -123,3 +123,42 @@ compare_runs only `LoomFormerMedium`; native gain-ratio reference
 `BamMHAMediumPropC256TruePile`. The historical MHA has BF16 CE, while both Loom
 arms have FP32 CE; direct loss gap is matched, gain multiplier retains that
 historical-reference convention and is not a fresh FP32-CE MHA comparison.
+
+
+## Packed implementation and approved restart
+
+The user requested two physical optimizations after the .55 step/s launch:
+pack the ROM gate/up projections, and combine six tables into one physical
+parameter. `LoomFormerMediumDME16G6Fused` enables both switches. Each layer
+has exactly three reader dot_general operations: gate128, up1024, ROM read;
+the normalized effective keys and rowwise RMS operations are packed across
+all64 heads. The original already used one packed ROM contraction; it was
+its12 separate projections, not four ROM contractions, that were replaced.
+
+One `[50432,7200]` physical lookup before all segment/layer loops supplies
+six independent logical feature slices. Context gates and matrix norms remain
+at their respective segment entries. Parameter count, FFN widths, scales,
+gates, data and training schedule are unchanged. Initial table coordinates are
+IID with the same initialization recipe, but packing changes the random draws;
+tests map the old parameter values to the packed tree to prove equivalence.
+
+The user explicitly approved restarting if checkpoint conversion was awkward.
+Given the small amount of training completed, restart the optimized RUN from
+zero and reuse the currently allocated training TPU after its AOT is ready.
+Do not spend time migrating the full optimizer checkpoint. Keep the old RUN
+running during preparation; preserve its partial checkpoint and timing record.
+The physical table change is a parameter-tree change and cannot load the old
+checkpoint unchanged.
+
+`loom_dme_fusion_test.py` checks full-model native-reference vs packed/Pallas
+loss and all FP32 parameter gradients after the pure table bijection, BF16
+agreement, exactly three reader dots, one lookup gather and one backward
+scatter-add. Formal shapes retain795,224,868 total parameters. The FSDP=8
+metadata audit (`audit_dme_sharding.py`) checks weight and both Adam moments
+are `[50432,7200]`, with eight distinct feature shards (not replicated).
+The other mesh axes in the printed PartitionSpec have size1 on v5p-16.
+
+Quality bet remains -.025 vs clean Loom. For the optimized implementation,
+the new pre-run speed bet is **.70 steps/s**, expected .66–.74, vs measured
+unfused .548–.550 and historical parent .717. This predicts recovery of most,
+not a guarantee of all, of the420ms gap. Verify actual FIRST_STEP and timing.

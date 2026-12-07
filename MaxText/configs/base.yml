@@ -796,6 +796,8 @@ loom_mha_head_gate: False # Token-dependent sigmoid gate on context attention ou
 loom_dme_enabled: False # Segment-specific read-only matrix token embeddings, separate from M.
 loom_dme_slots: 16
 loom_dme_groups: 6
+loom_dme_fuse_projections: False
+loom_dme_fuse_tables: False
 loom_ffn_m_dim: 1128
 loom_last_ffn_x_dim: 3904
 loom_pallas: True

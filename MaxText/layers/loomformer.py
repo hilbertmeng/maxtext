@@ -53,6 +53,8 @@ class LoomConfig:
   loom_dme_enabled: bool = False
   loom_dme_slots: int = 16
   loom_dme_groups: int = 6
+  loom_dme_fuse_projections: bool = False
+  loom_dme_fuse_tables: bool = False
   loom_ffn_m_dim: int = 1128
   loom_last_ffn_x_dim: int = 3904
   loom_pallas: bool = True
@@ -118,6 +120,8 @@ class LoomConfig:
       raise ValueError(f"loom_mha_head_gate must be bool, got {self.loom_mha_head_gate!r}")
     if type(self.loom_dme_enabled) is not bool:
       raise ValueError("loom_dme_enabled must be bool")
+    if any(type(v) is not bool for v in (self.loom_dme_fuse_projections, self.loom_dme_fuse_tables)):
+      raise ValueError("DME fusion switches must be bool")
     if self.loom_dme_enabled:
       if any(type(v) is not int or v <= 0 for v in (self.loom_dme_slots, self.loom_dme_groups)):
         raise ValueError("DME slots and groups must be positive integers")
@@ -476,6 +480,27 @@ class LoomEmbedWrite(nn.Module):
 # ==============================================================================
 
 
+class PackedDMEEmbedding(nn.Module):
+  """One physical table/gather; feature slices remain independent logical banks."""
+
+  config: Any
+  loom_cfg: LoomConfig
+
+  def setup(self):
+    cfg, lc = self.config, self.loom_cfg
+    self.embedding = self.param(
+        "embedding",
+        nn.with_logical_partitioning(nn.initializers.normal(lc.loom_init_std), ("vocab", "embed")),
+        (cfg.vocab_size, lc.loom_dme_groups * lc.loom_dme_slots * cfg.head_dim), cfg.weight_dtype,
+    )
+
+  def __call__(self, input_ids: Array) -> Array:
+    cfg, lc = self.config, self.loom_cfg
+    flat = jnp.take(jnp.asarray(self.embedding, cfg.dtype), input_ids, axis=0)
+    flat = nn.with_logical_constraint(flat, ("activation_embed_and_logits_batch", "activation_length", "activation_embed"))
+    return flat.reshape(input_ids.shape + (lc.loom_dme_groups, lc.loom_dme_slots, cfg.head_dim))
+
+
 class DeepMatrixEmbedding(nn.Module):
   """One segment's ROM lookup and optional context-dependent slot reweighting.
 
@@ -490,23 +515,28 @@ class DeepMatrixEmbedding(nn.Module):
 
   def setup(self):
     cfg, lc = self.config, self.loom_cfg
-    self.embedding = self.param(
-        "embedding",
-        nn.with_logical_partitioning(nn.initializers.normal(lc.loom_init_std), ("vocab", "embed")),
-        (cfg.vocab_size, lc.loom_dme_slots * cfg.head_dim), cfg.weight_dtype,
-    )
+    if not lc.loom_dme_fuse_tables:
+      self.embedding = self.param(
+          "embedding",
+          nn.with_logical_partitioning(nn.initializers.normal(lc.loom_init_std), ("vocab", "embed")),
+          (cfg.vocab_size, lc.loom_dme_slots * cfg.head_dim), cfg.weight_dtype,
+      )
     if self.contextual:
       self.W_c = dense_proj(cfg.head_dim, nn.initializers.normal(lc.loom_init_std),
                             ("embed", None), cfg, name="W_c")
       self.b_w = self.param("b_w", nn.with_logical_partitioning(nn.initializers.zeros, (None,)),
                             (lc.loom_dme_slots,), cfg.weight_dtype)
 
-  def __call__(self, input_ids: Array, x: Array) -> Array:
+  def __call__(self, input_ids: Array, x: Array, matrix=None) -> Array:
     cfg, lc = self.config, self.loom_cfg
     eps = float(cfg.normalization_layer_epsilon)
-    flat = jnp.take(jnp.asarray(self.embedding, cfg.dtype), input_ids, axis=0)
-    flat = nn.with_logical_constraint(flat, ("activation_embed_and_logits_batch", "activation_length", "activation_embed"))
-    matrix = flat.reshape(input_ids.shape + (lc.loom_dme_slots, cfg.head_dim))
+    if lc.loom_dme_fuse_tables:
+      if matrix is None:
+        raise ValueError("Packed DME bank requires its pre-looked-up feature slice")
+    else:
+      flat = jnp.take(jnp.asarray(self.embedding, cfg.dtype), input_ids, axis=0)
+      flat = nn.with_logical_constraint(flat, ("activation_embed_and_logits_batch", "activation_length", "activation_embed"))
+      matrix = flat.reshape(input_ids.shape + (lc.loom_dme_slots, cfg.head_dim))
     if self.contextual:
       query = rms_norm_unit(self.W_c(rms_norm_unit(x, eps)), eps)
       rows = rms_norm_unit(matrix, eps)
@@ -702,14 +732,40 @@ class LoomMHA(nn.Module):
     receives ROM, and no MShift/MWrite is applied to it.
     """
     cfg, lc = self.config, self.loom_cfg
-    keys = {}
-    for arm in ("o", "v", "q", "k"):
-      port = getattr(self, f"dme_read_{arm}")
-      raw, logits, static_gate = port.raw_ports(x, xr)
-      dynamic = lc.loom_read_key_scale * jax.nn.sigmoid(logits)[..., None] * rms_norm_unit(raw, lc.loom_read_key_eps)
-      static = jnp.asarray(port.q_bar, matrix.dtype) * static_gate[..., None]
-      keys[arm] = (dynamic + static).astype(cfg.dtype)
-    packed = jnp.concatenate(tuple(keys[a] for a in ("q", "k", "v", "o")), axis=-2)
+    arms = ("q", "k", "v", "o")
+    if lc.loom_dme_fuse_projections:
+      if self.is_initializing():
+        # Materialize exactly the reference parameter tree, with O before V
+        # for initialization cloning. These unused projections are DCE'd.
+        for arm in ("o", "v", "q", "k"):
+          getattr(self, f"dme_read_{arm}").raw_ports(x, xr)
+      params = self.variables["params"]
+      gate_paths = tuple((f"dme_read_{a}", name) for name in ("W_rg", "W_rg_bar") for a in arms)
+      gates = loom_pallas._fused_x_projections(x, params, gate_paths, cfg.dtype, cfg.matmul_precision)
+      up_paths = tuple((f"dme_read_{a}", "W_r2") for a in arms)
+      addresses = loom_pallas._fused_x_projections(xr, params, up_paths, cfg.dtype, cfg.matmul_precision)
+    if lc.loom_dme_fuse_projections:
+      raw = jnp.concatenate(tuple(addresses[(f"dme_read_{a}", "W_r2")] for a in arms), axis=-2)
+      dyn_logits = jnp.concatenate(tuple(
+          gates[(f"dme_read_{a}", "W_rg")] + jnp.asarray(getattr(self, f"dme_read_{a}").b_rg, cfg.dtype)
+          for a in arms), axis=-1)
+      stat_logits = jnp.concatenate(tuple(
+          gates[(f"dme_read_{a}", "W_rg_bar")] + jnp.asarray(getattr(self, f"dme_read_{a}").b_rg_bar, cfg.dtype)
+          for a in arms), axis=-1)
+      q_bar = jnp.concatenate(tuple(jnp.asarray(getattr(self, f"dme_read_{a}").q_bar, matrix.dtype)
+                                     for a in arms), axis=-2)
+      dynamic = lc.loom_read_key_scale * jax.nn.sigmoid(dyn_logits)[..., None] * rms_norm_unit(raw, lc.loom_read_key_eps)
+      static_gate = (1.1 / lc.loom_static_read_gate_init) * jax.nn.sigmoid(stat_logits)
+      packed = (dynamic + q_bar * static_gate[..., None]).astype(cfg.dtype)
+    else:
+      keys = {}
+      for arm in ("o", "v", "q", "k"):
+        port = getattr(self, f"dme_read_{arm}")
+        raw, logits, static_gate = port.raw_ports(x, xr)
+        dynamic = lc.loom_read_key_scale * jax.nn.sigmoid(logits)[..., None] * rms_norm_unit(raw, lc.loom_read_key_eps)
+        static = jnp.asarray(port.q_bar, matrix.dtype) * static_gate[..., None]
+        keys[arm] = (dynamic + static).astype(cfg.dtype)
+      packed = jnp.concatenate(tuple(keys[a] for a in arms), axis=-2)
     values = jnp.einsum("bthk,btkd->bthd", packed, matrix,
                         precision=jax.lax.Precision(cfg.matmul_precision))
     outputs = jnp.split(values, 4, axis=-2)
@@ -929,6 +985,8 @@ class LoomDecoder(nn.Module):
       if cfg.num_decoder_layers % lc.loom_dme_groups:
         raise ValueError("DME groups must divide the number of decoder layers")
       segment_size = cfg.num_decoder_layers // lc.loom_dme_groups
+      if lc.loom_dme_fuse_tables:
+        self.dme_embedding = PackedDMEEmbedding(config=cfg, loom_cfg=lc, name="DMEEmbedding")
       self.dme_banks = tuple(
           DeepMatrixEmbedding(config=cfg, loom_cfg=lc, contextual=(g > 0), name=f"DMEEmbed_{g}")
           for g in range(lc.loom_dme_groups)
@@ -1004,9 +1062,12 @@ class LoomDecoder(nn.Module):
     del model_mode
     bcast = (decoder_segment_ids, decoder_positions, deterministic)
     if self.loom_cfg.loom_dme_enabled:
+      # One lookup outside every layer/remat/segment loop. Context gating still
+      # happens only at each segment entry using its then-current residual.
+      E_all = self.dme_embedding(decoder_input_tokens) if self.loom_cfg.loom_dme_fuse_tables else None
       for g, bank in enumerate(self.dme_banks):
         # Context and lookup are computed once, before this segment's scan.
-        E = bank(decoder_input_tokens, carry[0])
+        E = bank(decoder_input_tokens, carry[0], None if E_all is None else E_all[:, :, g])
         segment_carry = (carry[0], carry[1], E)
         if cfg.scan_layers:
           segment = self.dme_segments[g]

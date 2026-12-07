@@ -203,10 +203,10 @@ UC1a backup. MHA-specific proofs and AOT/launch state are retained under
 ## Historical MHA comparison caveat and prepared matched control
 
 The 2026-12-07 audit found an effective loss-path difference that equal config
-values did not expose. Historical MHA runtime0d31a3d ignored
+values did not expose. Historical MHA runtime 0d31a3d ignored
 `cast_logits_to_fp32=True` in `OutputHead.project_logits`, passing BF16 logits
-to CE. Commit2826e91b (2026-11-03) restored the cast; gated MHA runtime3425074
-therefore uses FP32 CE. Clean Loom parenta78f415 already contains this fix,
+to CE. Commit 2826e91b (2026-11-03) restored the cast; gated MHA runtime 3425074
+therefore uses FP32 CE. Clean Loom parent a78f415 already contains this fix,
 so the Loom gate/no-gate pair remains numerically matched.
 
 The gated MHA versus historical MHA loss gap includes the gate, effective CE
@@ -217,9 +217,72 @@ withdrawn. FP32 small-model parity cannot detect an old BF16 CE path difference;
 the BF16 probe also changed the attention kernel and CE together.
 
 `MHAMediumPropSplashFP32CETruePile` prepares the ungated current-runtime control:
-MLP3200,432121200 parameters, tuned Splash/full remat, FP32 CE, no QKNorm;
+MLP 3200, 432121200 parameters, tuned Splash/full remat, FP32 CE, no QKNorm;
 T4096/global128/13500 schedule retained. It has not been submitted for training.
 A read-only numerical probe separately crosses C256/Splash with BF16/FP32 CE
-on an identical trained checkpoint and a fixed32-sequence real-Pile cohort.
+on an identical trained checkpoint and a fixed 32-sequence real-Pile cohort.
 The probe uses formal width/head/layer/sequence geometry at batch1 on a v6e;
 it does not claim to reproduce the distributed training trajectory.
+
+
+## Completed 13500: terminal results and interpretation
+
+Both RUNs completed all 13500 updates, without performance stopping. Five final
+native windows 12600/12800/13000/13200/13400 use ±25 updates sampled every10.
+
+| Completed RUN | Direct comparator | Final5 mean train loss | Final5 gap | Interpretation |
+|---|---|---:|---:|---|
+| LoomFormerMediumMHAHeadGate | LoomFormerMedium | 2.24523508 | -.00346948 | Clean gate comparison; MHA-reference gain1.01994409 |
+| MHAMediumPropHeadGateTruePile | BamMHAMediumPropC256TruePile | 2.38044224 | -.04237680 | Gate + effective FP32 CE restoration + Splash; not isolated gate benefit |
+
+Loom's advantage strengthened from roughly-.002 in the early/middle portion
+to-.0035 late and held. Its pre-run 1.02 gain prediction was met. Startup
+throughput .71228 versus parent .71697 (-.65%, unpaired) also met the prior.
+MHA's large early advantage contracted, then held around-.043 late. The raw
+recipe-level paired K ends at .77656472 averaged over the final five windows;
+the pre-run .99 recipe prediction missed. Because the audit found unintended
+CE mismatch with the historical MHA, this is not a test of the intended
+gate-only interaction, and earlier causal interpretations are withdrawn.
+No fraction of the MHA improvement is assigned to the gate without the
+prepared matched no-gate control.
+
+The original same-parameter CPU probe used 2 layers, D124, 4x31 heads, T512.
+FP32 initial parameters and loss matched exactly; largest gradient difference
+was 3.73e-9. The BF16 old-versus-Splash probe initially also changed CE dtype.
+Holding current Splash fixed, disabling the restored CE cast changes its loss
+from 4.16330194 to 4.16446352; legacy loss was 4.16468668. This exposes the
+confound but does not quantify accumulated training effects. The superseded
+audit receipt is explicitly marked as such. The old CE computes its softmax
+intermediates in BF16, affecting gradients as well as loss reporting.
+
+Matched control readiness: MHAMediumPropSplashFP32CETruePile, runtime 18831c28,
+432121200 parameters, all 4 focused tests and sealed-config check passed.
+AOT_READY: `gs://newproject-1-llm_base_models_us-central1/log/compiled_trainsteps/18831c2/jax081-i0ae3f58-c2b35559/v5p-16/s13500/MHAMediumPropSplashFP32CETruePile.pickle`.
+It is prepared, not submitted; the extra full training decision is pending.
+
+Both original final checkpoints 13500 have top/items commit markers and matching
+seed 9876/global batch 128/two-host UC1a cursors. Both training TPU nodes and queues
+are absent in both UE5a and UC1a. TB sync succeeded for both; loss exports
+extend to 13490 (Loom 1350 sampled points; MHA 1349). Both formal RUNs incurred
+one preemption and recovered from committed states without configuration changes.
+
+Every READY lease below is UTC; initial UE5a assignments were queues only:
+
+| RUN | Zone | READY start | READY end | Duration | End |
+|---|---|---|---|---:|---|
+| LoomFormerMediumMHAHeadGate | us-central1-a | 2026-12-07 06:48:31 | 2026-12-07 09:00:31 | 2h12m00s | preempted |
+| LoomFormerMediumMHAHeadGate | us-central1-a | 2026-12-07 09:30:23 | 2026-12-07 12:49:59 | 3h19m36s | run_stop |
+| MHAMediumPropHeadGateTruePile | us-central1-a | 2026-12-07 08:01:16 | 2026-12-07 09:08:34 | 1h07m18s | preempted |
+| MHAMediumPropHeadGateTruePile | us-central1-a | 2026-12-07 09:30:25 | 2026-12-07 13:20:18 | 3h49m53s | run_stop |
+
+The attempted full-size numerical probe never reached a verified first forward:
+the EW4a spot v6e was reclaimed shortly after installation; UC1a/UE5a backups
+remained queued. Once the effective CE mismatch was established from source,
+these pending diagnostics were cancelled: a same-batch kernel test cannot
+replace the missing matched retraining control. The exact owned v6e node and
+queue in all 3 zones have been verified absent; the runner remains reusable.
+
+Local proofs, native reports, figures, final CP/cursors/TB exports, CPU numerical
+probes and complete leases: `/data0/xd/bam_diagnostics/loom-mha-head-gate-20261207/`
+and `/data0/xd/bam_diagnostics/mha-head-gate-20261207/`. Curated GCS archive:
+`gs://newproject-1-llm_base_models_us-central1/log/diagnostics/loom-mha-head-gate-20261207/`.

@@ -1376,3 +1376,17 @@ The final missing static-all-write/no-gate control also completed13,500:
 MHA-reference gain 0.94203 versus gated static writes,
 0.89820 versus full V5. The late deficit narrowed without
 restoring parity; details and complete leases are in the ablation study/history.
+
+
+## 2026-12-07: context-output head gating and a historical CE confound
+
+Completed 13.5k: LoomFormerMediumMHAHeadGate improves its matched clean parent
+by final five gap -.00346948, MHA-reference gain 1.01994409, meeting the 1.02 prior;
+startup speed costs .65% (unpaired). The MHA counterpart improves historical
+C256 MHA by-.04237680, but that comparison also restores FP32 CE: old runtime
+ignored cast_logits_to_fp32 despite declaring it True. Do not label the large
+MHA delta or raw four-RUN K as isolated gate effects. A matched ungated
+current-Splash/FP32-CE control is prepared; extra training awaits the user's
+decision. Source semantics, not config-value equality or FP32 probe parity,
+establish numerical lineage. See [head-gate study](loom_mha_head_gate_medium.md)
+for exact hashes, tests, terminal curves, resource leases and corrected interpretation.

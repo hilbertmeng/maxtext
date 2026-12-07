@@ -31,6 +31,10 @@ active leases are censored, and manual migration releases are not preemptions.
 
 | RUN | TPU | Zone | Start UTC | End UTC | End reason | Passive candidates |
 |---|---|---|---|---|---|---|
+| `LoomFormerMediumMHAHeadGate` | v5p-16 (`xd-v5p-16-311565-maxtext`) | `us-east5-a` | 2026-12-07 06:39:23 | 2026-12-07 06:48:29 | queued only; no READY lease or training | UE5a primary; UC1a backup; formal training only in UC1a; EW4b excluded |
+| `LoomFormerMediumMHAHeadGate` | v5p-16 (`xd-v5p-16-311565-maxtext`) | `us-central1-a` | 2026-12-07 06:48:29 | 2026-12-07 12:49:59 | completed 13,500; P1; final CP/cursor/TB/regional teardown verified | UE5a primary; UC1a backup; formal training only in UC1a; EW4b excluded |
+| `MHAMediumPropHeadGateTruePile` | v5p-16 (`xd-v5p-16-311566-maxtext`) | `us-east5-a` | 2026-12-07 07:51:15 | 2026-12-07 08:01:14 | queued only; no READY lease or training | UE5a primary; UC1a backup; formal training only in UC1a; EW4b excluded |
+| `MHAMediumPropHeadGateTruePile` | v5p-16 (`xd-v5p-16-311566-maxtext`) | `us-central1-a` | 2026-12-07 08:01:14 | 2026-12-07 13:20:18 | completed 13,500; P1; final CP/cursor/TB/regional teardown verified | UE5a primary; UC1a backup; formal training only in UC1a; EW4b excluded |
 | `LoomFormerMediumRoPEOverwrite` | v5p-16 (`xd-v5p-16-311564-maxtext`) | `us-east5-a` | 2026-12-01 14:29:57 | 2026-12-01 17:15:59 | resource_switch; P8 | UE5a primary; UC1a backup; EW4b excluded; resumed-progress/CP retention 200 steps, cap 600s |
 | `LoomFormerMediumRoPEOverwrite` | v5p-16 (`xd-v5p-16-311564-maxtext`) | `us-central1-a` | 2026-12-01 17:15:59 | 2026-12-01 18:28:10 | resource_switch; P8 | UE5a primary; UC1a backup; EW4b excluded; resumed-progress/CP retention 200 steps, cap 600s |
 | `LoomFormerMediumRoPEOverwrite` | v5p-16 (`xd-v5p-16-311564-maxtext`) | `us-east5-a` | 2026-12-01 18:28:10 | 2026-12-02 02:50:06 | completed 13,500; CP/cursor/TB/regional teardown verified; P8 | UE5a primary; UC1a backup; EW4b excluded; resumed-progress/CP retention 200 steps, cap 600s |
@@ -2987,6 +2991,10 @@ active leases are censored, and manual migration releases are not preemptions.
 | `LoomFormerMediumRoPEOverwrite` | 7 | `us-east5-a` | 2026-12-02 00:42:05 | 2026-12-02 01:23:01 | 40m56s | preempted |
 | `LoomFormerMediumRoPEOverwrite` | 8 | `us-east5-a` | 2026-12-02 01:47:21 | 2026-12-02 02:05:15 | 17m54s | preempted |
 | `LoomFormerMediumRoPEOverwrite` | 9 | `us-east5-a` | 2026-12-02 02:11:54 | 2026-12-02 02:50:06 | 38m12s | completed 13,500; teardown verified |
+| `LoomFormerMediumMHAHeadGate` | 1 | `us-central1-a` | 2026-12-07 06:48:31 | 2026-12-07 09:00:31 | 2h12m00s | preempted |
+| `MHAMediumPropHeadGateTruePile` | 1 | `us-central1-a` | 2026-12-07 08:01:16 | 2026-12-07 09:08:34 | 1h07m18s | preempted |
+| `LoomFormerMediumMHAHeadGate` | 2 | `us-central1-a` | 2026-12-07 09:30:23 | 2026-12-07 12:49:59 | 3h19m36s | completed 13,500; teardown verified |
+| `MHAMediumPropHeadGateTruePile` | 2 | `us-central1-a` | 2026-12-07 09:30:25 | 2026-12-07 13:20:18 | 3h49m53s | completed 13,500; teardown verified |
 
 ### Medium depth-family MHA12 resource closeout (2026-11-13)
 

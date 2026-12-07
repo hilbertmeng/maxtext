@@ -10501,16 +10501,18 @@ class BamMHAMediumPropC256TruePile(BamMHAMediumPropC256):
 
 
 class MHAMediumPropHeadGateTruePile(SplashTunedBlocks1024, BamMHAMediumPropC256TruePile):
-    """Matched MHA control for Loom's query-token context-output head gate.
+    """Current-runtime MHA counterpart for Loom's context-output head gate.
 
     The retained plain Attention path preserves 74 RoPE coordinates plus one
     NoPE coordinate; the historical BAM MHA-control dispatcher is not used.
     +345,600 gate parameters, width 3200 -> 3195 repays 324,000. Total
     432,142,800: +21,600 (+.0050%) versus MHA, the nearest uniform-width budget.
     """
-    # code_commit: 3425074; UC1a v5p-16 /311566; plan 13,500, matched plain MHA parent.
-    # Both-worker AOT/FIRST and CP200/cursor verified; startup ~.7851 step/s.
-    # Historical parent ~.714 used C256: kernel-unmatched, not an isolated gate speed delta.
+    # code_commit: 3425074; UC1a v5p-16 /311566; completed 13,500, P1; CP/cursor/TB/teardown verified.
+    # vs historical MHA: large early gain shrank, then ~-.043 late; final5 gap -.042377.
+    # Confounded: historical 0d31a3d ignored FP32 logits cast; new CE is FP32 and uses Splash.
+    # This is gate+numerical-recipe benefit, not isolated gate gain; matched control prepared below.
+    # Startup .7851 step/s vs historical ~.714 (unpaired, kernel/CE-unmatched).
     model_name = 'MHAMediumPropHeadGateTruePile'
     bam_enabled = False
     mha_head_gate = True
@@ -10532,7 +10534,7 @@ class MHAMediumPropSplashFP32CETruePile(MHAMediumPropHeadGateTruePile):
 
     Historical C256 MHA ignored cast_logits_to_fp32, so its CE used BF16.
     Match the gated run's tuned Splash and effective FP32 CE instead; restore
-    MLP width3200 when the gate is disabled. Total432121200, exactly the old
+    MLP width 3200 when the gate is disabled. Total 432121200, exactly the old
     MHA budget. Prepared control; no formal training submitted yet.
     """
     model_name = 'MHAMediumPropSplashFP32CETruePile'
@@ -23522,9 +23524,11 @@ class LoomFormerMediumMHAHeadGate(LoomFormerMedium):
     17*(2510-2505)*3*1200 + (3904-3893)*3*1200 = 345,600.
     Small MLP width 1128, Pallas read/write, tuned Splash and full remat remain.
     """
-    # code_commit: 51d1555; UC1a v5p-16 /311565; plan 13,500, direct clean Loom parent.
-    # Both-worker AOT/FIRST verified; ~.7123 step/s, -0.65% vs parent (unpaired).
-    # Params matched; full remat/no QKNorm, tuned Splash and Pallas read/write.
+    # code_commit: 51d1555; UC1a v5p-16 /311565; completed 13,500, P1; CP/cursor/TB/teardown verified.
+    # vs clean Loom: small early gain grew to ~-.0035 late; final5 gap -.003469,
+    # historical-MHA-reference gain 1.01994 (pre-run bet 1.02). Params matched exactly.
+    # Startup .7123 step/s, -.65% vs parent (unpaired); full remat/no QKNorm.
+    # Both Loom arms have FP32 CE. Historical-MHA gate interaction is confounded; see study.
     model_name = 'LoomFormerMediumMHAHeadGate'
     loom_mha_head_gate = True
     base_mlp_dim = 2505

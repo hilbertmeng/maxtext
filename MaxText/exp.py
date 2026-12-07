@@ -23523,6 +23523,7 @@ class LoomFormerMediumDME16G6(LoomFormerMedium):
     +2240. Total795224868. Context W_c uses parameter-free RMS-normalized x,
     with zero per-slot b_w and no weight decay. All q_bar_e start at zero.
     """
+    # code_commit: 8d1d4858; UC1a v5p-16/311567; plan13500, startup ~.55 step/s.
     model_name = 'LoomFormerMediumDME16G6'
     loom_dme_enabled = True
     loom_dme_slots = 16

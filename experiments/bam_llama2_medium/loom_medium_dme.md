@@ -98,5 +98,28 @@ Loom/Pythia models and head gates; summary-writer tests verify TB rotation.
 The new branches are confined to Loom, leaving old disabled parameter trees
 and existing BAM paths unchanged; these targeted tests match the edited scope.
 
-Runtime commit, TPU, manifest, FIRST_STEP, observed speed/memory and final
-results will be recorded after those events are verified.
+Startup verified on UC1a `xd-v5p-16-311567-maxtext`, runtime
+`8d1d4858c7c99a2ecef0be56488f11979fc60de9`, branch `codex/loom-medium-dme`.
+The first UE5a allocation was preempted during installation (4m34s recorded
+READY lease, no optimizer step). Regional recovery selected UC1a automatically.
+AOT was prepared locally with the verified worker environment; no compiler TPU
+was allocated or borrowed. `Loaded compiled function!` and FIRST_STEP were
+verified (waiter returned step62, loss7.401224, .550 steps/s). Startup .549–.550
+is about-23.3% relative to historical parent's .717 (unpaired timing), below
+the .59–.67 speed bet. Keep the original bet for terminal review.
+
+Initial resident memory reported1.66GiB/chip on worker0's four chips (95.74GiB
+capacity each); this is **not peak memory**. Final compiled-memory analysis
+will report the temporary buffer estimate. First checkpoint/cursor, validation
+of continued progress, final loss/curves and teardown are still pending.
+
+AOT/manifest:
+`gs://newproject-1-llm_base_models_us-central1/log/compiled_trainsteps/8d1d485/jax081-i0ae3f58-c2b35559/v5p-16/s13500/LoomFormerMediumDME16G6.pickle`
+(append `.manifest.json` for the manifest). SHA256
+`58dc258e153134fa19bc914d8293a1e987ca30889717394f7b3cf122fcb710b0`.
+
+Report group `loom-medium-dme-20261207`: cadence4000, no review steps, direct
+compare_runs only `LoomFormerMedium`; native gain-ratio reference
+`BamMHAMediumPropC256TruePile`. The historical MHA has BF16 CE, while both Loom
+arms have FP32 CE; direct loss gap is matched, gain multiplier retains that
+historical-reference convention and is not a fresh FP32-CE MHA comparison.

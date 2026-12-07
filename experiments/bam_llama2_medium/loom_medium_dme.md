@@ -110,8 +110,9 @@ the .59–.67 speed bet. Keep the original bet for terminal review.
 
 Initial resident memory reported1.66GiB/chip on worker0's four chips (95.74GiB
 capacity each); this is **not peak memory**. Final compiled-memory analysis
-will report the temporary buffer estimate. First checkpoint/cursor, validation
-of continued progress, final loss/curves and teardown are still pending.
+will report the temporary buffer estimate. CP200 and its data cursor were verified committed. The original physical RUN
+was later paused at committed CP416 for the approved restart; no architectural
+quality conclusion is drawn from this short partial run.
 
 AOT/manifest:
 `gs://newproject-1-llm_base_models_us-central1/log/compiled_trainsteps/8d1d485/jax081-i0ae3f58-c2b35559/v5p-16/s13500/LoomFormerMediumDME16G6.pickle`
@@ -162,3 +163,41 @@ Quality bet remains -.025 vs clean Loom. For the optimized implementation,
 the new pre-run speed bet is **.70 steps/s**, expected .66–.74, vs measured
 unfused .548–.550 and historical parent .717. This predicts recovery of most,
 not a guarantee of all, of the420ms gap. Verify actual FIRST_STEP and timing.
+
+
+## Packed startup and performance investigation
+
+Packed runtime `3a3743bf2d6e1b0aa2cc5a3a60d2c0b1e5d21f9f` loaded its AOT
+and started from0 on the retained UC1a v5p-16 (no new TPU allocation at
+handoff). Same-VM steady console observations: old336–399 median .550 step/s,
+mean1820.465ms; packed20–99 median .529, mean1893.085ms. Thus the .70 speed
+prediction failed, and the proposed fusion did not eliminate the420ms gap.
+These are successive training windows, not same-checkpoint value replay;
+functional/gradient equivalence is established by the mapped CPU tests.
+
+Actual packed CP447 `_sharding` metadata confirms feature-FSDP8 for the table
+and both Adam moments. Offline optimized v5p-16 HLO independently confirms
+packed projections and lookup. Logical vocabulary AllGather payload is the
+same726,220,800 BF16 bytes globally: six121,036,800-byte operations become
+one726,220,800-byte operation. Async collective fragments are multiple IR
+representations of the same transfer, not additional complete transfers.
+The changes reduce calls, not total table bytes. The loss of overlap caused
+by taking all depth segments at entry is a hypothesis to test, not a measured
+attribution. Optimized compiler memory reports35.53GiB original and35.94GiB
+packed; these are compiler allocation reports, not first-step resident usage.
+
+A matched physical-factorial profile is prepared at runtime `d6f0b71d`:
+`LoomDMEProfileUnfused`, `LoomDMEProfilePorts`, `LoomDMEProfileTables`,
+`LoomDMEProfileBoth`, plus clean `LoomFormerMedium` control. All arms use one
+v5p-8, per-device16 (global64), T4096, full remat, generic healthON/internalOFF,
+and real TruePile4096 data. The canonical `xd_tpu_scripts/run_profile_matrix.sh`
+forwards the explicit DATASET_PATH; do not use its legacy2048 default.
+No task-specific smoke wrapper is needed. Five AOTs were compiled locally;
+profile loops retain the13500 LR endpoint and stop at45 after trace10–14.
+
+Owned diagnostic races: `xd-v5p-8-dme-phys-1207-uc` (UC1a), `...-ue` (UE5a),
+`...-ew` (EW4b, temporary short-profile fallback only). All cases must run on
+one VM/zone; repeat the entire matrix after a cross-zone failure. EW4b does
+not enter formal-training recovery defaults. The profile controller records
+allocation, first verified trace and cleanup in `profile-operation.json`.
+Formal training remains owned by the separate registry/group controller.

@@ -23523,7 +23523,7 @@ class LoomFormerMediumDME16G6(LoomFormerMedium):
     +2240. Total795224868. Context W_c uses parameter-free RMS-normalized x,
     with zero per-slot b_w and no weight decay. All q_bar_e start at zero.
     """
-    # code_commit: 8d1d4858; UC1a v5p-16/311567; plan13500, startup ~.55 step/s.
+    # code_commit: 8d1d4858; UC1a v5p-16/311567; paused416 for user-approved physical restart; startup ~.55 step/s.
     model_name = 'LoomFormerMediumDME16G6'
     loom_dme_enabled = True
     loom_dme_slots = 16
@@ -23546,6 +23546,8 @@ class LoomFormerMediumDME16G6Fused(LoomFormerMediumDME16G6):
     Six logical tables share one [50432,7200] parameter/gather. Restart from
     scratch; the original RUN remains the measured unfused implementation.
     """
+    # code_commit: 3a3743bf; same UC1a v5p-16/311567, fresh step0 verified.
+    # Measured20-99 median .529 step/s; matched-VM old336-399 .550.
     model_name = 'LoomFormerMediumDME16G6Fused'
     loom_dme_fuse_projections = True
     loom_dme_fuse_tables = True

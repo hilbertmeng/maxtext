@@ -106,6 +106,28 @@ class DMEFusionTest(unittest.TestCase):
         for a,b in zip(jax.tree.leaves(pack_tables(first,2)),jax.tree.leaves(second)):
           np.testing.assert_allclose(a,b,rtol=1e-6,atol=1e-8)
 
+  def test_g3_formal_budget_and_segment_widths(self):
+    cfg=_init_cfg(self.tmp.name,['exp_name=LoomFormerMediumDME16G3Fused',
+        'per_device_batch_size=1','max_target_length=128','loom_pallas=False','loom_splash=False'])
+    model,mesh=_make_model_and_mesh(cfg);ids=jnp.ones((1,128),jnp.int32)
+    with mesh,part.axis_rules(cfg.logical_axis_rules):
+      shapes=jax.eval_shape(lambda k:model.init(k,ids,ids,ids,ids,ids,enable_dropout=False),jax.random.PRNGKey(0))
+    flat=flatten_dict(max_utils.unbox_logicallypartioned(shapes['params']))
+    total=sum(np.prod(v.shape)for v in flat.values())
+    table=flat[('decoder','DMEEmbedding','embedding')]
+    self.assertEqual(table.shape,(50432,3600))
+    self.assertEqual(total,613669620)
+    self.assertEqual(total-np.prod(table.shape)-50432*1200,371596020)
+    self.assertEqual((cfg.mlp_dim,cfg.loom_last_ffn_x_dim),(2391,3788))
+    for group,count in enumerate((6,6,5)):
+      leaves=[v for p,v in flat.items()if f'layers_dme_{group}' in p]
+      self.assertTrue(leaves)
+      self.assertTrue(all(v.shape[cfg.param_scan_axis]==count for v in leaves))
+    wd=flatten_dict(train.get_wd_tree(cfg,max_utils.unbox_logicallypartioned(shapes['params'])))
+    self.assertEqual(sum(v==0 for p,v in wd.items()if p[-1]=='b_w'),2)
+    self.assertTrue(cfg.loom_dme_pallas_read)
+    self.assertEqual((cfg.steps,cfg.learning_rate_schedule_steps,cfg.eval_interval),(13500,13500,0))
+
   def test_three_dots_per_reader_and_all_parameter_gradients(self):
     for dtype,legacy in itertools.product(('float32','bfloat16'),(False,True)):
       with self.subTest(dtype=dtype,legacy=legacy):

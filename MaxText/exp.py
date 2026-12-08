@@ -23554,6 +23554,21 @@ class LoomFormerMediumDME16G6Fused(LoomFormerMediumDME16G6):
     loom_dme_pallas_read = True
 
 
+class LoomFormerMediumDME16G3Fused(LoomFormerMediumDME16G6Fused):
+    """Three ROM banks, each reused for six layers; half the G6 lookup capacity.
+
+    +181555200 sparse parameters. Two context projections instead of five
+    save270048 dense parameters; FFN_x2391 / last3788 repay270000 of those.
+    Total613669620; dense active count is48 below G6 (+2192 vs clean Loom).
+    Read/write kernels and all per-layer ROM ports remain unchanged.
+    """
+    model_name = 'LoomFormerMediumDME16G3Fused'
+    loom_dme_groups = 3
+    base_mlp_dim = 2391
+    loom_last_ffn_x_dim = 3788
+    compare_runs = ['LoomFormerMediumDME16G6Fused', 'LoomFormerMedium']
+
+
 class LoomDMEProfileUnfused(TrainStepProfile, LoomFormerMediumDME16G6):
     # code_commit: a2f994c; completed paired UC1a v5p-8 profile, .598 step/s.
     """Full model, formal per-device batch, 13.5k LR endpoint; trace10-14 only."""

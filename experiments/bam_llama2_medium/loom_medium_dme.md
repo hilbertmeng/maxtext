@@ -360,3 +360,43 @@ Local replay/cursor/ownership receipts: `rom-handoff-receipts/`,
 `experiments/bam_llama2_medium/compare_train_replay.py OLD.log NEW.log
 --anchor 3000 --count 40 --output RESULT.json`. It rejects missing post-anchor
 steps, an incorrect first resumed step and mismatched batch token weights.
+
+## G3 capacity/segment-sharing experiment
+
+Class/RUN `LoomFormerMediumDME16G3Fused` derives from the current fused G6
+implementation in the same worktree. Each logical bank now serves six layers
+instead of three; the final segment scans five layers plus the explicit last
+layer. This jointly reduces lookup capacity and depth-specific banks; it does
+not isolate sparse parameter count from the degree of depth sharing.
+
+Sparse addition181,555,200 is exactly half G6. Ports still add7,522,560 dense
+parameters, while context projections/biases fall450,080 ->180,032. Repay the
+270,048 saved dense parameters with FFN_x2387 ->2391 in the first17 layers,
+last3781 ->3788: +270,000 parameters. Dense active371,596,020 is48 below G6;
+full total613,669,620, versus795,224,868 for G6. The clean-parent residual is
++2192, consistent with the already accepted G6 integer residual+2240.
+Reproduce: `python3 experiments/bam_llama2_medium/loom_dme_budget.py --groups 3
+--ordinary-width 2391 --last-width 3788`. Leading added forward FLOPs are
+2,695,584/token (+.2840% vs clean), essentially unchanged from G6.
+
+No new Pallas kernel adaptation is needed: each ROM read still receives16x75,
+with the same heads/ports. Group selection and the smaller packed lookup table
+are outside that primitive. FP32/BF16 multi-segment full-gradient checks and
+formal18-layer parameter/scan/WD checks gate launch. Training remains T4096,
+global128/per-device16,13,500 steps, seed9876, full remat, tuned Splash,
+training health enabled/internal metrics disabled, no validation or early stop.
+Source audit against main7ad5da26 finds no divergence in train/max_utils,
+checkpointing, compilation or optimizer infrastructure.
+
+Pre-run bet: G3 retains85% of the DME improvement (range70%-100%), with terminal
+loss approximately+.005 vs G6 (range0 to+.012). Throughput bet .60 step/s
+(range .585-.62), compared with G6's measured ~.572. These bets are preserved
+for final review rather than rewritten after intermediate reports.
+
+Direct baselines are G6 and clean Loom. In addition to ordinary MHA-reference
+multipliers, record ROM benefit retention = (L_clean-L_G3)/(L_clean-L_G6),
+using native gain-ratio support with clean Loom as the explicitly named
+reference. This special retention metric is distinguished from ordinary
+MHA-reference gain multipliers. Report cadence4k, no reviews/early stopping.
+New RUN region policy: UE5a primary/UC1a backup, leaving the older RUN's
+scoped EW4b exception unchanged.

@@ -26,11 +26,12 @@ class ROMReadTest(unittest.TestCase):
   def tearDown(self):
     self.tmp.cleanup()
 
-  def test_full_model_forward_and_all_gradients(self):
+  def _check_cases(self,cases):
     original_read, original_write = lp.read, lp.write
-    for dtype,overwrite in [('float32',False),('float32',True),('bfloat16',False)]:
-      with self.subTest(dtype=dtype,rope_overwrite=overwrite):
-        args=['base_num_decoder_layers=2','loom_dme_slots=16','loom_dme_fuse_projections=True',
+    for dtype,overwrite,layers,groups in cases:
+      with self.subTest(dtype=dtype,rope_overwrite=overwrite,layers=layers,groups=groups):
+        args=[f'base_num_decoder_layers={layers}',f'loom_dme_groups={groups}',
+              'loom_dme_slots=16','loom_dme_fuse_projections=True',
               'loom_dme_fuse_tables=True',f'dtype={dtype}',f'rope_overwrite={overwrite}']
         cfg=self.cfg(*args)
         opt_cfg=self.cfg(*args,'loom_pallas=True','loom_dme_pallas_read=True')
@@ -88,5 +89,11 @@ class ROMReadTest(unittest.TestCase):
             self.assertLess(error/norm,.02)
           word_grad=flatten_dict(g_opt)
           self.assertTrue(any('/DMEEmbedding/'in'/'.join(p)and p[-1]=='embedding'and float(jnp.linalg.norm(v))>0 for p,v in word_grad.items()))
+
+  def test_full_model_forward_and_all_gradients(self):
+    self._check_cases([('float32',False,2,2),('float32',True,2,2),('bfloat16',False,2,2)])
+
+  def test_three_groups_scanned_forward_and_all_gradients(self):
+    self._check_cases([('float32',False,6,3),('bfloat16',False,6,3)])
 
 if __name__=='__main__':unittest.main()

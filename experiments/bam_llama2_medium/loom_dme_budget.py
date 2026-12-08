@@ -8,8 +8,8 @@ from memory or Adam costs. FLOPs omit elementwise ops, padding and optimizer.
 import json
 
 
-def budget():
-  L, D, N, d, k, r, V, T, e, G = 18, 1200, 16, 75, 32, 256, 50432, 4096, 16, 6
+def budget(groups=6, ordinary_width=None, last_width=None):
+  L, D, N, d, k, r, V, T, e, G = 18, 1200, 16, 75, 32, 256, 50432, 4096, 16, groups
   parent_total = 432_112_228
   # W_r2, its bias, W_rg+b_rg, q_bar, W_rg_bar+b_rg_bar.
   port = r*N*e + N*e + D*N + N + N*e + D*N + N
@@ -18,7 +18,9 @@ def budget():
   dense = ports+context
   tables = G*V*e*d
   shrink = dense//(3*D*L)
-  repayment = 3*D*L*shrink
+  ordinary_width = 2510-shrink if ordinary_width is None else ordinary_width
+  last_width = 3904-shrink if last_width is None else last_width
+  repayment = 3*D*((L-1)*(2510-ordinary_width)+(3904-last_width))
   # Actual parent forward linear contractions; gates/biases/norms excluded.
   linear = dict(lm_head=60_518_400, embedding_write=1_897_472,
                 attention=56_784_384, attention_write=7_777_024,
@@ -34,7 +36,7 @@ def budget():
   delta_flops = 2*(added_projection+rom_read+slot_score-repayment)
   return dict(sparse_added=tables, dense_added=dense, dense_ports=ports,
               dense_context=context, parameters_per_port=port,
-              ordinary_widths=[2510-shrink,3904-shrink],
+              ordinary_widths=[ordinary_width,last_width],
               active_parameter_residual=dense-repayment,
               parent_total=parent_total, new_total=parent_total+tables+dense-repayment,
               dense_active_parent=parent_total-V*D,
@@ -49,4 +51,10 @@ def budget():
 
 
 if __name__ == '__main__':
-  print(json.dumps(budget(),indent=2))
+  import argparse
+  parser = argparse.ArgumentParser(description=__doc__)
+  parser.add_argument('--groups',type=int,default=6)
+  parser.add_argument('--ordinary-width',type=int)
+  parser.add_argument('--last-width',type=int)
+  args = parser.parse_args()
+  print(json.dumps(budget(args.groups,args.ordinary_width,args.last_width),indent=2))

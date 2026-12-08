@@ -400,3 +400,17 @@ reference. This special retention metric is distinguished from ordinary
 MHA-reference gain multipliers. Report cadence4k, no reviews/early stopping.
 New RUN region policy: UE5a primary/UC1a backup, leaving the older RUN's
 scoped EW4b exception unchanged.
+
+G3 launch verification: runtime6fb21a74ddaa19032d0d5ad024f70691d4dcc33a,
+UC1a v5p-16 `xd-v5p-16-dme16g3-1209-maxtext`, actual FIRST_STEP0. The
+sealed AOT909ad55d0c105598 was loaded; stable20-59 median .5905 step/s,
++3.23% vs G6's validated .572 (unpaired, same topology/batch/health).
+Dense budget/scan checks and summary rotation tests pass. Full native-vs-fused
+FP32 gradient relative L2 is5.80e-7. For BF16, isolate the ROM operation with
+the same Pallas RAM backend:1.810% <the unchanged2% threshold. The initial
+all-native-vs-all-Pallas six-layer comparison had2.514% cumulative error;
+that failed receipt is retained rather than erased. Validation-only oracle
+fix9389e2bb changes no product/config/kernel file from runtime6fb21a7.
+Receipts: `g3-cpu-gate-provenance.json`, `g3-startup-verification.json` and
+`g3-first-step.log`. Report group `loom-medium-dme-g3-20261209` has a separate
+4k calendar/no reviews; both groups share one native monitoring watcher.

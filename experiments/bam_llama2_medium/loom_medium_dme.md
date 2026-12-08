@@ -298,8 +298,7 @@ enabled and internal metrics disabled. It reuses the unchanged `loom_pallas.read
 primitive for the segment ROM with `shift=None`, `m_norm=None`. Packed input
 projections and all parameter names/shapes remain unchanged. An API-only dummy
 standard Q/K coordinate is zero and discarded before attention; it does not
-change the effective head width or positional encoding. The formal RUN keeps
-the option disabled pending measured throughput and parity verification.
+change the effective head width or positional encoding. It adds no parameters.
 
 The primitive FP32 probe has output/gradient relative L2 errors below1.5e-7.
 With BF16 inputs the errors are .00369/.00778 because the kernel retains
@@ -312,3 +311,23 @@ Speed bet before the paired profile: approximately .63 step/s versus .599 for
 the direct JAX ROM reader, with a .60-.66 range. This is a lowering optimization,
 not a new architecture or a separate training-quality experiment. Its actual
 result must determine whether a formal same-RUN hot switch is justified.
+
+The completed same-VM UC1a pair at5f59847 (worker c4985e3f) measured .598
+vs .620 step/s, a3.68% improvement. All eight cores agree: device0 median
+1625.63 ->1570.59ms (3.50% device speedup), minimum leaf coverage99.78%.
+ROM scopes shrink205.23 ->132.32ms: forward56.77 ->33.76, remat48.76 ->24.64,
+backward99.70 ->73.91. The complete step saves55.04ms, less than the ROM
+scope saving72.91ms because other lowering/scheduling costs also change.
+The physical bytes-accessed counter decreases571.11 ->479.16GB/step;
+this is the trace counter, not a measured external HBM traffic volume.
+The two arms have identical initial state and batch weights over steps0-25;
+maximum loss difference is9.7e-5. CPU whole-model learned-port checks yield
+FP32 gradient relative L2 below3.7e-7, BF16 .00930, and identical parameter
+initialization. The original fusion/budget/Adam tests also pass.
+
+Both traces and logs are durable under the5f59847/dmeromread prefix alongside
+the earlier physical profiles. All three new diagnostic resources were
+verified absent. `rom-read-comparison.json`, `rom-all-device-durations.json`
+and `rom-profile-operation.json` retain the pair and release receipts. This
+closed speed diagnosis supports the compatible formal option at e163fe2;
+the same-RUN handoff remains gated on its v5p-16 AOT and overlapping replay.

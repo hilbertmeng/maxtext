@@ -35,6 +35,7 @@ active leases are censored, and manual migration releases are not preemptions.
 | `LoomDMEPhysicalProfile` | v5p-8 (`xd-v5p-8-dme-phys-1207-ew`) | `europe-west4-b` | 2026-12-08 02:45:10 | 2026-12-08 03:00:42 | two D6 exploratory traces retained; reclaimed during third arm; end is deletion audit time | UC1a/UE5a queues retained; diagnostic only |
 | `LoomDMEPhysicalProfile` | v5p-8 (`xd-v5p-8-dme-phys-1207-uc`) | `us-central1-a` | 2026-12-08 05:40:18 | 2026-12-08 05:47:56 | preparation reclaimed before FIRST_STEP; end is deletion audit time | UE5a/EW4b queues retained; diagnostic only |
 | `LoomDMEPhysicalProfile` | v5p-8 (`xd-v5p-8-dme-phys-1207-uc`) | `us-central1-a` | 2026-12-08 06:18:01 | 2026-12-08 06:39:45 | six matched A2 profiles completed; manual release requested; all three node/QR pairs verified absent06:41:53 | passive UE5a/EW4b queues canceled after verified first trace; no formal trainer released |
+| `LoomDMEROMReadProfile` | v5p-8 (`xd-v5p-8-dme-rom-1208-uc`) | `us-central1-a` | 2026-12-08 10:07:07 | 2026-12-08 10:16:49 | matched JAX/Pallas ROM pair complete; manual release; no preemption | UE5a/EW4b stayed queued until first verified trace; all three released10:19 UTC; formal trainer retained |
 | `LoomFormerMediumMHAHeadGate` | v5p-16 (`xd-v5p-16-311565-maxtext`) | `us-east5-a` | 2026-12-07 06:39:23 | 2026-12-07 06:48:29 | queued only; no READY lease or training | UE5a primary; UC1a backup; formal training only in UC1a; EW4b excluded |
 | `LoomFormerMediumMHAHeadGate` | v5p-16 (`xd-v5p-16-311565-maxtext`) | `us-central1-a` | 2026-12-07 06:48:29 | 2026-12-07 12:49:59 | completed 13,500; P1; final CP/cursor/TB/regional teardown verified | UE5a primary; UC1a backup; formal training only in UC1a; EW4b excluded |
 | `MHAMediumPropHeadGateTruePile` | v5p-16 (`xd-v5p-16-311566-maxtext`) | `us-east5-a` | 2026-12-07 07:51:15 | 2026-12-07 08:01:14 | queued only; no READY lease or training | UE5a primary; UC1a backup; formal training only in UC1a; EW4b excluded |
@@ -3004,6 +3005,7 @@ active leases are censored, and manual migration releases are not preemptions.
 | `LoomDMEPhysicalProfile` | EW2 | `europe-west4-b` | 2026-12-08 02:45:10 | 2026-12-08 03:00:42 | ? | preempted during third exploratory arm; two traces retained; exact READY end unavailable |
 | `LoomDMEPhysicalProfile` | UC1 | `us-central1-a` | 2026-12-08 05:40:18 | 2026-12-08 05:47:56 | ? | preparation reclaimed before FIRST_STEP; end is deletion audit event, exact READY end unavailable |
 | `LoomDMEPhysicalProfile` | UC2 | `us-central1-a` | 2026-12-08 06:18:01 | 2026-12-08 06:39:45 | 21m44s observed | six matched profiles complete; observed READY-to-manual-release request, not physical deletion latency |
+| `LoomDMEROMReadProfile` | UC1 | `us-central1-a` | 2026-12-08 10:07:07 | 2026-12-08 10:16:49 | 9m42s observed | matched ROM pair complete; observed READY-to-manual-release request; no preemption |
 
 ### Medium depth-family MHA12 resource closeout (2026-11-13)
 
@@ -3118,3 +3120,17 @@ profile manifests and cleanup receipt in
 `/data0/xd/bam_diagnostics/loom-medium-dme-20261207/diagnostic-resource-lifecycles.json`
 and sibling files; GCS backup under
 `gs://newproject-1-llm_base_models_us-central1/log/diagnostics/loom-medium-dme-20261207/performance-analysis/`.
+
+
+### DME ROM-read profile closeout (2026-12-08)
+
+One UC1a v5p-8 lease completed the5f59847 JAX/Pallas ROM pair, with no
+preemption. Observed READY10:07:07 to manual release10:16:49 UTC lasted
+9m42s. The queue had been accepted08:09:38. UE5a/EW4b remained queued from
+08:09:40/08:09:47 until cancellation10:13:45/10:14:10 after the first
+verified trace; neither became READY. All three node/queue pairs were
+verified absent by10:19:00 UTC; formal training and FLEX compilers were
+retained. Two CPU AOTs were compiled concurrently with disjoint CPU sets,
+and uploaded before profiling. These diagnostic results do not change
+formal region defaults. Source audit/creator logs and complete lifecycle
+receipts: `loom-medium-dme-20261207/rom-diagnostic-resource-lifecycles.json`.

@@ -287,3 +287,21 @@ The retained raw traces have >99.8% exclusive-step coverage: parent1217ms,
 unfused1637ms; estimated leaf operand/result traffic314GB vs619GB per core/step.
 These are profiler estimates rather than physical HBM counters. Same-policy
 legacy/direct measurements remain required before switching formal training.
+
+Raw physical attribution, exploratory matched FS4/unreplicated pair (five
+steps, all eight TPU-core medians agree within1.4ms): DME adds418.17ms of
+covered leaf time. ROM-reader scopes account for234.53ms, embedding/context
+46.71ms, attention-input integration/layout48.76ms, explicit other copies
+12.96ms; remaining mixed scopes+80.89ms are deliberately unassigned.
+Splash+0.31ms, RAM Pallas+0.30ms, FFN-3.94ms. The attention-transpose scope
+contains fused additions/concatenations as well as layout work, so its49ms
+must not be represented as pure transpose cost. ROM-contraction forward
+scope alone contains29.37ms of copies plus11.60ms of fused computation;
+remat has15.15ms copies plus11.59ms fused computation in the scanned body.
+This directly identifies activation layout/materialization as a substantial
+optimization target; extra vocabulary Adam work is not established as the
+main culprit. The original three-packing proposal removes neither the ROM
+read itself nor its output tensor, and cannot guarantee eliminating420ms.
+Reproduction: `summarize_profile_costs.py`, `check_profile_devices.py` and
+raw-trace summaries in the task diagnostic directory. The first-packed
+regression still needs its own same-policy legacy/direct physical comparison.

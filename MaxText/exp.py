@@ -23546,14 +23546,14 @@ class LoomFormerMediumDME16G6Fused(LoomFormerMediumDME16G6):
     Six logical tables share one [50432,7200] parameter/gather. Restart from
     scratch; the original RUN remains the measured unfused implementation.
     """
-    # code_commit: 3a3743bf; same UC1a v5p-16/311567, fresh step0 verified.
-    # Measured20-99 median .529 step/s; matched-VM old336-399 .550.
+    # code_commit: 8e81f50; UC1a v5p-16/311567, validated startup ~.555 step/s.
     model_name = 'LoomFormerMediumDME16G6Fused'
     loom_dme_fuse_projections = True
     loom_dme_fuse_tables = True
 
 
 class LoomDMEProfileUnfused(TrainStepProfile, LoomFormerMediumDME16G6):
+    # code_commit: a2f994c; completed paired UC1a v5p-8 profile, .598 step/s.
     """Full model, formal per-device batch, 13.5k LR endpoint; trace10-14 only."""
     model_name = 'LoomDMEProfileUnfused'
     steps = 13500
@@ -23567,27 +23567,32 @@ class LoomDMEProfileUnfused(TrainStepProfile, LoomFormerMediumDME16G6):
 
 
 class LoomDMEProfilePorts(LoomDMEProfileUnfused):
+    # code_commit: a2f994c; completed paired UC1a v5p-8 profile, .579 step/s.
     model_name = 'LoomDMEProfilePorts'
     loom_dme_fuse_projections = True
 
 
 class LoomDMEProfileTables(LoomDMEProfileUnfused):
+    # code_commit: a2f994c; completed paired UC1a v5p-8 profile, .588 step/s.
     model_name = 'LoomDMEProfileTables'
     loom_dme_fuse_tables = True
 
 
 class LoomDMEProfileBoth(LoomDMEProfilePorts):
+    # code_commit: a2f994c; completed paired UC1a v5p-8 profile, .571 step/s.
     model_name = 'LoomDMEProfileBoth'
     loom_dme_fuse_tables = True
 
 
 class LoomDMEProfileDirect(LoomDMEProfileBoth):
+    # code_commit: a2f994c; completed paired UC1a v5p-8 profile, .599 step/s.
     """Direct packed output vs the first packed layout, with formal rank replication."""
     model_name = 'LoomDMEProfileDirect'
     loom_dme_legacy_projection_layout = False
 
 
 class LoomDMEProfileControl(TrainStepProfile, LoomFormerMedium):
+    # code_commit: a2f994c; completed paired UC1a v5p-8 profile, .807 step/s.
     """Clean Loom control with the same resolved implementation policy as formal training."""
     model_name = 'LoomDMEProfileControl'
     steps = 13500

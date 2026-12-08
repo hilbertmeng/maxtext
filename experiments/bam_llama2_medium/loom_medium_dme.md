@@ -109,8 +109,8 @@ is about-23.3% relative to historical parent's .717 (unpaired timing), below
 the .59–.67 speed bet. Keep the original bet for terminal review.
 
 Initial resident memory reported1.66GiB/chip on worker0's four chips (95.74GiB
-capacity each); this is **not peak memory**. Final compiled-memory analysis
-will report the temporary buffer estimate. CP200 and its data cursor were verified committed. The original physical RUN
+capacity each); this is **not peak memory**. The formal direct-packed executable has a compiler HBM allocation estimate
+of35.93GiB; this is also not a sampled runtime peak. CP200 and its data cursor were verified committed. The original physical RUN
 was later paused at committed CP416 for the approved restart; no architectural
 quality conclusion is drawn from this short partial run.
 
@@ -165,143 +165,127 @@ unfused .548–.550 and historical parent .717. This predicts recovery of most,
 not a guarantee of all, of the420ms gap. Verify actual FIRST_STEP and timing.
 
 
-## Packed startup and performance investigation
+## Measured implementation cost and repair
 
-Packed runtime `3a3743bf2d6e1b0aa2cc5a3a60d2c0b1e5d21f9f` loaded its AOT
-and started from0 on the retained UC1a v5p-16 (no new TPU allocation at
-handoff). Same-VM steady console observations: old336–399 median .550 step/s,
-mean1820.465ms; packed20–99 median .529, mean1893.085ms. Thus the .70 speed
-prediction failed, and the proposed fusion did not eliminate the420ms gap.
-These are successive training windows, not same-checkpoint value replay;
-functional/gradient equivalence is established by the mapped CPU tests.
+Runtime3a3743bf was slower than the unfused version. Same worker214802bd,
+common steps320–399, eight TB timing samples: original median1.817802s vs
+first-packed1.893167s (+75.37ms, throughput-3.98%). The20–399 packed windows
+remain slow after startup. Its legacy `perf/step_time_seconds` tag contains
+rounded steps/s; exact seconds come from TFLOPs/TFLOPs_per_sec, independently
+checked against wall timestamps. The.70 speed bet failed.
 
-Actual packed CP447 `_sharding` metadata confirms feature-FSDP8 for the table
-and both Adam moments. Offline optimized v5p-16 HLO independently confirms
-packed projections and lookup. Logical vocabulary AllGather payload is the
-same726,220,800 BF16 bytes globally: six121,036,800-byte operations become
-one726,220,800-byte operation. Async collective fragments are multiple IR
-representations of the same transfer, not additional complete transfers.
-The changes reduce calls, not total table bytes. The loss of overlap caused
-by taking all depth segments at entry is a hypothesis to test, not a measured
-attribution. Optimized compiler memory reports35.53GiB original and35.94GiB
-packed; these are compiler allocation reports, not first-step resident usage.
+The completed controlled matrix uses runtime `a2f994cdc477c8a701190022b0af17c83b6b987a`,
+one UC1a v5p-8, worker cf458d29, per-device16/global64, T4096,13500-step LR
+endpoint, full remat, generic healthON/internalOFF. Rank-up replication is
+explicitly true, matching the resolved formal v5p-16 policy. Earlier D6
+exploratory profiles used FS4/auto=false; they are not mixed into this table.
+Five actual device steps10–14 have >99.8% leaf coverage, checked against all
+8 TPU cores. Console speed is the median of the common20–24 window.
+The executed HLO buffer assignments estimate26.80GiB HBM for the clean
+control and36.40GiB for repaired DME on this v5p-8 (+9.60GiB,35.8%). These
+compiler estimates include parameters and temporaries; no runtime peak sampler
+was used. The formal v5p-16 estimate is35.93GiB, with different FSDP sharding.
 
-A matched physical-factorial profile is prepared at runtime `d6f0b71d`:
-`LoomDMEProfileUnfused`, `LoomDMEProfilePorts`, `LoomDMEProfileTables`,
-`LoomDMEProfileBoth`, plus clean `LoomFormerMedium` control. All arms use one
-v5p-8, per-device16 (global64), T4096, full remat, generic healthON/internalOFF,
-and real TruePile4096 data. The canonical `xd_tpu_scripts/run_profile_matrix.sh`
-forwards the explicit DATASET_PATH; do not use its legacy2048 default.
-No task-specific smoke wrapper is needed. Five AOTs were compiled locally;
-profile loops retain the13500 LR endpoint and stop at45 after trace10–14.
+| Configuration | Physical tables | Projection layout | step/s | Device ms/step |
+|---|---:|---|---:|---:|
+| LoomDMEProfileControl | no DME | clean Loom | .807 | 1209.23 |
+| LoomDMEProfileUnfused | 6 | separate | .598 | 1628.40 |
+| LoomDMEProfilePorts | 6 | packed, split then concatenate | .579 | 1679.70 |
+| LoomDMEProfileTables | 1 | separate | .588 | 1656.62 |
+| LoomDMEProfileBoth | 1 | packed, split then concatenate | .571 | 1707.93 |
+| LoomDMEProfileDirect | 1 | keep packed outputs | .599 | 1625.55 |
 
-Owned diagnostic races: `xd-v5p-8-dme-phys-1207-uc` (UC1a), `...-ue` (UE5a),
-`...-ew` (EW4b, temporary short-profile fallback only). All cases must run on
-one VM/zone; repeat the entire matrix after a cross-zone failure. EW4b does
-not enter formal-training recovery defaults. The profile controller records
-allocation, first verified trace and cleanup in `profile-operation.json`.
-Formal training remains owned by the separate registry/group controller.
+Two independently measured regressions explain the first fusion result:
+legacy projection packing adds51.30ms; table packing adds28.22ms. Together
+add79.53ms, almost exactly their sum. ROM-reader scope grows232.58->291.89ms
+with the legacy packed helper. It splits per-arm gate/up outputs that the
+caller immediately re-concatenates, imposing extra layouts and preventing
+better fusion. Direct output packing preserves the parameter tree and fixes
+this avoidable round trip.
 
-## Why the first packed version regressed
+One large lookup also has a real backward penalty. Its scatter fusion takes
+47.34ms, versus17.98ms summed across six smaller scatters; associated
+all-reduce is essentially unchanged7.871->7.873ms. Forward savings partly
+offset that, leaving24.53ms extra in ROM embedding/context scopes. The exact
+wide-scatter lowering mechanism is not yet isolated. Fewer scatters or
+collective calls therefore did not imply less time.
 
-Same-VM timing is a real steady regression: old336–399 median.550 step/s,
-packed20–99 median.529, with matched batch/remat/health settings. A lower
-number of source projections does not establish their contribution to total
-step time. The prediction of recovering almost the entire DME penalty was
-unsupported: ROM contraction, vocabulary payload, dense Adam updates on the
-additional363M parameters and read activation traffic remain in both versions.
-Those shared costs explain the overly optimistic speed prediction; they do
-**not** explain the additional packed-vs-original regression.
+For the paired legacy/direct intervention, whole device time falls82.38ms
+(5.07% device throughput;4.90% console throughput). ROM scopes fall
+292.06->205.23ms: forward90.57->56.77, remat76.40->48.76, backward125.09->99.70.
+Explicit ROM-copy time falls88.79->63.51ms; the remaining gain is in fused
+operations, not all literal copy instructions. Static copy definitions
+1360 original /1523 first-packed /1436 direct-packed are supporting graph
+evidence, not per-step bandwidth counters. All eight TPU cores agree on the
+improvement. Same initial values/data, steps0–25, have maximum loss difference
+8.1e-5 and identical valid-token counts.
 
-The optimized HLO confirms fewer convolution definitions984->606, but more
-copy definitions1360->1523, and a compiler allocation increase35.53->35.94GiB.
-These are static graph definitions/allocation reports, not kernel timings or
-per-step traffic. All computations in these dumps are reachable. New backward
-split/reshape copies of `[16,4096,16,16]` and `[16,4096,256]` occur in the ROM
-projection path. The generic `_fused_x_projections` returned split per-arm
-activations, which `dme_reads` immediately concatenated again. This unnecessary
-round trip is a concrete candidate for avoidable layout work. Direct packed
-projection now keeps gate/up outputs packed and adds a packed bias once;
-parameter shapes and the mathematical model are unchanged. Validate complete
-FP32/BF16 gradients and inspect its compiled layout before accepting a speedup.
+The repaired combined implementation ties original throughput within~.2%;
+it does not eliminate DME's underlying cost. Both are about26% slower than
+clean Loom on this paired hardware. The vocabulary AllGather result payload
+remains726,220,800 BF16 bytes: six121,036,800-byte results become one result,
+not fewer bytes. Both original and merged lookups finish before layer scans,
+so the earlier proposed loss of lookup/layer overlap is disproved by HLO.
+ROM reads, activation movement, matrix/context normalization, table gradients
+and dense Adam remain. The initial claim that three packing changes could
+recover the whole~420ms penalty was unsupported.
 
-The earlier suggestion that a single lookup lost overlap with layer execution
-is **not supported by the actual forward schedule**. In the original HLO,
-all six vocabulary lookups finish before the first layer scan (schedule
-positions2637–2754 vs first scan2807); the packed lookup likewise precedes
-its first scan. Therefore do not attribute the slowdown to sequential
-per-segment lookup overlap that the compiler was not actually executing.
-There may still be differences within embedding/gradient/optimizer scheduling,
-which require measured traces rather than source-order inference.
+A possible future timing control is direct-packed projections with six
+physical tables: the measured scope deltas suggest~25ms more could be saved,
+but that combination is unmeasured. Do not present the estimate as a speedup.
+Changing the formal table tree again would require checkpoint conversion;
+retain the validated, compatible repair for the in-flight training RUN.
 
-Reproduce the static evidence using `analyze_copy_regression.py`,
-`analyze_entry_schedule.py` and `analyze_reachable_hlo.py` in the diagnostic
-artifact directory. The five-arm physical-factorial profile remains queued;
-it is needed to separate projection packing from table packing and to assign
-milliseconds to the remaining costs. No measured attribution is claimed yet.
+## Formal hot handoff and reproduction
 
-Direct-packed candidate `8e81f506` passes the three existing packing tests
-(formal parameter budget, FP32/BF16 complete-model gradients and Adam state
-updates,119.3s). Its optimized graph removes the56 targeted reverse split/
-reshape copy definitions; overall copies1523->1436. Compiler allocation is
-38,583,692,664 bytes, essentially unchanged from38,586,492,280; the summed
-logical sizes of static copy definitions do not fall. Therefore the source
-simplification is validated, but its speed benefit remains unmeasured.
+Current formal RUN is `LoomFormerMediumDME16G6Fused`, runtime
+`8e81f50642925cb20b97711c3c36f047188cc883` (same branch/worktree), on retained
+v5p-16 `xd-v5p-16-311567-maxtext`. The repair changes no parameters, optimizer,
+initialization recipe, FFN width, schedule or low-level Pallas kernel. Prefetch
+its AOT while old training continues; preserve the old console/data cursor,
+stop old writers, retain their final checkpoint1113, then replay committed
+anchor1000 with the saved anchor cursor. New FIRST_STEP is1001.
 
-The eight ROM gate projections account for5,529,600 forward FLOPs/token
-(about.6% of total); all gate+address projections account for14,966,784
-(about1.6%). Original address projections are already256x256, so128-wide
-output alignment was not missing there. These facts constrain the plausibility
-of recovering the entire~420ms penalty just through projection packing.
+Same-batch replay1001–1040 has identical valid-token counts. First five loss
+differences are below3e-5; across40 updates the mean difference is-4.55e-5,
+maximum absolute difference.00203, with both signs rather than a sustained
+shift. These are numerical-validation comparisons, not an architecture-quality
+claim. The1021–1040 median speeds are.5295 old vs.555 new (+4.82%).
+New periodic checkpoint1200 and its commit marker were verified; the RUN
+continues under the original13500-step plan and4k report calendar.
+The previously paused unfused RUN/checkpoint416 remains a historical timing
+control. Quality evaluation continues to13.5k versus clean Loom; no interim
+architectural conclusion is entered in exp.py.
 
-Candidate v5p-16 and paired-profile v5p-8 AOTs are ready under
-`8e81f50/jax081-i0ae3f58-c91425eb`; the new compiler-wrapper fingerprint only
-adds lossless gzip upload transport (GCS stores the original executable bytes).
-The existing five-arm D6 matrix keeps its explicit old AOT URIs. A sixth arm,
-`LoomDMEProfileBoth` at8e81f506, runs on the same VM/zone immediately afterward.
-Bet: candidate throughput/first-packed throughput1.02. Formal training remains
-at3a3743bf until measured evidence supports a handoff. Full analysis and
-counts are in diagnostic `performance-diagnosis.json`.
+Formal AOT (append `.manifest.json`):
+`gs://newproject-1-llm_base_models_us-central1/log/compiled_trainsteps/8e81f50/jax081-i0ae3f58-c91425eb/v5p-16/s13500/LoomFormerMediumDME16G6Fused.pickle`.
+The wrapper fingerprint c91425eb adds gzip in-flight upload only; GCS stores
+raw executable bytes. No compiler TPU was acquired. Same-RUN replay uses the
+previously verified handoff pattern, because the generic `hot_switch_run.py`
+entrypoint handles distinct RUN names only.
 
-Later same-worker timing confirms the regression is not startup warmup. Using
-only event files from worker identity214802bd, common steps320–399 (eight
-10-step samples) have median1.817802s original vs1.893167s first-packed:
-+75.37ms/step, throughput-.03981. Wall-time slopes independently give.54882
-vs.52583 step/s. First-packed200–399 remains near.52827 step/s instead of
-recovering toward the original. Saved `paired-timing-tb-summary.json` records
-exact windows and event files. This runtime's legacy `perf/step_time_seconds`
-actually stores rounded steps/s; exact seconds were reconstructed from
-`perf/per_device_tflops / perf/per_device_tflops_per_sec`, then checked against
-TB wall timestamps. Preserve these units when reusing the data.
+Completed profile manifests on tpu-ag are under
+`logs/loom-medium-dme-20261207-profile/profile-matrix-a2f994c-dmematched-20261208m2s{0,1}.tsv`.
+All three diagnostic TPUs/queues were verified released; the formal trainer
+was retained. The canonical profile runner fix493483f stages each arm's AOT
+atomically at its launch, avoiding later-arm downloads before the first arm;
+its mocked-cloud two-arm integration test passes. CPU model gates include
+FP32/BF16 forward/all-parameter gradients, Adam updates, shapes and resolved
+rank-replication checks (four tests,178.8s).
 
-The first physical attempt retained complete clean-control and unfused traces on
-worker0b14dafe, then lost its spot VM during the ports arm. Both complete traces
-resolve rank-up replication to false (FS4); formal v5p-16 resolves it to true
-(FS8). Their internal DME-overhead comparison is valid, but they do not isolate
-the formal first-packed regression. Corrected profile classes force the formal
-replication policy. Run legacy Both vs Direct first, then Unfused/Ports/Tables/
-Control on the same VM. No formal model/parameter change is made by these controls.
-CPU gate: four tests including complete FP32/BF16 gradients for both layouts,
-Adam state updates and resolved replication-policy checks pass (178.8s).
-The retained raw traces have >99.8% exclusive-step coverage: parent1217ms,
-unfused1637ms; estimated leaf operand/result traffic314GB vs619GB per core/step.
-These are profiler estimates rather than physical HBM counters. Same-policy
-legacy/direct measurements remain required before switching formal training.
+Local diagnostic root: `/data0/xd/bam_diagnostics/loom-medium-dme-20261207`.
+Key receipts: `matched-factorial-summary.json`, `matched-direct-comparison.json`,
+`matched-all-device-durations.json`, `handoff-overlap-comparison.json`,
+`profile-operation.json` and `profile-backup-release.log`. Task scripts
+`compare_matched_profiles.py`, `summarize_profile_costs.py`,
+`check_profile_devices.py`, static-HLO analysis scripts and the source-commit
+specific HLO dumps reproduce the attribution. Large raw traces are under
+`gs://newproject-1-llm_base_models_us-central1/log/diagnostics/loom-medium-dme-20261207/physical-profile/a2f994c/dmematched/`;
+small analysis receipts are under the sibling `performance-analysis/` prefix.
 
-Raw physical attribution, exploratory matched FS4/unreplicated pair (five
-steps, all eight TPU-core medians agree within1.4ms): DME adds418.17ms of
-covered leaf time. ROM-reader scopes account for234.53ms, embedding/context
-46.71ms, attention-input integration/layout48.76ms, explicit other copies
-12.96ms; remaining mixed scopes+80.89ms are deliberately unassigned.
-Splash+0.31ms, RAM Pallas+0.30ms, FFN-3.94ms. The attention-transpose scope
-contains fused additions/concatenations as well as layout work, so its49ms
-must not be represented as pure transpose cost. ROM-contraction forward
-scope alone contains29.37ms of copies plus11.60ms of fused computation;
-remat has15.15ms copies plus11.59ms fused computation in the scanned body.
-This directly identifies activation layout/materialization as a substantial
-optimization target; extra vocabulary Adam work is not established as the
-main culprit. The original three-packing proposal removes neither the ROM
-read itself nor its output tensor, and cannot guarantee eliminating420ms.
-Reproduction: `summarize_profile_costs.py`, `check_profile_devices.py` and
-raw-trace summaries in the task diagnostic directory. The first-packed
-regression still needs its own same-policy legacy/direct physical comparison.
+Operational provenance: an earlier task registry updater temporarily returned
+None; restoration preserved queues/checkpoints, but exact endpoints of one
+1019s fused lease are unavailable. `registry-repair-provenance.json` records
+that limitation. Canonical guard8e8ea0f rejects non-dict updater returns before
+atomic replace (100 relevant tests pass). Do not fabricate those timestamps
+when closing the final training lease history.

@@ -31,6 +31,10 @@ active leases are censored, and manual migration releases are not preemptions.
 
 | RUN | TPU | Zone | Start UTC | End UTC | End reason | Passive candidates |
 |---|---|---|---|---|---|---|
+| `LoomDMEPhysicalProfile` | v5p-8 (`xd-v5p-8-dme-phys-1207-ew`) | `europe-west4-b` | 2026-12-07 21:25:07 | 2026-12-07 21:32:11 | preparation reclaimed; no FIRST_STEP; end is internal node-deletion audit time | UC1a/UE5a queues retained; diagnostic only |
+| `LoomDMEPhysicalProfile` | v5p-8 (`xd-v5p-8-dme-phys-1207-ew`) | `europe-west4-b` | 2026-12-08 02:45:10 | 2026-12-08 03:00:42 | two D6 exploratory traces retained; reclaimed during third arm; end is deletion audit time | UC1a/UE5a queues retained; diagnostic only |
+| `LoomDMEPhysicalProfile` | v5p-8 (`xd-v5p-8-dme-phys-1207-uc`) | `us-central1-a` | 2026-12-08 05:40:18 | 2026-12-08 05:47:56 | preparation reclaimed before FIRST_STEP; end is deletion audit time | UE5a/EW4b queues retained; diagnostic only |
+| `LoomDMEPhysicalProfile` | v5p-8 (`xd-v5p-8-dme-phys-1207-uc`) | `us-central1-a` | 2026-12-08 06:18:01 | 2026-12-08 06:39:45 | six matched A2 profiles completed; manual release requested; all three node/QR pairs verified absent06:41:53 | passive UE5a/EW4b queues canceled after verified first trace; no formal trainer released |
 | `LoomFormerMediumMHAHeadGate` | v5p-16 (`xd-v5p-16-311565-maxtext`) | `us-east5-a` | 2026-12-07 06:39:23 | 2026-12-07 06:48:29 | queued only; no READY lease or training | UE5a primary; UC1a backup; formal training only in UC1a; EW4b excluded |
 | `LoomFormerMediumMHAHeadGate` | v5p-16 (`xd-v5p-16-311565-maxtext`) | `us-central1-a` | 2026-12-07 06:48:29 | 2026-12-07 12:49:59 | completed 13,500; P1; final CP/cursor/TB/regional teardown verified | UE5a primary; UC1a backup; formal training only in UC1a; EW4b excluded |
 | `MHAMediumPropHeadGateTruePile` | v5p-16 (`xd-v5p-16-311566-maxtext`) | `us-east5-a` | 2026-12-07 07:51:15 | 2026-12-07 08:01:14 | queued only; no READY lease or training | UE5a primary; UC1a backup; formal training only in UC1a; EW4b excluded |
@@ -2996,6 +3000,11 @@ active leases are censored, and manual migration releases are not preemptions.
 | `LoomFormerMediumMHAHeadGate` | 2 | `us-central1-a` | 2026-12-07 09:30:23 | 2026-12-07 12:49:59 | 3h19m36s | completed 13,500; teardown verified |
 | `MHAMediumPropHeadGateTruePile` | 2 | `us-central1-a` | 2026-12-07 09:30:25 | 2026-12-07 13:20:18 | 3h49m53s | completed 13,500; teardown verified |
 
+| `LoomDMEPhysicalProfile` | EW1 | `europe-west4-b` | 2026-12-07 21:25:07 | 2026-12-07 21:32:11 | ? | preparation reclaimed; end is node-deletion audit event, exact READY end unavailable |
+| `LoomDMEPhysicalProfile` | EW2 | `europe-west4-b` | 2026-12-08 02:45:10 | 2026-12-08 03:00:42 | ? | preempted during third exploratory arm; two traces retained; exact READY end unavailable |
+| `LoomDMEPhysicalProfile` | UC1 | `us-central1-a` | 2026-12-08 05:40:18 | 2026-12-08 05:47:56 | ? | preparation reclaimed before FIRST_STEP; end is deletion audit event, exact READY end unavailable |
+| `LoomDMEPhysicalProfile` | UC2 | `us-central1-a` | 2026-12-08 06:18:01 | 2026-12-08 06:39:45 | 21m44s observed | six matched profiles complete; observed READY-to-manual-release request, not physical deletion latency |
+
 ### Medium depth-family MHA12 resource closeout (2026-11-13)
 
 The native registry records six preemptions and seven READY leases for
@@ -3083,3 +3092,29 @@ receipts and final cleanup checks are under
 `/data0/xd/bam_diagnostics/xlprop-v5-situ47-20261109/`.
 The [experiment closeout](bam_llama2_medium/xlprop_v5_situ47.md) distinguishes
 queue waiting, preparation assignments, READY leases and actual progress.
+
+
+### DME full-model profile closeout (2026-12-08)
+
+The standalone v5p-8 diagnostic batch completed six matched arms on one UC1a
+worker(cf458d29), runtime a2f994c. An earlier EW4b allocation retained two
+exploratory traces before reclamation; another EW4b and the first UC1a
+allocation failed before FIRST_STEP. These are diagnostic assignments, not
+formal-training zone switches. All three diagnostic node/queue pairs were
+independently verified absent by06:41:53 UTC; the formal v5p-16 trainer and
+user-owned compilers were retained.
+
+The first three READY ends were not directly sampled. Their table end times
+are internal DeleteNode audit events, and durations are deliberately unknown;
+do not count node-deletion latency as productive READY time. The successful
+UC2 span is observed READY to the manual release request. UE5a stayed queued
+from Dec7 17:01 until Dec8 06:25 without an allocation; the last EW4b queue
+also never became READY. Accepted queue ages were preserved until a verified
+trace allowed their cancellation. This small diagnostic cohort does not
+change the formal UE5a-primary/UC1a-backup defaults.
+
+Sources: complete36-event filtered Cloud Audit log, creator-log READY samples,
+profile manifests and cleanup receipt in
+`/data0/xd/bam_diagnostics/loom-medium-dme-20261207/diagnostic-resource-lifecycles.json`
+and sibling files; GCS backup under
+`gs://newproject-1-llm_base_models_us-central1/log/diagnostics/loom-medium-dme-20261207/performance-analysis/`.

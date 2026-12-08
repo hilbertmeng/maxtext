@@ -23613,6 +23613,16 @@ class LoomDMEProfileControl(TrainStepProfile, LoomFormerMedium):
     compare_runs = []
 
 
+class LoomDMEProfileROMRead(LoomDMEProfileDirect):
+    """Ledger only: optional fused ROM read, paired with Direct at 5f59847.
+
+    Implementation: codex/loom-medium-dme, loom-medium-dme/maxtext worktree.
+    Reuses the existing read primitive without ROM MShift or MNorm.
+    """
+    model_name = 'LoomDMEProfileROMRead'
+    loom_dme_pallas_read = True
+
+
 class LoomFormerMediumMHAHeadGate(LoomFormerMedium):
     """Query-dependent per-head sigmoid on context output, before the localO sum.
 

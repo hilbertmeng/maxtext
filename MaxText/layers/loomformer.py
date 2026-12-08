@@ -56,6 +56,7 @@ class LoomConfig:
   loom_dme_fuse_projections: bool = False
   loom_dme_fuse_tables: bool = False
   loom_dme_legacy_projection_layout: bool = False  # Reproduce the first packed implementation for timing controls.
+  loom_dme_pallas_read: bool = False
   loom_ffn_m_dim: int = 1128
   loom_last_ffn_x_dim: int = 3904
   loom_pallas: bool = True
@@ -122,9 +123,11 @@ class LoomConfig:
     if type(self.loom_dme_enabled) is not bool:
       raise ValueError("loom_dme_enabled must be bool")
     if any(type(v) is not bool for v in (self.loom_dme_fuse_projections, self.loom_dme_fuse_tables,
-                                       self.loom_dme_legacy_projection_layout)):
+                                       self.loom_dme_legacy_projection_layout, self.loom_dme_pallas_read)):
       raise ValueError("DME fusion switches must be bool")
     if self.loom_dme_enabled:
+      if self.loom_dme_pallas_read and not self.loom_dme_fuse_projections:
+        raise ValueError("DME Pallas read requires packed projections")
       if any(type(v) is not int or v <= 0 for v in (self.loom_dme_slots, self.loom_dme_groups)):
         raise ValueError("DME slots and groups must be positive integers")
       if self.loom_backbone != "llama" or self.loom_attention != "splash":
@@ -727,14 +730,18 @@ class LoomMHA(nn.Module):
     )
 
   def dme_reads(self, matrix: Array, x: Array, xr: Array):
-    """Independent ROM ports; pack normalized effective keys for one JAX read.
+    """Independent ROM ports, using one packed contraction or the existing read kernel.
 
     RAM and ROM raw keys never share a normalization. Packing is only across
-    ROM heads, after each head's slot-axis normalization. No low-level kernel
-    receives ROM, and no MShift/MWrite is applied to it.
+    ROM heads, after each head's slot-axis normalization. ROM never sees MShift
+    or MWrite; the optional kernel consumes the already-normalized segment ROM.
     """
     cfg, lc = self.config, self.loom_cfg
     arms = ("q", "k", "v", "o")
+    def scale_outputs(outputs):
+      scales = (self.c_qk[0], self.c_qk[0], self.c_vo[0], self.c_vo[0])
+      return tuple((value.astype(jnp.float32) * scale.astype(jnp.float32)).astype(cfg.dtype)
+                   for value, scale in zip(outputs, scales))
     if lc.loom_dme_fuse_projections:
       if self.is_initializing():
         # Materialize exactly the reference parameter tree, with O before V
@@ -782,8 +789,27 @@ class LoomMHA(nn.Module):
             jnp.asarray(getattr(self, f"dme_read_{a}").b_rg_bar, cfg.dtype) for a in arms))
       q_bar = jnp.concatenate(tuple(jnp.asarray(getattr(self, f"dme_read_{a}").q_bar, matrix.dtype)
                                      for a in arms), axis=-2)
-      dynamic = lc.loom_read_key_scale * jax.nn.sigmoid(dyn_logits)[..., None] * rms_norm_unit(raw, lc.loom_read_key_eps)
       static_gate = (1.1 / lc.loom_static_read_gate_init) * jax.nn.sigmoid(stat_logits)
+      if (lc.loom_dme_pallas_read and lc.loom_pallas and not self.is_initializing()
+          and is_tpu_target(cfg, self.mesh)):
+        n, d = cfg.num_query_heads, matrix.shape[-1]
+        # Pallas block specs reject a zero-width standard arm. One constant
+        # coordinate is discarded below; the attention Q/K width stays unchanged.
+        zero_standard = jnp.zeros(x.shape[:-1] + (n, 1), cfg.dtype)
+        logits = jnp.split(dyn_logits, 4, axis=-1)
+        outputs = loom_pallas.read(
+            matrix, q_bar,
+            raw[..., :n, :], logits[0], raw[..., n:2*n, :], logits[1],
+            raw[..., 2*n:, :], logits[3], logits[2], zero_standard, zero_standard,
+            qk_cols=d, read_epsilon=lc.loom_read_key_eps, key_scale=lc.loom_read_key_scale,
+            forward_tile=lc.loom_pallas_read_tile, reverse_tile=128,
+            chunk=lc.loom_pallas_read_chunk, vmem_mib=lc.loom_pallas_vmem_mib,
+            static_gates=tuple(jnp.split(static_gate, 4, axis=-1)),
+            keys_cnt=jnp.transpose(raw, (0, 3, 2, 1)),
+            shift=None, m_norm=None, q_scale=1.0, stride_skew="auto",
+        )
+        return scale_outputs((outputs[0][..., :d], outputs[1][..., :d], *outputs[2:4]))
+      dynamic = lc.loom_read_key_scale * jax.nn.sigmoid(dyn_logits)[..., None] * rms_norm_unit(raw, lc.loom_read_key_eps)
       packed = (dynamic + q_bar * static_gate[..., None]).astype(cfg.dtype)
     else:
       keys = {}
@@ -797,9 +823,7 @@ class LoomMHA(nn.Module):
     values = jnp.einsum("bthk,btkd->bthd", packed, matrix,
                         precision=jax.lax.Precision(cfg.matmul_precision))
     outputs = jnp.split(values, 4, axis=-2)
-    scales = (self.c_qk[0], self.c_qk[0], self.c_vo[0], self.c_vo[0])
-    return tuple((value.astype(jnp.float32) * scale.astype(jnp.float32)).astype(cfg.dtype)
-                 for value, scale in zip(outputs, scales))
+    return scale_outputs(outputs)
 
   def __call__(self, x: Array, positions: Array, segment_ids, M_in: Array, window: int, E=None):
     cfg, lc = self.config, self.loom_cfg

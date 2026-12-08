@@ -799,6 +799,7 @@ loom_dme_groups: 6
 loom_dme_fuse_projections: False
 loom_dme_fuse_tables: False
 loom_dme_legacy_projection_layout: False
+loom_dme_pallas_read: False
 loom_ffn_m_dim: 1128
 loom_last_ffn_x_dim: 3904
 loom_pallas: True

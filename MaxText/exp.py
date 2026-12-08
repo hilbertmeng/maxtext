@@ -23603,6 +23603,12 @@ class LoomDMEProfileControl(TrainStepProfile, LoomFormerMedium):
     compare_runs = []
 
 
+class LoomDMEProfileROMRead(LoomDMEProfileDirect):
+    """Reuse the unchanged RAM read kernel for readonly ROM; paired with Direct."""
+    model_name = 'LoomDMEProfileROMRead'
+    loom_dme_pallas_read = True
+
+
 class LoomFormerMediumMHAHeadGate(LoomFormerMedium):
     """Query-dependent per-head sigmoid on context output, before the localO sum.
 

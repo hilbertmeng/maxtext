@@ -289,3 +289,26 @@ None; restoration preserved queues/checkpoints, but exact endpoints of one
 that limitation. Canonical guard8e8ea0f rejects non-dict updater returns before
 atomic replace (100 relevant tests pass). Do not fabricate those timestamps
 when closing the final training lease history.
+
+## Optional ROM read fusion
+
+`LoomDMEProfileROMRead` pairs with `LoomDMEProfileDirect` on one v5p-8,
+per-device batch16, full remat, rank-up replication enabled, training health
+enabled and internal metrics disabled. It reuses the unchanged `loom_pallas.read`
+primitive for the segment ROM with `shift=None`, `m_norm=None`. Packed input
+projections and all parameter names/shapes remain unchanged. An API-only dummy
+standard Q/K coordinate is zero and discarded before attention; it does not
+change the effective head width or positional encoding. The formal RUN keeps
+the option disabled pending measured throughput and parity verification.
+
+The primitive FP32 probe has output/gradient relative L2 errors below1.5e-7.
+With BF16 inputs the errors are .00369/.00778 because the kernel retains
+intermediates in FP32. Whole-model tests cover all parameter gradients, nonzero
+static ROM ports, learned gates, and both full-NoPE and overwrite Q/K. The
+existing parameter-free ROM/context norms and the separate RAM/ROM key norms
+are preserved.
+
+Speed bet before the paired profile: approximately .63 step/s versus .599 for
+the direct JAX ROM reader, with a .60-.66 range. This is a lowering optimization,
+not a new architecture or a separate training-quality experiment. Its actual
+result must determine whether a formal same-RUN hot switch is justified.

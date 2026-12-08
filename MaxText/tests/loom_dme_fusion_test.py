@@ -154,7 +154,8 @@ class DMEFusionTest(unittest.TestCase):
     self.assertTrue(lf.replicate_rank_up(lc,16,18,mesh8,256))
     self.assertFalse(lf.replicate_rank_up(lc,16,18,mesh4,256))
     for name in ('LoomDMEProfileBoth','LoomDMEProfileDirect','LoomDMEProfileUnfused',
-                 'LoomDMEProfilePorts','LoomDMEProfileTables','LoomDMEProfileControl'):
+                 'LoomDMEProfilePorts','LoomDMEProfileTables','LoomDMEProfileControl',
+                 'LoomDMEProfileROMRead'):
       with self.subTest(profile=name):
         cfg=_init_cfg(self.tmp.name,[f'exp_name={name}','per_device_batch_size=1','max_target_length=128'])
         lc=lf.LoomConfig.from_config(cfg)

@@ -23550,6 +23550,7 @@ class LoomFormerMediumDME16G6Fused(LoomFormerMediumDME16G6):
     model_name = 'LoomFormerMediumDME16G6Fused'
     loom_dme_fuse_projections = True
     loom_dme_fuse_tables = True
+    loom_dme_pallas_read = True
 
 
 class LoomDMEProfileUnfused(TrainStepProfile, LoomFormerMediumDME16G6):
@@ -23589,6 +23590,7 @@ class LoomDMEProfileDirect(LoomDMEProfileBoth):
     """Direct packed output vs the first packed layout, with formal rank replication."""
     model_name = 'LoomDMEProfileDirect'
     loom_dme_legacy_projection_layout = False
+    loom_dme_pallas_read = False
 
 
 class LoomDMEProfileControl(TrainStepProfile, LoomFormerMedium):
@@ -23605,6 +23607,8 @@ class LoomDMEProfileControl(TrainStepProfile, LoomFormerMedium):
 
 class LoomDMEProfileROMRead(LoomDMEProfileDirect):
     """Reuse the unchanged RAM read kernel for readonly ROM; paired with Direct."""
+    # code_commit: 5f59847; paired UC1a v5p-8, .620 vs .598 step/s (+3.68%).
+    # Five-step device median 1570.6 vs 1625.6 ms; same-data loss delta <=9.7e-5.
     model_name = 'LoomDMEProfileROMRead'
     loom_dme_pallas_read = True
 

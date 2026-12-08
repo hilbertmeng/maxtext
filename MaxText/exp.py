@@ -23567,6 +23567,8 @@ class LoomFormerMediumDME16G3Fused(LoomFormerMediumDME16G6Fused):
     Read/write kernels and all per-layer ROM ports remain unchanged.
     """
     # ledger only: codex/loom-medium-dme; runtime source 6fb21a7 in the DME worktree.
+    # code_commit: 6fb21a7; UC1a v5p-16/dme16g3-1209; startup median .5905 step/s.
+    # +3.23% vs G6's .572 at matched batch/health settings (unpaired).
     model_name = 'LoomFormerMediumDME16G3Fused'
     loom_dme_groups = 3
     base_mlp_dim = 2391

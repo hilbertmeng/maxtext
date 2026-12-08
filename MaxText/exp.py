@@ -23619,6 +23619,8 @@ class LoomDMEProfileROMRead(LoomDMEProfileDirect):
     Implementation: codex/loom-medium-dme, loom-medium-dme/maxtext worktree.
     Reuses the existing read primitive without ROM MShift or MNorm.
     """
+    # code_commit: 5f59847; paired UC1a v5p-8, .620 vs .598 step/s (+3.68%).
+    # Five-step device median 1570.6 vs 1625.6 ms; same-data loss delta <=9.7e-5.
     model_name = 'LoomDMEProfileROMRead'
     loom_dme_pallas_read = True
 

@@ -201,3 +201,41 @@ one VM/zone; repeat the entire matrix after a cross-zone failure. EW4b does
 not enter formal-training recovery defaults. The profile controller records
 allocation, first verified trace and cleanup in `profile-operation.json`.
 Formal training remains owned by the separate registry/group controller.
+
+## Why the first packed version regressed
+
+Same-VM timing is a real steady regression: old336–399 median.550 step/s,
+packed20–99 median.529, with matched batch/remat/health settings. A lower
+number of source projections does not establish their contribution to total
+step time. The prediction of recovering almost the entire DME penalty was
+unsupported: ROM contraction, vocabulary payload, dense Adam updates on the
+additional363M parameters and read activation traffic remain in both versions.
+Those shared costs explain the overly optimistic speed prediction; they do
+**not** explain the additional packed-vs-original regression.
+
+The optimized HLO confirms fewer convolution definitions984->606, but more
+copy definitions1360->1523, and a compiler allocation increase35.53->35.94GiB.
+These are static graph definitions/allocation reports, not kernel timings or
+per-step traffic. All computations in these dumps are reachable. New backward
+split/reshape copies of `[16,4096,16,16]` and `[16,4096,256]` occur in the ROM
+projection path. The generic `_fused_x_projections` returned split per-arm
+activations, which `dme_reads` immediately concatenated again. This unnecessary
+round trip is a concrete candidate for avoidable layout work. Direct packed
+projection now keeps gate/up outputs packed and adds a packed bias once;
+parameter shapes and the mathematical model are unchanged. Validate complete
+FP32/BF16 gradients and inspect its compiled layout before accepting a speedup.
+
+The earlier suggestion that a single lookup lost overlap with layer execution
+is **not supported by the actual forward schedule**. In the original HLO,
+all six vocabulary lookups finish before the first layer scan (schedule
+positions2637–2754 vs first scan2807); the packed lookup likewise precedes
+its first scan. Therefore do not attribute the slowdown to sequential
+per-segment lookup overlap that the compiler was not actually executing.
+There may still be differences within embedding/gradient/optimizer scheduling,
+which require measured traces rather than source-order inference.
+
+Reproduce the static evidence using `analyze_copy_regression.py`,
+`analyze_entry_schedule.py` and `analyze_reachable_hlo.py` in the diagnostic
+artifact directory. The five-arm physical-factorial profile remains queued;
+it is needed to separate projection packing from table packing and to assign
+milliseconds to the remaining costs. No measured attribution is claimed yet.

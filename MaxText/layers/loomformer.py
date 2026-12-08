@@ -740,18 +740,34 @@ class LoomMHA(nn.Module):
         for arm in ("o", "v", "q", "k"):
           getattr(self, f"dme_read_{arm}").raw_ports(x, xr)
       params = self.variables["params"]
+      def kernel(path):
+        return jnp.asarray(nn.meta.unbox(loom_pallas._lookup_subtree(params, path)["kernel"]), cfg.dtype)
+
+      def project_packed(inputs, paths):
+        # Keep the packed output intact. The generic projection helper splits
+        # every arm, forcing dme_reads to concatenate the same activations back
+        # together and adding reverse-pass layout conversions.
+        weights = tuple(kernel(path).reshape(inputs.shape[-1], -1) for path in paths)
+        return jax.lax.dot_general(
+            jnp.asarray(inputs, cfg.dtype), jnp.concatenate(weights, axis=1),
+            (((inputs.ndim - 1,), (0,)), ((), ())),
+            precision=jax.lax.Precision(cfg.matmul_precision),
+        )
+
       gate_paths = tuple((f"dme_read_{a}", name) for name in ("W_rg", "W_rg_bar") for a in arms)
-      gates = loom_pallas._fused_x_projections(x, params, gate_paths, cfg.dtype, cfg.matmul_precision)
+      gates = project_packed(x, gate_paths)
       up_paths = tuple((f"dme_read_{a}", "W_r2") for a in arms)
-      addresses = loom_pallas._fused_x_projections(xr, params, up_paths, cfg.dtype, cfg.matmul_precision)
+      addresses = project_packed(xr, up_paths)
     if lc.loom_dme_fuse_projections:
-      raw = jnp.concatenate(tuple(addresses[(f"dme_read_{a}", "W_r2")] for a in arms), axis=-2)
-      dyn_logits = jnp.concatenate(tuple(
-          gates[(f"dme_read_{a}", "W_rg")] + jnp.asarray(getattr(self, f"dme_read_{a}").b_rg, cfg.dtype)
-          for a in arms), axis=-1)
-      stat_logits = jnp.concatenate(tuple(
-          gates[(f"dme_read_{a}", "W_rg_bar")] + jnp.asarray(getattr(self, f"dme_read_{a}").b_rg_bar, cfg.dtype)
-          for a in arms), axis=-1)
+      bias = jnp.concatenate(tuple(jnp.asarray(nn.meta.unbox(
+          loom_pallas._lookup_subtree(params, path)["bias"]), cfg.dtype).reshape(-1)
+          for path in up_paths))
+      raw = (addresses + bias).reshape(x.shape[:-1] + (4 * cfg.num_query_heads, lc.loom_dme_slots))
+      gate_width = 4 * cfg.num_query_heads
+      dyn_logits = gates[..., :gate_width] + jnp.concatenate(tuple(
+          jnp.asarray(getattr(self, f"dme_read_{a}").b_rg, cfg.dtype) for a in arms))
+      stat_logits = gates[..., gate_width:] + jnp.concatenate(tuple(
+          jnp.asarray(getattr(self, f"dme_read_{a}").b_rg_bar, cfg.dtype) for a in arms))
       q_bar = jnp.concatenate(tuple(jnp.asarray(getattr(self, f"dme_read_{a}").q_bar, matrix.dtype)
                                      for a in arms), axis=-2)
       dynamic = lc.loom_read_key_scale * jax.nn.sigmoid(dyn_logits)[..., None] * rms_norm_unit(raw, lc.loom_read_key_eps)

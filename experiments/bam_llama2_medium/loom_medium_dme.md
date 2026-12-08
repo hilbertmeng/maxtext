@@ -262,3 +262,14 @@ The existing five-arm D6 matrix keeps its explicit old AOT URIs. A sixth arm,
 Bet: candidate throughput/first-packed throughput1.02. Formal training remains
 at3a3743bf until measured evidence supports a handoff. Full analysis and
 counts are in diagnostic `performance-diagnosis.json`.
+
+Later same-worker timing confirms the regression is not startup warmup. Using
+only event files from worker identity214802bd, common steps320–399 (eight
+10-step samples) have median1.817802s original vs1.893167s first-packed:
++75.37ms/step, throughput-.03981. Wall-time slopes independently give.54882
+vs.52583 step/s. First-packed200–399 remains near.52827 step/s instead of
+recovering toward the original. Saved `paired-timing-tb-summary.json` records
+exact windows and event files. This runtime's legacy `perf/step_time_seconds`
+actually stores rounded steps/s; exact seconds were reconstructed from
+`perf/per_device_tflops / perf/per_device_tflops_per_sec`, then checked against
+TB wall timestamps. Preserve these units when reusing the data.

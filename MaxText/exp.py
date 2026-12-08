@@ -23560,6 +23560,9 @@ class LoomDMEProfileUnfused(TrainStepProfile, LoomFormerMediumDME16G6):
     learning_rate_schedule_steps = 13500
     record_training_health_metrics = True
     record_internal_nn_metrics = False
+    # Match formal v5p-16's resolved policy; auto would shard R256 on v5p-8.
+    loom_replicate_rank_up = 'true'
+    loom_dme_legacy_projection_layout = True
     compare_runs = []
 
 
@@ -23576,6 +23579,23 @@ class LoomDMEProfileTables(LoomDMEProfileUnfused):
 class LoomDMEProfileBoth(LoomDMEProfilePorts):
     model_name = 'LoomDMEProfileBoth'
     loom_dme_fuse_tables = True
+
+
+class LoomDMEProfileDirect(LoomDMEProfileBoth):
+    """Direct packed output vs the first packed layout, with formal rank replication."""
+    model_name = 'LoomDMEProfileDirect'
+    loom_dme_legacy_projection_layout = False
+
+
+class LoomDMEProfileControl(TrainStepProfile, LoomFormerMedium):
+    """Clean Loom control with the same resolved implementation policy as formal training."""
+    model_name = 'LoomDMEProfileControl'
+    steps = 13500
+    learning_rate_schedule_steps = 13500
+    record_training_health_metrics = True
+    record_internal_nn_metrics = False
+    loom_replicate_rank_up = 'true'
+    compare_runs = []
 
 
 class LoomFormerMediumMHAHeadGate(LoomFormerMedium):

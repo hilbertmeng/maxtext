@@ -273,3 +273,17 @@ exact windows and event files. This runtime's legacy `perf/step_time_seconds`
 actually stores rounded steps/s; exact seconds were reconstructed from
 `perf/per_device_tflops / perf/per_device_tflops_per_sec`, then checked against
 TB wall timestamps. Preserve these units when reusing the data.
+
+The first physical attempt retained complete clean-control and unfused traces on
+worker0b14dafe, then lost its spot VM during the ports arm. Both complete traces
+resolve rank-up replication to false (FS4); formal v5p-16 resolves it to true
+(FS8). Their internal DME-overhead comparison is valid, but they do not isolate
+the formal first-packed regression. Corrected profile classes force the formal
+replication policy. Run legacy Both vs Direct first, then Unfused/Ports/Tables/
+Control on the same VM. No formal model/parameter change is made by these controls.
+CPU gate: four tests including complete FP32/BF16 gradients for both layouts,
+Adam state updates and resolved replication-policy checks pass (178.8s).
+The retained raw traces have >99.8% exclusive-step coverage: parent1217ms,
+unfused1637ms; estimated leaf operand/result traffic314GB vs619GB per core/step.
+These are profiler estimates rather than physical HBM counters. Same-policy
+legacy/direct measurements remain required before switching formal training.

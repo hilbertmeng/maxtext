@@ -1,6 +1,8 @@
 """Packed ROM optimizations: same model/gradients, one gather/scatter, three dots."""
 import copy
 import dataclasses
+import itertools
+from types import SimpleNamespace
 from pathlib import Path
 import tempfile
 import unittest
@@ -105,10 +107,10 @@ class DMEFusionTest(unittest.TestCase):
           np.testing.assert_allclose(a,b,rtol=1e-6,atol=1e-8)
 
   def test_three_dots_per_reader_and_all_parameter_gradients(self):
-    for dtype in ('float32','bfloat16'):
-      with self.subTest(dtype=dtype):
+    for dtype,legacy in itertools.product(('float32','bfloat16'),(False,True)):
+      with self.subTest(dtype=dtype,legacy=legacy):
         cfg=self.cfg('base_num_decoder_layers=2',f'dtype={dtype}')
-        opt_cfg=self.cfg('base_num_decoder_layers=2',f'dtype={dtype}','loom_dme_fuse_projections=True','loom_dme_fuse_tables=True','loom_pallas=True')
+        opt_cfg=self.cfg('base_num_decoder_layers=2',f'dtype={dtype}','loom_dme_fuse_projections=True','loom_dme_fuse_tables=True','loom_pallas=True',f'loom_dme_legacy_projection_layout={legacy}','loom_replicate_rank_up=true')
         model,mesh=_make_model_and_mesh(cfg);optimized,_=_make_model_and_mesh(opt_cfg)
         tok,pos,seg=self.batch()
         with mesh,part.axis_rules(cfg.logical_axis_rules):
@@ -143,6 +145,22 @@ class DMEFusionTest(unittest.TestCase):
           jaxpr=jax.make_jaxpr(lambda p:mha.apply({'params':p},E,x,xr,method=mha.dme_reads))(reader_params)
           names=primitives(jaxpr)
           self.assertEqual(names.count('dot_general'),3,names)
+
+
+  def test_profiles_match_formal_rank_replication(self):
+    cfg=_init_cfg(self.tmp.name,['exp_name=LoomFormerMediumDME16G6Fused','per_device_batch_size=1','max_target_length=128'])
+    lc=lf.LoomConfig.from_config(cfg)
+    mesh8=SimpleNamespace(shape={'fsdp':8});mesh4=SimpleNamespace(shape={'fsdp':4})
+    self.assertTrue(lf.replicate_rank_up(lc,16,18,mesh8,256))
+    self.assertFalse(lf.replicate_rank_up(lc,16,18,mesh4,256))
+    for name in ('LoomDMEProfileBoth','LoomDMEProfileDirect','LoomDMEProfileUnfused',
+                 'LoomDMEProfilePorts','LoomDMEProfileTables','LoomDMEProfileControl'):
+      with self.subTest(profile=name):
+        cfg=_init_cfg(self.tmp.name,[f'exp_name={name}','per_device_batch_size=1','max_target_length=128'])
+        lc=lf.LoomConfig.from_config(cfg)
+        self.assertTrue(lf.replicate_rank_up(lc,16,18,mesh4,256))
+        self.assertTrue(cfg.record_training_health_metrics)
+        self.assertFalse(cfg.record_internal_nn_metrics)
 
 
 if __name__=='__main__':unittest.main()

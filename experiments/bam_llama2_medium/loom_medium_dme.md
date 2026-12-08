@@ -7,9 +7,11 @@ increasing its dense active parameter budget? This tests capacity outside the
 working RAM, independently reweighted by the context at each depth segment.
 
 Runtime worktree `/home/xd/.codex/worktrees/loom-medium-dme/maxtext`, branch
-`codex/loom-medium-dme`, RUN/class `LoomFormerMediumDME16G6`. Main retains only
-the experimental ledger until this implementation is validated. Base is current
-main `ff5c69e2`, including the current TB rotation, checkpoint and orchestration
+`codex/loom-medium-dme`, formal RUN/class `LoomFormerMediumDME16G6Fused`.
+The original `LoomFormerMediumDME16G6` is the paused, six-table timing control.
+Main retains the experimental ledger and report; model implementation stays
+in this worktree. The branch started from main `ff5c69e2`, including TB
+rotation, checkpoint and orchestration
 infrastructure; no historical training infrastructure is frozen.
 
 Parent: `LoomFormerMedium` (completed runtime `a78f415a`, 13,500 updates).
@@ -18,9 +20,11 @@ SwiGLU, no QKNorm, no head gate/DC, full remat and tuned Splash/Pallas RAM.
 Same original training data, seed9876, optimizer and schedule, T4096,
 global128 (per-device16 on eight chips), 13,500 steps = 7,077,888,000 tokens.
 
-Six independent ROM tables, each logical `[50432,16,75]`, are looked up once
-on entry to each consecutive three-layer segment. Physical `[50432,1200]`
-storage reuses embedding FSDP axes and avoids sharding a width75 axis.
+Six independent logical ROM tables `[50432,16,75]` serve consecutive
+three-layer segments. The optimized formal RUN stores one `[50432,7200]`
+parameter and looks it up once before the layer loop; each segment slices
+its own table and computes context gates at entry. Storage reuses embedding
+FSDP axes and avoids sharding a width75 axis.
 Segment0 uses whole-matrix RMSNorm; subsequent segments sigmoid-gate each row
 using a context query W_c and independent no-decay, zero-init b_w[16], then
 whole-matrix RMSNorm. ROM is never shifted or written. Segment0–4 scan three
@@ -238,7 +242,7 @@ retain the validated, compatible repair for the in-flight training RUN.
 
 ## Formal hot handoff and reproduction
 
-Current formal RUN is `LoomFormerMediumDME16G6Fused`, runtime
+The first compatible handoff of `LoomFormerMediumDME16G6Fused` used
 `8e81f50642925cb20b97711c3c36f047188cc883` (same branch/worktree), on retained
 v5p-16 `xd-v5p-16-311567-maxtext`. The repair changes no parameters, optimizer,
 initialization recipe, FFN width, schedule or low-level Pallas kernel. Prefetch
@@ -329,5 +333,30 @@ Both traces and logs are durable under the5f59847/dmeromread prefix alongside
 the earlier physical profiles. All three new diagnostic resources were
 verified absent. `rom-read-comparison.json`, `rom-all-device-durations.json`
 and `rom-profile-operation.json` retain the pair and release receipts. This
-closed speed diagnosis supports the compatible formal option at e163fe2;
-the same-RUN handoff remains gated on its v5p-16 AOT and overlapping replay.
+closed speed diagnosis supported the compatible formal option at e163fe2.
+
+
+## Formal fused-ROM handoff
+
+Active runtime: `e163fe2fb6072a5d1c88e51fbb3b1a5d516f2504`, same RUN and
+v5p-16/311567 in UC1a. Both workers prefetched and CRC-verified the new AOT
+while8e81f50 continued training. Old final checkpoint3086 is retained; root
+data cursor was pinned to committed checkpoint3000, with the original cursor
+backed up. The new worker restored3000 and its actual FIRST_STEP was3001.
+
+The same-state/batch3001-3040 replay has mean loss difference+4.375e-6,
+maximum absolute difference9.4e-5, first-five maximum2.7e-5, and equal valid
+token weights at every step. Stable3021-3040 median throughput improves
+.554 ->.572 step/s (+3.25%), consistent with the smaller-topology profile.
+New periodic checkpoint3200 and its data cursor are committed and verified.
+These receipts validate the implementation transition; architecture-quality
+reports still use the clean Loom parent and the original4k calendar.
+
+AOT (append `.manifest.json`):
+`gs://newproject-1-llm_base_models_us-central1/log/compiled_trainsteps/e163fe2/jax081-i0ae3f58-c91425eb/v5p-16/s13500/LoomFormerMediumDME16G6Fused.pickle`.
+Local replay/cursor/ownership receipts: `rom-handoff-receipts/`,
+`rom-handoff-overlap-comparison.json`, `rom-handoff-final-verification.json`,
+`rom-post-switch-cursor.json` under the task root. The reusable parser is
+`experiments/bam_llama2_medium/compare_train_replay.py OLD.log NEW.log
+--anchor 3000 --count 40 --output RESULT.json`. It rejects missing post-anchor
+steps, an incorrect first resumed step and mismatched batch token weights.

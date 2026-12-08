@@ -239,3 +239,26 @@ Reproduce the static evidence using `analyze_copy_regression.py`,
 artifact directory. The five-arm physical-factorial profile remains queued;
 it is needed to separate projection packing from table packing and to assign
 milliseconds to the remaining costs. No measured attribution is claimed yet.
+
+Direct-packed candidate `8e81f506` passes the three existing packing tests
+(formal parameter budget, FP32/BF16 complete-model gradients and Adam state
+updates,119.3s). Its optimized graph removes the56 targeted reverse split/
+reshape copy definitions; overall copies1523->1436. Compiler allocation is
+38,583,692,664 bytes, essentially unchanged from38,586,492,280; the summed
+logical sizes of static copy definitions do not fall. Therefore the source
+simplification is validated, but its speed benefit remains unmeasured.
+
+The eight ROM gate projections account for5,529,600 forward FLOPs/token
+(about.6% of total); all gate+address projections account for14,966,784
+(about1.6%). Original address projections are already256x256, so128-wide
+output alignment was not missing there. These facts constrain the plausibility
+of recovering the entire~420ms penalty just through projection packing.
+
+Candidate v5p-16 and paired-profile v5p-8 AOTs are ready under
+`8e81f50/jax081-i0ae3f58-c91425eb`; the new compiler-wrapper fingerprint only
+adds lossless gzip upload transport (GCS stores the original executable bytes).
+The existing five-arm D6 matrix keeps its explicit old AOT URIs. A sixth arm,
+`LoomDMEProfileBoth` at8e81f506, runs on the same VM/zone immediately afterward.
+Bet: candidate throughput/first-packed throughput1.02. Formal training remains
+at3a3743bf until measured evidence supports a handoff. Full analysis and
+counts are in diagnostic `performance-diagnosis.json`.

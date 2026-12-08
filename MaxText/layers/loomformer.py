@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import dataclasses
 import math
+import os
 from typing import Any, Optional
 
 from flax import linen as nn
@@ -21,11 +22,13 @@ import jax
 from jax import lax
 from jax.ad_checkpoint import checkpoint_name
 import jax.numpy as jnp
+import numpy as np
 
 import common_types
 from layers import dc
 from layers import dc_pallas
 from layers import embeddings
+from layers import engram
 from layers import linears
 from layers import loom_pallas
 
@@ -57,6 +60,12 @@ class LoomConfig:
   loom_dme_fuse_tables: bool = False
   loom_dme_legacy_projection_layout: bool = False  # Reproduce the first packed implementation for timing controls.
   loom_dme_pallas_read: bool = False
+  loom_dme_fused_ram_rom: bool = False
+  loom_dme_broadcast_rom: bool = False
+  loom_dme_write_gate: bool = True
+  loom_dme_ngram_slots: int = 0
+  loom_dme_ngram_vocab_mult: int = 2
+  loom_dme_canonical_vocab_path: str = ""
   loom_ffn_m_dim: int = 1128
   loom_last_ffn_x_dim: int = 3904
   loom_pallas: bool = True
@@ -123,13 +132,22 @@ class LoomConfig:
     if type(self.loom_dme_enabled) is not bool:
       raise ValueError("loom_dme_enabled must be bool")
     if any(type(v) is not bool for v in (self.loom_dme_fuse_projections, self.loom_dme_fuse_tables,
-                                       self.loom_dme_legacy_projection_layout, self.loom_dme_pallas_read)):
+                                       self.loom_dme_legacy_projection_layout, self.loom_dme_pallas_read,
+                                       self.loom_dme_fused_ram_rom, self.loom_dme_broadcast_rom,
+                                       self.loom_dme_write_gate)):
       raise ValueError("DME fusion switches must be bool")
     if self.loom_dme_enabled:
       if self.loom_dme_pallas_read and not self.loom_dme_fuse_projections:
         raise ValueError("DME Pallas read requires packed projections")
       if any(type(v) is not int or v <= 0 for v in (self.loom_dme_slots, self.loom_dme_groups)):
         raise ValueError("DME slots and groups must be positive integers")
+      if type(self.loom_dme_ngram_slots) is not int or not (0 <= self.loom_dme_ngram_slots <= self.loom_dme_slots):
+        raise ValueError("loom_dme_ngram_slots must be an integer in [0, loom_dme_slots]")
+      if self.loom_dme_ngram_slots > 0:
+        if self.loom_dme_fuse_tables:
+          raise ValueError("loom_dme_fuse_tables cannot be combined with N-gram DME slots")
+        if type(self.loom_dme_ngram_vocab_mult) is not int or self.loom_dme_ngram_vocab_mult <= 0:
+          raise ValueError("loom_dme_ngram_vocab_mult must be a positive integer")
       if self.loom_backbone != "llama" or self.loom_attention != "splash":
         raise ValueError("Initial DME implementation supports the Llama/Splash Loom backbone")
     if self.rope_overwrite and self.loom_rope_dim > head_dim:
@@ -292,7 +310,8 @@ def strict_causal_attention(query: Array, key: Array, value: Array, segment_ids,
 
 
 def scan_loom_layers(parent_module: nn.Module, cfg: Any, layer_cls: Any, length: int,
-                     name: str, mesh: Any, quant: Any, loom_cfg: LoomConfig):
+                     name: str, mesh: Any, quant: Any, loom_cfg: LoomConfig,
+                     extra_bcast: int = 0):
   """Scan `length` homogeneous dual-stream `(x, M)` Loom layers using MaxText's `param_scan_axis`."""
   initializing = parent_module.is_mutable_collection("params")
   params_spec = cfg.param_scan_axis if initializing else ScanIn(cfg.param_scan_axis)
@@ -309,7 +328,7 @@ def scan_loom_layers(parent_module: nn.Module, cfg: Any, layer_cls: Any, length:
           "params": True,
           "dropout": cfg.enable_dropout,
       },
-      in_axes=(nn.broadcast, nn.broadcast, nn.broadcast),
+      in_axes=(nn.broadcast,) * (3 + extra_bcast),
       length=length,
       unroll=int(getattr(cfg, "scan_layers_unroll", 1)),
       metadata_params={nn.PARTITION_NAME: "layers"},
@@ -506,8 +525,36 @@ class PackedDMEEmbedding(nn.Module):
     return flat.reshape(input_ids.shape + (lc.loom_dme_groups, lc.loom_dme_slots, cfg.head_dim))
 
 
+def _dme_ngram_multipliers(seed: int, segment_idx: int, ngram_size: int) -> np.ndarray:
+  """Deterministic odd uint32 multipliers per (segment, ngram_size) for native 32-bit TPU hashing."""
+  rng = np.random.default_rng(int(seed) + 10007 * int(segment_idx) + 997 * int(ngram_size))
+  return (rng.integers(low=0, high=(1 << 30), size=(ngram_size,), dtype=np.uint32) * np.uint32(2)) + np.uint32(1)
+
+
+def _resolve_repo_asset(rel_or_abs: str) -> str:
+  if os.path.isabs(rel_or_abs) or os.path.exists(rel_or_abs):
+    return rel_or_abs
+  repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+  return os.path.join(repo_root, rel_or_abs)
+
+
+def _dme_shifted_canon_ids(ids_u32: Array, shift: int, segment_ids, positions) -> Array:
+  """Strictly causal, document-boundary-safe shifted canonical token IDs (0 at doc/seq start)."""
+  b, t = ids_u32.shape
+  if t <= shift:
+    return jnp.zeros_like(ids_u32)
+  prev = jnp.concatenate((jnp.zeros((b, shift), jnp.uint32), ids_u32[:, : t - shift]), axis=1)
+  valid = jnp.concatenate((jnp.zeros((b, shift), jnp.bool_), jnp.ones((b, t - shift), jnp.bool_)), axis=1)
+  if segment_ids is not None:
+    prev_seg = jnp.concatenate((segment_ids[:, :shift], segment_ids[:, : t - shift]), axis=1)
+    valid = valid & (segment_ids == prev_seg) & (segment_ids != 0)
+  if positions is not None:
+    valid = valid & (positions >= shift)
+  return jnp.where(valid, prev, jnp.uint32(0))
+
+
 class DeepMatrixEmbedding(nn.Module):
-  """One segment's ROM lookup and optional context-dependent slot reweighting.
+  """One segment's ROM lookup (Unigram and optional canonical Bigram+Trigram hash) and slot gating.
 
   Store [V, slots*d] with the existing embedding sharding axes; its logical
   matrix view is [V, slots, d]. This avoids sharding the odd head width75.
@@ -516,15 +563,51 @@ class DeepMatrixEmbedding(nn.Module):
 
   config: Any
   loom_cfg: LoomConfig
+  segment_idx: int = 0
   contextual: bool = False
 
   def setup(self):
     cfg, lc = self.config, self.loom_cfg
-    if not lc.loom_dme_fuse_tables:
+    uni_slots = lc.loom_dme_slots - lc.loom_dme_ngram_slots
+    ng_slots = lc.loom_dme_ngram_slots
+    if not lc.loom_dme_fuse_tables and uni_slots > 0:
       self.embedding = self.param(
           "embedding",
           nn.with_logical_partitioning(nn.initializers.normal(lc.loom_init_std), ("vocab", "embed")),
-          (cfg.vocab_size, lc.loom_dme_slots * cfg.head_dim), cfg.weight_dtype,
+          (cfg.vocab_size, uni_slots * cfg.head_dim), cfg.weight_dtype,
+      )
+    if ng_slots > 0:
+      tp_degree = max(
+          1,
+          getattr(cfg, "ici_tensor_parallelism", 1)
+          * getattr(cfg, "ici_tensor_transpose_parallelism", 1)
+          * getattr(cfg, "ici_tensor_sequence_parallelism", 1)
+          * getattr(cfg, "ici_autoregressive_parallelism", 1),
+      )
+      base_v = lc.loom_dme_ngram_vocab_mult * cfg.vocab_size
+      self._bi_prime = engram.find_nth_prime_after(base_v - 1, 2 * self.segment_idx)
+      self._tri_prime = engram.find_nth_prime_after(base_v - 1, 2 * self.segment_idx + 1)
+      bi_rows = ((self._bi_prime + tp_degree - 1) // tp_degree) * tp_degree
+      tri_rows = ((self._tri_prime + tp_degree - 1) // tp_degree) * tp_degree
+      seed = int(getattr(cfg, "init_weights_seed", 0))
+      self._bi_mult = jnp.asarray(_dme_ngram_multipliers(seed, self.segment_idx, 2), dtype=jnp.uint32)
+      self._tri_mult = jnp.asarray(_dme_ngram_multipliers(seed, self.segment_idx, 3), dtype=jnp.uint32)
+      if lc.loom_dme_canonical_vocab_path:
+        canon_np = np.load(_resolve_repo_asset(lc.loom_dme_canonical_vocab_path))
+        if canon_np.shape != (cfg.vocab_size,):
+          raise ValueError(f"Canonical vocab map shape {canon_np.shape} != ({cfg.vocab_size},)")
+        self._canon_table = jnp.asarray(canon_np, dtype=jnp.uint32)
+      else:
+        self._canon_table = None
+      self.bigram_embedding = self.param(
+          "bigram_embedding",
+          nn.with_logical_partitioning(nn.initializers.normal(lc.loom_init_std), ("vocab", "embed")),
+          (bi_rows, ng_slots * cfg.head_dim), cfg.weight_dtype,
+      )
+      self.trigram_embedding = self.param(
+          "trigram_embedding",
+          nn.with_logical_partitioning(nn.initializers.normal(lc.loom_init_std), ("vocab", "embed")),
+          (tri_rows, ng_slots * cfg.head_dim), cfg.weight_dtype,
       )
     if self.contextual:
       self.W_c = dense_proj(cfg.head_dim, nn.initializers.normal(lc.loom_init_std),
@@ -532,16 +615,35 @@ class DeepMatrixEmbedding(nn.Module):
       self.b_w = self.param("b_w", nn.with_logical_partitioning(nn.initializers.zeros, (None,)),
                             (lc.loom_dme_slots,), cfg.weight_dtype)
 
-  def __call__(self, input_ids: Array, x: Array, matrix=None) -> Array:
+  def __call__(self, input_ids: Array, x: Array, matrix=None,
+               segment_ids=None, positions=None) -> Array:
     cfg, lc = self.config, self.loom_cfg
     eps = float(cfg.normalization_layer_epsilon)
+    uni_slots = lc.loom_dme_slots - lc.loom_dme_ngram_slots
+    ng_slots = lc.loom_dme_ngram_slots
     if lc.loom_dme_fuse_tables:
       if matrix is None:
         raise ValueError("Packed DME bank requires its pre-looked-up feature slice")
     else:
-      flat = jnp.take(jnp.asarray(self.embedding, cfg.dtype), input_ids, axis=0)
-      flat = nn.with_logical_constraint(flat, ("activation_embed_and_logits_batch", "activation_length", "activation_embed"))
-      matrix = flat.reshape(input_ids.shape + (lc.loom_dme_slots, cfg.head_dim))
+      parts = []
+      if uni_slots > 0:
+        flat = jnp.take(jnp.asarray(self.embedding, cfg.dtype), input_ids, axis=0)
+        flat = nn.with_logical_constraint(flat, ("activation_embed_and_logits_batch", "activation_length", "activation_embed"))
+        parts.append(flat.reshape(input_ids.shape + (uni_slots, cfg.head_dim)))
+      if ng_slots > 0:
+        c0 = self._canon_table[input_ids] if self._canon_table is not None else input_ids.astype(jnp.uint32)
+        c1 = _dme_shifted_canon_ids(c0, 1, segment_ids, positions)
+        c2 = _dme_shifted_canon_ids(c0, 2, segment_ids, positions)
+        h_bi = (((c0 * self._bi_mult[0]) ^ (c1 * self._bi_mult[1])) % jnp.uint32(self._bi_prime)).astype(jnp.int32)
+        h_tri = (((c0 * self._tri_mult[0]) ^ (c1 * self._tri_mult[1]) ^ (c2 * self._tri_mult[2]))
+                 % jnp.uint32(self._tri_prime)).astype(jnp.int32)
+        bi_flat = jnp.take(jnp.asarray(self.bigram_embedding, cfg.dtype), h_bi, axis=0)
+        tri_flat = jnp.take(jnp.asarray(self.trigram_embedding, cfg.dtype), h_tri, axis=0)
+        bi_flat = nn.with_logical_constraint(bi_flat, ("activation_embed_and_logits_batch", "activation_length", "activation_embed"))
+        tri_flat = nn.with_logical_constraint(tri_flat, ("activation_embed_and_logits_batch", "activation_length", "activation_embed"))
+        ng_sum = ((bi_flat.astype(jnp.float32) + tri_flat.astype(jnp.float32)) * (1.0 / math.sqrt(2.0))).astype(cfg.dtype)
+        parts.append(ng_sum.reshape(input_ids.shape + (ng_slots, cfg.head_dim)))
+      matrix = parts[0] if len(parts) == 1 else jnp.concatenate(parts, axis=-2)
     if self.contextual:
       query = rms_norm_unit(self.W_c(rms_norm_unit(x, eps)), eps)
       rows = rms_norm_unit(matrix, eps)
@@ -945,15 +1047,17 @@ class LoomDecoderLayer(nn.Module):
     self.dropout = nn.Dropout(rate=cfg.dropout_rate, broadcast_dims=(-2,))
 
   def __call__(self, carry, decoder_segment_ids, decoder_positions,
-               deterministic: bool = False, model_mode: str = MODEL_MODE_TRAIN):
+               deterministic: bool = False, bcast_E: Optional[Array] = None,
+               model_mode: str = MODEL_MODE_TRAIN):
     del model_mode
     cfg, lc = self.config, self.loom_cfg
     write_here = self.write_M and not self.is_last_layer
-    if lc.loom_dme_enabled:
+    carry_has_e = lc.loom_dme_enabled and not lc.loom_dme_broadcast_rom
+    if carry_has_e:
       x, M, E = carry
     else:
       x, M = carry
-      E = None
+      E = bcast_E if lc.loom_dme_enabled else None
     was_flat = M.ndim == 3
     if was_flat:
       M = M.reshape(x.shape[:2] + (lc.loom_d_k, cfg.head_dim))
@@ -997,7 +1101,7 @@ class LoomDecoderLayer(nn.Module):
           M.reshape(x_out.shape[:2] + (lc.loom_d_k * cfg.head_dim,)),
           ("activation_batch", "activation_norm_length", None),
       )
-    return ((x_out, M, E) if lc.loom_dme_enabled else (x_out, M)), None
+    return ((x_out, M, E) if carry_has_e else (x_out, M)), None
 
 
 class LoomDecoder(nn.Module):
@@ -1040,13 +1144,19 @@ class LoomDecoder(nn.Module):
       if lc.loom_dme_fuse_tables:
         self.dme_embedding = PackedDMEEmbedding(config=cfg, loom_cfg=lc, name="DMEEmbedding")
       self.dme_banks = tuple(
-          DeepMatrixEmbedding(config=cfg, loom_cfg=lc, contextual=(g > 0), name=f"DMEEmbed_{g}")
+          DeepMatrixEmbedding(
+              config=cfg, loom_cfg=lc, segment_idx=g,
+              contextual=(g > 0) and lc.loom_dme_write_gate,
+              name=f"DMEEmbed_{g}",
+          )
           for g in range(lc.loom_dme_groups)
       )
       counts = tuple(segment_size - int(g == lc.loom_dme_groups - 1) for g in range(lc.loom_dme_groups))
+      extra_bcast = int(lc.loom_dme_broadcast_rom)
       if cfg.scan_layers:
         self.dme_segments = tuple(
-            scan_loom_layers(self, cfg, RematLayer, count, f"layers_dme_{g}", self.mesh, self.quant, lc)
+            scan_loom_layers(self, cfg, RematLayer, count, f"layers_dme_{g}", self.mesh, self.quant, lc,
+                             extra_bcast=extra_bcast)
             if count else None for g, count in enumerate(counts)
         )
       else:
@@ -1117,20 +1227,36 @@ class LoomDecoder(nn.Module):
       # One lookup outside every layer/remat/segment loop. Context gating still
       # happens only at each segment entry using its then-current residual.
       E_all = self.dme_embedding(decoder_input_tokens) if self.loom_cfg.loom_dme_fuse_tables else None
+      bcast_rom = self.loom_cfg.loom_dme_broadcast_rom
       for g, bank in enumerate(self.dme_banks):
         # Context and lookup are computed once, before this segment's scan.
-        E = bank(decoder_input_tokens, carry[0], None if E_all is None else E_all[:, :, g])
-        segment_carry = (carry[0], carry[1], E)
-        if cfg.scan_layers:
-          segment = self.dme_segments[g]
-          if segment is not None:
-            segment_carry, _ = segment(segment_carry, *bcast)
+        E = bank(
+            decoder_input_tokens, carry[0], None if E_all is None else E_all[:, :, g],
+            segment_ids=decoder_segment_ids, positions=decoder_positions,
+        )
+        if bcast_rom:
+          seg_args = (*bcast, E)
+          if cfg.scan_layers:
+            segment = self.dme_segments[g]
+            if segment is not None:
+              carry, _ = segment(carry, *seg_args)
+          else:
+            for layer in self.dme_unscanned[g]:
+              carry, _ = layer(carry, *seg_args)
+          if g == len(self.dme_banks) - 1:
+            carry, _ = self.last_layer(carry, *seg_args)
         else:
-          for layer in self.dme_unscanned[g]:
-            segment_carry, _ = layer(segment_carry, *bcast)
-        if g == len(self.dme_banks) - 1:
-          segment_carry, _ = self.last_layer(segment_carry, *bcast)
-        carry = segment_carry[:2]
+          segment_carry = (carry[0], carry[1], E)
+          if cfg.scan_layers:
+            segment = self.dme_segments[g]
+            if segment is not None:
+              segment_carry, _ = segment(segment_carry, *bcast)
+          else:
+            for layer in self.dme_unscanned[g]:
+              segment_carry, _ = layer(segment_carry, *bcast)
+          if g == len(self.dme_banks) - 1:
+            segment_carry, _ = self.last_layer(segment_carry, *bcast)
+          carry = segment_carry[:2]
     elif cfg.scan_layers and cfg.num_decoder_layers > 1:
       carry, _ = self.layers(carry, *bcast)
       carry, _ = self.last_layer(carry, *bcast)

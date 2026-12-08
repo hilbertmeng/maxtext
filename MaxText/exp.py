@@ -23614,6 +23614,78 @@ class LoomDMEProfileROMRead(LoomDMEProfileDirect):
     loom_dme_pallas_read = True
 
 
+class LoomDMEProfileSingleKernel1Table(LoomDMEProfileROMRead):
+    """Single-kernel RAM+ROM Pallas read + broadcast ROM, keeping 1 packed table for hot-switch parity."""
+    model_name = 'LoomDMEProfileSingleKernel1Table'
+    loom_dme_fused_ram_rom = True
+    loom_dme_broadcast_rom = True
+
+
+class LoomDMEProfileFast6Table(LoomDMEProfileSingleKernel1Table):
+    """3-in-1 fast DME: single-kernel RAM+ROM Pallas read + broadcast ROM + 6 separate [50432,1200] tables."""
+    model_name = 'LoomDMEProfileFast6Table'
+    loom_dme_fuse_tables = False
+
+
+class LoomFormerMediumDME16G6Fast(LoomFormerMediumDME16G6):
+    """3-in-1 fast DME runtime on G=6 (single-kernel RAM+ROM Pallas + broadcast ROM + 6 physical tables)."""
+    model_name = 'LoomFormerMediumDME16G6Fast'
+    loom_dme_fuse_projections = True
+    loom_dme_fuse_tables = False
+    loom_dme_fused_ram_rom = True
+    loom_dme_broadcast_rom = True
+    eval_interval = 13500
+    compare_runs = ['LoomFormerMediumDME16G6Fused', 'LoomFormerMedium']
+
+
+class LoomFormerMediumDME16G3Fast(LoomFormerMediumDME16G6Fast):
+    """G=3 (Prelude/Core/Coda, 6 layers/segment): +181,555,200 sparse, FFN_x -119 -> 2391/3785 (dense residual -8,608)."""
+    model_name = 'LoomFormerMediumDME16G3Fast'
+    loom_dme_groups = 3
+    base_mlp_dim = 2391
+    loom_last_ffn_x_dim = 3785
+    compare_runs = ['LoomFormerMediumDME16G6Fused', 'LoomFormerMedium']
+
+
+class LoomFormerMediumDME16G1Fast(LoomFormerMediumDME16G6Fast):
+    """G=1 (1 shared [50432,1200] ROM across all 18 layers): +60,518,400 sparse, FFN_x -116 -> 2394/3788 (dense residual +5,760)."""
+    model_name = 'LoomFormerMediumDME16G1Fast'
+    loom_dme_groups = 1
+    base_mlp_dim = 2394
+    loom_last_ffn_x_dim = 3788
+    compare_runs = ['LoomFormerMediumDME16G3Fast', 'LoomFormerMediumDME16G6Fused', 'LoomFormerMedium']
+
+
+class LoomFormerMediumDME16G3NoWriteGateFast(LoomFormerMediumDME16G3Fast):
+    """G=3 without segment-entry cosine write gate (pure dynamic per-layer read ports): FFN_x -116 -> 2394/3788 (+5,760)."""
+    model_name = 'LoomFormerMediumDME16G3NoWriteGateFast'
+    loom_dme_write_gate = False
+    base_mlp_dim = 2394
+    loom_last_ffn_x_dim = 3788
+    compare_runs = ['LoomFormerMediumDME16G3Fast', 'LoomFormerMediumDME16G6Fused', 'LoomFormerMedium']
+
+
+class LoomFormerMediumDMEv2U8N8G3Fast(LoomFormerMediumDME16G3Fast):
+    """DME v2 on G=3: 8 Unigram slots + 8 canonical Bigram+Trigram multi-hash slots (exact same dense params/FLOPs as G=3)."""
+    model_name = 'LoomFormerMediumDMEv2U8N8G3Fast'
+    loom_dme_ngram_slots = 8
+    loom_dme_ngram_vocab_mult = 2
+    loom_dme_canonical_vocab_path = 'assets/gpt_neox_50432_canonical_ids.npy'
+    compare_runs = ['LoomFormerMediumDME16G3Fast', 'LoomFormerMediumDME16G6Fused', 'LoomFormerMedium']
+
+
+class LoomDMEProfileFastG3v2(TrainStepProfile, LoomFormerMediumDMEv2U8N8G3Fast):
+    """Paired v5p-8 XPlane speed-profile arm for DME v2 (G=3, 8 Unigram + 8 Bigram/Trigram hash)."""
+    model_name = 'LoomDMEProfileFastG3v2'
+    steps = 13500
+    learning_rate_schedule_steps = 13500
+    record_training_health_metrics = True
+    record_internal_nn_metrics = False
+    loom_replicate_rank_up = 'true'
+    eval_interval = 0
+    compare_runs = []
+
+
 class LoomFormerMediumMHAHeadGate(LoomFormerMedium):
     """Query-dependent per-head sigmoid on context output, before the localO sum.
 

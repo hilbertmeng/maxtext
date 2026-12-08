@@ -324,6 +324,12 @@ backward99.70 ->73.91. The complete step saves55.04ms, less than the ROM
 scope saving72.91ms because other lowering/scheduling costs also change.
 The physical bytes-accessed counter decreases571.11 ->479.16GB/step;
 this is the trace counter, not a measured external HBM traffic volume.
+The executed HLO buffer assignments reserve36.397GiB for JAX ROM reads
+and37.149GiB for the Pallas ROM reader (+0.752GiB), with parameter bytes
+unchanged; the increase is temporary heap. These are compiler allocation
+estimates for the paired v5p-8/per-device16/full-remat runs, not measured
+runtime peaks or v5p-16 memory figures. `rom-compiler-memory.json` records
+the trace/HLO hashes and exact byte counts.
 The two arms have identical initial state and batch weights over steps0-25;
 maximum loss difference is9.7e-5. CPU whole-model learned-port checks yield
 FP32 gradient relative L2 below3.7e-7, BF16 .00930, and identical parameter
@@ -414,3 +420,36 @@ fix9389e2bb changes no product/config/kernel file from runtime6fb21a7.
 Receipts: `g3-cpu-gate-provenance.json`, `g3-startup-verification.json` and
 `g3-first-step.log`. Report group `loom-medium-dme-g3-20261209` has a separate
 4k calendar/no reviews; both groups share one native monitoring watcher.
+
+
+## G6 completed result
+
+The fused G6 RUN completed 13,500 steps at2026-12-08 17:37:11 UTC.
+Final checkpoint 13500 and its data cursor match the root cursor (seed 9876,
+global batch 128, two infeed hosts). TensorBoard reports SYNC_OK; all six
+node/queued-resource checks across UE5a/UC1a/EW4b are empty. G3 continues
+on its separate TPU and is not affected by this closeout.
+
+Native common five windows 12.6k-13.4k yield train loss 2.21425432,
+gap -.03445024 vs clean Loom, and MHA-reference gain 1.19790412. The 4k gap
+was -.04075; the 8k gap -.0379302. Absolute advantage gradually narrows while
+the gain multiplier holds around 1.19 from 8k onward. The pre-run terminal
+gap bet -.025 was conservative. This is training-loss evidence at the
+confirmed 7B-token budget, not a held-out generalization measurement.
+
+The measured architecture cost remains +363.11M sparse parameters, +2240
+dense-active parameters, and a leading forward-FLOP estimate +0.28473%.
+Formal validated throughput is ~.572 step/s versus the historical clean
+parent's .717 (-20.2%, unpaired). The small forward-FLOP increase does not
+imply small optimizer, communication, or lookup-backward cost. The original
+throughput bets failed; the matched performance diagnosis above identifies
+the actual costs and the limited 3.68% ROM-kernel improvement. G3 now tests
+benefit retention with half the ROM capacity and longer segment reuse.
+
+Final native report/plot, CP/cursors, lease report and TB receipts are in
+`/data0/xd/bam_diagnostics/loom-medium-dme-20261207/`. The figure is
+`figures/dme-g6-final-20261208-173917-276465.png`. The main registry records
+seven training preemptions/eight READY leases; two additional observed
+preparation-only allocations are distinguished in the regional history.
+The first 1019s lease has unknown endpoint timestamps after registry repair;
+no exact endpoints are inferred.

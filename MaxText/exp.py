@@ -23548,6 +23548,10 @@ class LoomFormerMediumDME16G6Fused(LoomFormerMediumDME16G6):
     """
     # code_commit: e163fe2; UC1a v5p-16/311567, validated ~.572 step/s.
     # Same-state steps3001-3040 vs8e81f50: +3.25% speed, max loss delta9.4e-5.
+    # Completed 13,500; vs clean Loom, gap shrank from -.04075 at 4k to -.03445
+    # over 12.6k-13.4k; MHA-reference gain held ~1.19 from 8k, final five 1.19790.
+    # +363.11M ROM params; dense-active +2240; ~.572 vs clean .717 step/s (-20.2%, unpaired).
+    # Final CP/cursor/TB and all regional node/queue teardown verified; seven preemptions.
     model_name = 'LoomFormerMediumDME16G6Fused'
     loom_dme_fuse_projections = True
     loom_dme_fuse_tables = True

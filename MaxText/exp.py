@@ -23754,6 +23754,7 @@ class LoomFormerMediumDMEv2U8N8G3NoWriteGateFast(LoomFormerMediumDMEv2U8N8G3Fast
     Sparse ROM 454,112,400; ordinary MLP 2394 / last 3787, small MLP 1128.
     Total 886,226,788; dense-active residual +2160 versus clean Loom.
     """
+    # code_commit: 8b86c08; UC1a v5p-16 startup20..59 0.648 step/s; health ON/internal OFF.
     # worktree: /home/xd/.codex/worktrees/loom-medium-dme/maxtext (codex/loom-medium-dme)
     # Pre-run terminal gap vs v2 G3 parent: -.006 [-.012, +.002].
     # Expected v5p-16 speed .650 [.630, .675] step/s versus parent startup .644.
@@ -23771,6 +23772,7 @@ class LoomFormerMediumDMEv2U8N8G6NoWriteGateFast(LoomFormerMediumDMEv2U8N8G6Fast
     Sparse ROM 908,462,400; ordinary MLP 2394 / last 3787, small MLP 1128.
     Total 1,340,576,788; dense-active residual +2160 versus clean Loom.
     """
+    # code_commit: 8b86c08; UC1a v5p-16 startup20..59 0.614 step/s; health ON/internal OFF.
     # worktree: /home/xd/.codex/worktrees/loom-medium-dme/maxtext (codex/loom-medium-dme)
     # Pre-run terminal gap vs v2 G6 parent: -.004 [-.010, +.003].
     # Expected v5p-16 speed .620 [.600, .645] step/s versus parent startup .611.

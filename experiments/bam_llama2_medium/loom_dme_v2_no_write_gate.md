@@ -66,3 +66,14 @@ TPU identities: `xd-v5p-16-dmev2ng-g3-1209-maxtext` (G3) and
 `xd-v5p-16-dmev2ng-g6-1209-maxtext` (G6). These identities must be verified absent
 before submission. The launch receipts live under
 `/data0/xd/bam_diagnostics/loom-medium-dme-20261207/wave3-launch/`.
+
+## Verified startup
+
+Both RUNs loaded their exact8b86c08 AOT and began at actual step0 in UC1a.
+Checkpoint200 committed with cursor checkpoint_step200, global batch128,
+seed9876 and the UC1a TruePile4096 files. Steady startup20..59 medians:
+G3 .648 andG6 .614 step/s, versus parent startup .644/.611 (unpaired leases).
+Pallas fused RAM+ROM, broadcast scan, separate tables, full remat,
+health ON/internal OFF, rotation500 and eval0 were verified from workers.
+No entry W_c/b_w parameters remain; per-layer read gates are preserved.
+Runtime8b86c08 is immutable; later commits only register metadata/docs.

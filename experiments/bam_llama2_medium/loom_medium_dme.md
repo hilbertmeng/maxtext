@@ -324,6 +324,12 @@ backward99.70 ->73.91. The complete step saves55.04ms, less than the ROM
 scope saving72.91ms because other lowering/scheduling costs also change.
 The physical bytes-accessed counter decreases571.11 ->479.16GB/step;
 this is the trace counter, not a measured external HBM traffic volume.
+The executed HLO buffer assignments reserve36.397GiB for JAX ROM reads
+and37.149GiB for the Pallas ROM reader (+0.752GiB), with parameter bytes
+unchanged; the increase is temporary heap. These are compiler allocation
+estimates for the paired v5p-8/per-device16/full-remat runs, not measured
+runtime peaks or v5p-16 memory figures. `rom-compiler-memory.json` records
+the trace/HLO hashes and exact byte counts.
 The two arms have identical initial state and batch weights over steps0-25;
 maximum loss difference is9.7e-5. CPU whole-model learned-port checks yield
 FP32 gradient relative L2 below3.7e-7, BF16 .00930, and identical parameter
@@ -360,3 +366,90 @@ Local replay/cursor/ownership receipts: `rom-handoff-receipts/`,
 `experiments/bam_llama2_medium/compare_train_replay.py OLD.log NEW.log
 --anchor 3000 --count 40 --output RESULT.json`. It rejects missing post-anchor
 steps, an incorrect first resumed step and mismatched batch token weights.
+
+## G3 capacity/segment-sharing experiment
+
+Class/RUN `LoomFormerMediumDME16G3Fused` derives from the current fused G6
+implementation in the same worktree. Each logical bank now serves six layers
+instead of three; the final segment scans five layers plus the explicit last
+layer. This jointly reduces lookup capacity and depth-specific banks; it does
+not isolate sparse parameter count from the degree of depth sharing.
+
+Sparse addition181,555,200 is exactly half G6. Ports still add7,522,560 dense
+parameters, while context projections/biases fall450,080 ->180,032. Repay the
+270,048 saved dense parameters with FFN_x2387 ->2391 in the first17 layers,
+last3781 ->3788: +270,000 parameters. Dense active371,596,020 is48 below G6;
+full total613,669,620, versus795,224,868 for G6. The clean-parent residual is
++2192, consistent with the already accepted G6 integer residual+2240.
+Reproduce: `python3 experiments/bam_llama2_medium/loom_dme_budget.py --groups 3
+--ordinary-width 2391 --last-width 3788`. Leading added forward FLOPs are
+2,695,584/token (+.2840% vs clean), essentially unchanged from G6.
+
+No new Pallas kernel adaptation is needed: each ROM read still receives16x75,
+with the same heads/ports. Group selection and the smaller packed lookup table
+are outside that primitive. FP32/BF16 multi-segment full-gradient checks and
+formal18-layer parameter/scan/WD checks gate launch. Training remains T4096,
+global128/per-device16,13,500 steps, seed9876, full remat, tuned Splash,
+training health enabled/internal metrics disabled, no validation or early stop.
+Source audit against main7ad5da26 finds no divergence in train/max_utils,
+checkpointing, compilation or optimizer infrastructure.
+
+Pre-run bet: G3 retains85% of the DME improvement (range70%-100%), with terminal
+loss approximately+.005 vs G6 (range0 to+.012). Throughput bet .60 step/s
+(range .585-.62), compared with G6's measured ~.572. These bets are preserved
+for final review rather than rewritten after intermediate reports.
+
+Direct baselines are G6 and clean Loom. In addition to ordinary MHA-reference
+multipliers, record ROM benefit retention = (L_clean-L_G3)/(L_clean-L_G6),
+using native gain-ratio support with clean Loom as the explicitly named
+reference. This special retention metric is distinguished from ordinary
+MHA-reference gain multipliers. Report cadence4k, no reviews/early stopping.
+New RUN region policy: UE5a primary/UC1a backup, leaving the older RUN's
+scoped EW4b exception unchanged.
+
+G3 launch verification: runtime6fb21a74ddaa19032d0d5ad024f70691d4dcc33a,
+UC1a v5p-16 `xd-v5p-16-dme16g3-1209-maxtext`, actual FIRST_STEP0. The
+sealed AOT909ad55d0c105598 was loaded; stable20-59 median .5905 step/s,
++3.23% vs G6's validated .572 (unpaired, same topology/batch/health).
+Dense budget/scan checks and summary rotation tests pass. Full native-vs-fused
+FP32 gradient relative L2 is5.80e-7. For BF16, isolate the ROM operation with
+the same Pallas RAM backend:1.810% <the unchanged2% threshold. The initial
+all-native-vs-all-Pallas six-layer comparison had2.514% cumulative error;
+that failed receipt is retained rather than erased. Validation-only oracle
+fix9389e2bb changes no product/config/kernel file from runtime6fb21a7.
+Receipts: `g3-cpu-gate-provenance.json`, `g3-startup-verification.json` and
+`g3-first-step.log`. Report group `loom-medium-dme-g3-20261209` has a separate
+4k calendar/no reviews; both groups share one native monitoring watcher.
+
+
+## G6 completed result
+
+The fused G6 RUN completed 13,500 steps at2026-12-08 17:37:11 UTC.
+Final checkpoint 13500 and its data cursor match the root cursor (seed 9876,
+global batch 128, two infeed hosts). TensorBoard reports SYNC_OK; all six
+node/queued-resource checks across UE5a/UC1a/EW4b are empty. G3 continues
+on its separate TPU and is not affected by this closeout.
+
+Native common five windows 12.6k-13.4k yield train loss 2.21425432,
+gap -.03445024 vs clean Loom, and MHA-reference gain 1.19790412. The 4k gap
+was -.04075; the 8k gap -.0379302. Absolute advantage gradually narrows while
+the gain multiplier holds around 1.19 from 8k onward. The pre-run terminal
+gap bet -.025 was conservative. This is training-loss evidence at the
+confirmed 7B-token budget, not a held-out generalization measurement.
+
+The measured architecture cost remains +363.11M sparse parameters, +2240
+dense-active parameters, and a leading forward-FLOP estimate +0.28473%.
+Formal validated throughput is ~.572 step/s versus the historical clean
+parent's .717 (-20.2%, unpaired). The small forward-FLOP increase does not
+imply small optimizer, communication, or lookup-backward cost. The original
+throughput bets failed; the matched performance diagnosis above identifies
+the actual costs and the limited 3.68% ROM-kernel improvement. G3 now tests
+benefit retention with half the ROM capacity and longer segment reuse.
+
+Final native report/plot, CP/cursors, lease report and TB receipts are in
+`/data0/xd/bam_diagnostics/loom-medium-dme-20261207/`. The figure is
+`figures/dme-g6-final-20261208-173917-276465.png`. The main registry records
+seven training preemptions/eight READY leases; two additional observed
+preparation-only allocations are distinguished in the regional history.
+The first 1019s lease has unknown endpoint timestamps after registry repair;
+no exact endpoints are inferred.

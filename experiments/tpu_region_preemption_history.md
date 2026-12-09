@@ -31,6 +31,11 @@ active leases are censored, and manual migration releases are not preemptions.
 
 | RUN | TPU | Zone | Start UTC | End UTC | End reason | Passive candidates |
 |---|---|---|---|---|---|---|
+| `LoomFormerMediumDME16G6Fused` | v5p-16 (`xd-v5p-16-311567-maxtext`) | `us-central1-a` | 2026-12-07 16:44:07 | 2026-12-07 21:32:44 | resource_switch | UE5a primary; UC1a/EW4b scoped backups; standby50 steps plus committed CP, cap600s |
+| `LoomFormerMediumDME16G6Fused` | v5p-16 (`xd-v5p-16-311567-maxtext`) | `europe-west4-b` | 2026-12-07 21:32:44 | 2026-12-08 06:08:57 | resource_switch | UE5a primary; UC1a/EW4b scoped backups; standby50 steps plus committed CP, cap600s |
+| `LoomFormerMediumDME16G6Fused` | v5p-16 (`xd-v5p-16-311567-maxtext`) | `us-central1-a` | 2026-12-08 06:08:57 | 2026-12-08 13:11:50 | resource_switch | UE5a primary; UC1a/EW4b scoped backups; standby50 steps plus committed CP, cap600s |
+| `LoomFormerMediumDME16G6Fused` | v5p-16 (`xd-v5p-16-311567-maxtext`) | `us-east5-a` | 2026-12-08 13:11:50 | 2026-12-08 13:23:51 | resource_switch; preparation reclaimed before FIRST_STEP; no formal training | UE5a primary; UC1a/EW4b scoped backups; standby50 steps plus committed CP, cap600s |
+| `LoomFormerMediumDME16G6Fused` | v5p-16 (`xd-v5p-16-311567-maxtext`) | `us-central1-a` | 2026-12-08 13:23:51 | 2026-12-08 17:37:11 | completed13,500; CP/cursor/TB/regional teardown verified; P7 | UE5a primary; UC1a/EW4b scoped backups; standby50 steps plus committed CP, cap600s |
 | `LoomDMEPhysicalProfile` | v5p-8 (`xd-v5p-8-dme-phys-1207-ew`) | `europe-west4-b` | 2026-12-07 21:25:07 | 2026-12-07 21:32:11 | preparation reclaimed; no FIRST_STEP; end is internal node-deletion audit time | UC1a/UE5a queues retained; diagnostic only |
 | `LoomDMEPhysicalProfile` | v5p-8 (`xd-v5p-8-dme-phys-1207-ew`) | `europe-west4-b` | 2026-12-08 02:45:10 | 2026-12-08 03:00:42 | two D6 exploratory traces retained; reclaimed during third arm; end is deletion audit time | UC1a/UE5a queues retained; diagnostic only |
 | `LoomDMEPhysicalProfile` | v5p-8 (`xd-v5p-8-dme-phys-1207-uc`) | `us-central1-a` | 2026-12-08 05:40:18 | 2026-12-08 05:47:56 | preparation reclaimed before FIRST_STEP; end is deletion audit time | UE5a/EW4b queues retained; diagnostic only |
@@ -3002,10 +3007,19 @@ active leases are censored, and manual migration releases are not preemptions.
 | `MHAMediumPropHeadGateTruePile` | 2 | `us-central1-a` | 2026-12-07 09:30:25 | 2026-12-07 13:20:18 | 3h49m53s | completed 13,500; teardown verified |
 
 | `LoomDMEPhysicalProfile` | EW1 | `europe-west4-b` | 2026-12-07 21:25:07 | 2026-12-07 21:32:11 | ? | preparation reclaimed; end is node-deletion audit event, exact READY end unavailable |
+| `LoomFormerMediumDME16G6Fused` | 2 | `europe-west4-b` | 2026-12-08 02:33:19 | 2026-12-08 02:39:31 | 06m12s | preempted |
 | `LoomDMEPhysicalProfile` | EW2 | `europe-west4-b` | 2026-12-08 02:45:10 | 2026-12-08 03:00:42 | ? | preempted during third exploratory arm; two traces retained; exact READY end unavailable |
 | `LoomDMEPhysicalProfile` | UC1 | `us-central1-a` | 2026-12-08 05:40:18 | 2026-12-08 05:47:56 | ? | preparation reclaimed before FIRST_STEP; end is deletion audit event, exact READY end unavailable |
 | `LoomDMEPhysicalProfile` | UC2 | `us-central1-a` | 2026-12-08 06:18:01 | 2026-12-08 06:39:45 | 21m44s observed | six matched profiles complete; observed READY-to-manual-release request, not physical deletion latency |
+| `LoomFormerMediumDME16G6Fused` | 3 | `us-central1-a` | 2026-12-08 06:20:29 | 2026-12-08 06:56:34 | 36m05s | preempted |
+| `LoomFormerMediumDME16G6Fused` | 4 | `us-central1-a` | 2026-12-08 06:57:03 | 2026-12-08 07:42:33 | 45m30s | preempted |
 | `LoomDMEROMReadProfile` | UC1 | `us-central1-a` | 2026-12-08 10:07:07 | 2026-12-08 10:16:49 | 9m42s observed | matched ROM pair complete; observed READY-to-manual-release request; no preemption |
+| `LoomFormerMediumDME16G6Fused` | 5 | `us-central1-a` | 2026-12-08 10:08:04 | 2026-12-08 13:02:49 | 2h54m45s | preempted |
+| `LoomFormerMediumDME16G6Fused` | prep-UE | `us-east5-a` | 2026-12-08 13:11:52 | 2026-12-08 13:13:29 | observed endpoints only | service reclaimed before FIRST_STEP; not included in native training-preemption count |
+| `LoomFormerMediumDME16G6Fused` | 6 | `us-central1-a` | 2026-12-08 13:23:53 | 2026-12-08 15:21:24 | 1h57m31s | preempted |
+| `LoomFormerMediumDME16G6Fused` | 7 | `us-central1-a` | 2026-12-08 15:34:15 | 2026-12-08 15:47:32 | 13m17s | preempted |
+| `LoomFormerMediumDME16G6Fused` | prep-UC | `us-central1-a` | 2026-12-08 16:08:29 | 2026-12-08 16:10:39 | observed endpoints only | service reclaimed before FIRST_STEP; not included in native training-preemption count |
+| `LoomFormerMediumDME16G6Fused` | 8 | `us-central1-a` | 2026-12-08 16:37:58 | 2026-12-08 17:37:11 | 59m13s | completed13,500; not a preemption; teardown verified |
 
 ### Medium depth-family MHA12 resource closeout (2026-11-13)
 
@@ -3134,3 +3148,27 @@ retained. Two CPU AOTs were compiled concurrently with disjoint CPU sets,
 and uploaded before profiling. These diagnostic results do not change
 formal region defaults. Source audit/creator logs and complete lifecycle
 receipts: `loom-medium-dme-20261207/rom-diagnostic-resource-lifecycles.json`.
+
+
+### DME G6 formal closeout (2026-12-08)
+
+`LoomFormerMediumDME16G6Fused` completed 13,500 on v5p-16/311567.
+Assignment path UC1a -> EW4b -> UC1a -> UE5a -> UC1a includes queueing
+and preparation; actual verified formal training used UC1a and EW4b.
+The brief UE5a allocation 13:11:52-13:13:29 and UC1a allocation
+16:08:29-16:10:39 never reached FIRST_STEP; both were service-reclaimed
+and are separated from seven native training preemptions/eight leases.
+No endpoints or durations are invented for unobserved passive allocations.
+The first native lease lost exact endpoints during the documented registry
+repair, but its 1019s observed duration is preserved below.
+
+| RUN | Native lease | Zone | Start UTC | End UTC | Duration | Reason |
+|---|---|---|---|---|---|---|
+| `LoomFormerMediumDME16G6Fused` | 1 | `us-central1-a` | ? | ? | 16m59s | preempted; endpoint observations unavailable; predates native lease2 |
+
+All node/queue pairs in UE5a/UC1a/EW4b were independently empty after
+auto-train cleanup. G3's distinct TPU is retained and training. Final
+checkpoint 13500/root cursor agree; TB SYNC_OK. Source registries, full
+lease report, short-allocation evidence and closeout receipts are under
+`/data0/xd/bam_diagnostics/loom-medium-dme-20261207/`. Scoped EW4b
+participation does not change the global UE5a-primary/UC1a-backup policy.

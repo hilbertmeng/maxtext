@@ -209,11 +209,13 @@ class DMEFastAndV2Test(unittest.TestCase):
     from experiments.bam_llama2_medium.loom_dme_budget import budget
 
     cases = [
-        ("LoomFormerMediumDME16G6Fast", budget(G=6, e=16, write_gate=True), 5),
-        ("LoomFormerMediumDME16G3Fast", budget(G=3, e=16, write_gate=True), 2),
-        ("LoomFormerMediumDME16G1Fast", budget(G=1, e=16, write_gate=True), 0),
-        ("LoomFormerMediumDME16G3NoWriteGateFast", budget(G=3, e=16, write_gate=False), 0),
-        ("LoomFormerMediumDMEv2U8N8G3Fast", budget(G=3, e=16, write_gate=True, ngram_slots=8, ngram_mult=2), 2),
+        ("LoomFormerMediumDME16G6Fast", budget(groups=6, ordinary_width=2387, last_width=3781, write_gate=True), 5),
+        ("LoomFormerMediumDME16G3Fast", budget(groups=3, ordinary_width=2391, last_width=3788, write_gate=True), 2),
+        ("LoomFormerMediumDME16G1Fast", budget(groups=1, ordinary_width=2394, last_width=3787, write_gate=True), 0),
+        ("LoomFormerMediumDME16G3NoWriteGateFast", budget(groups=3, ordinary_width=2394, last_width=3787, write_gate=False), 0),
+        ("LoomFormerMediumDME16G6NoWriteGateFast", budget(groups=6, ordinary_width=2394, last_width=3787, write_gate=False), 0),
+        ("LoomFormerMediumDMEv2U8N8G3Fast", budget(groups=3, ordinary_width=2391, last_width=3788, write_gate=True, ngram_slots=8, ngram_mult=2), 2),
+        ("LoomFormerMediumDMEv2U8N8G6Fast", budget(groups=6, ordinary_width=2387, last_width=3781, write_gate=True, ngram_slots=8, ngram_mult=2), 5),
     ]
     tok = jnp.ones((1, 128), jnp.int32)
     for exp_name, b_expected, expected_bw in cases:

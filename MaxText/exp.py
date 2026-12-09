@@ -23702,6 +23702,13 @@ class LoomFormerMediumDME16G3NoWriteGateFast(LoomFormerMediumDME16G3Fast):
     (dense active +2,160 vs clean Loom; total 613,669,588).
     """
     # worktree: /data0/xd/loom-medium-dme-fast (branch xd/loom-medium-dme-fast)
+    # Completed 13,500; runtime 5ce619e. v1 entrance gate removed; per-layer reader gates retained.
+    # vs same-G gated parent: gap -0.009008 at 4k -> -0.008128 at 8k -> -0.007225 final;
+    # MHA-reference gain 1.03739 final: absolute benefit narrows, multiplier holds after mid-training.
+    # vs clean Loom: final gap -0.026352, MHA-reference gain 1.15138.
+    # vs gated G6: final gap +0.008099, MHA-reference gain 0.96117; G3 remains worse.
+    # Startup 0.666 step/s on UE5a v5p-16; terminal loss gain exceeds pre-run bet.
+    # CP/cursor/TB and UE5a/UC1a teardown verified; 2 preemptions / 3 READY leases.
     model_name = 'LoomFormerMediumDME16G3NoWriteGateFast'
     loom_dme_write_gate = False
     base_mlp_dim = 2394
@@ -23716,6 +23723,12 @@ class LoomFormerMediumDME16G6NoWriteGateFast(LoomFormerMediumDME16G6Fast):
     (dense active +2,160 vs clean Loom; total 795,224,788).
     """
     # worktree: /data0/xd/loom-medium-dme-fast (branch xd/loom-medium-dme-fast)
+    # Completed 13,500; runtime 5ce619e. v1 entrance gate removed; per-layer reader gates retained.
+    # vs same-G gated parent: gap -0.006647 at 4k -> -0.005169 at 8k -> -0.004469 final;
+    # MHA-reference gain 1.02143 final: absolute benefit narrows, multiplier holds after mid-training.
+    # vs clean Loom: final gap -0.038919, MHA-reference gain 1.22356.
+    # Startup 0.652 step/s on UE5a v5p-16; terminal loss gain exceeds pre-run bet.
+    # CP/cursor/TB and UE5a/UC1a teardown verified; 2 preemptions / 3 READY leases.
     model_name = 'LoomFormerMediumDME16G6NoWriteGateFast'
     loom_dme_write_gate = False
     base_mlp_dim = 2394

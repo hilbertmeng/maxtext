@@ -31,6 +31,10 @@ active leases are censored, and manual migration releases are not preemptions.
 
 | RUN | TPU | Zone | Start UTC | End UTC | End reason | Passive candidates |
 |---|---|---|---|---|---|---|
+| `LoomFormerMediumDME16G3NoWriteGateFast` | v5p-16 (`xd-v5p-16-dmenwg-g3-1209-maxtext`) | `us-east5-a` | 2026-12-09 01:35:26 | 2026-12-09 03:28:39 | resource_switch | UE5a primary; UC1a backup; standby 50 steps plus committed CP, cap 600s |
+| `LoomFormerMediumDME16G3NoWriteGateFast` | v5p-16 (`xd-v5p-16-dmenwg-g3-1209-maxtext`) | `us-central1-a` | 2026-12-09 03:28:39 | 2026-12-09 13:39:48 | completed 13,500; CP/cursor/TB/teardown verified | UE5a primary; UC1a backup; standby 50 steps plus committed CP, cap 600s |
+| `LoomFormerMediumDME16G6NoWriteGateFast` | v5p-16 (`xd-v5p-16-dmenwg-g6-1209-maxtext`) | `us-east5-a` | 2026-12-09 01:35:56 | 2026-12-09 03:43:39 | resource_switch | UE5a primary; UC1a backup; standby 50 steps plus committed CP, cap 600s |
+| `LoomFormerMediumDME16G6NoWriteGateFast` | v5p-16 (`xd-v5p-16-dmenwg-g6-1209-maxtext`) | `us-central1-a` | 2026-12-09 03:43:39 | 2026-12-09 13:44:05 | completed 13,500; CP/cursor/TB/teardown verified | UE5a primary; UC1a backup; standby 50 steps plus committed CP, cap 600s |
 | `LoomFormerMediumDME16G3Fused` | v5p-16 (`xd-v5p-16-dme16g3-1209-maxtext`) | `us-east5-a` | 2026-12-08 15:34:04 | 2026-12-08 16:08:11 | resource_switch | UE5a primary; UC1a backup; standby 50 steps plus committed CP, cap 600s |
 | `LoomFormerMediumDME16G3Fused` | v5p-16 (`xd-v5p-16-dme16g3-1209-maxtext`) | `us-central1-a` | 2026-12-08 16:08:11 | 2026-12-08 20:44:19 | resource_switch | UE5a primary; UC1a backup; standby 50 steps plus committed CP, cap 600s |
 | `LoomFormerMediumDME16G3Fused` | v5p-16 (`xd-v5p-16-dme16g3-1209-maxtext`) | `us-east5-a` | 2026-12-08 20:44:19 | 2026-12-08 22:12:12 | resource_switch | UE5a primary; UC1a backup; standby 50 steps plus committed CP, cap 600s |
@@ -3035,9 +3039,15 @@ active leases are censored, and manual migration releases are not preemptions.
 | `LoomFormerMediumDME16G3Fused` | 5 | `us-central1-a` | 2026-12-09 00:37:45 | 2026-12-09 00:40:19 | 02m34s | preempted |
 | `LoomFormerMediumDME16G3Fused` | 6 | `us-central1-a` | 2026-12-09 00:50:31 | 2026-12-09 00:57:43 | 07m12s | preempted |
 | `LoomFormerMediumDME16G3Fused` | 7 | `us-central1-a` | 2026-12-09 01:26:40 | 2026-12-09 01:32:46 | 06m06s | preempted |
+| `LoomFormerMediumDME16G3NoWriteGateFast` | 1 | `us-east5-a` | 2026-12-09 01:39:16 | 2026-12-09 03:13:57 | 1h34m41s | preempted; correlated five-RUN UE5a reclaim |
+| `LoomFormerMediumDME16G6NoWriteGateFast` | 1 | `us-east5-a` | 2026-12-09 01:41:35 | 2026-12-09 03:14:20 | 1h32m45s | preempted; correlated five-RUN UE5a reclaim |
 | `LoomFormerMediumDME16G3Fused` | 8 | `us-east5-a` | 2026-12-09 01:40:16 | 2026-12-09 03:14:24 | 1h34m08s | preempted; correlated UE5a reclaim affecting five concurrent RUNs |
 | `LoomFormerMediumDME16G3Fused` | 9 | `us-central1-a` | 2026-12-09 03:38:31 | 2026-12-09 04:10:40 | 32m09s | preempted |
+| `LoomFormerMediumDME16G6NoWriteGateFast` | 2 | `us-central1-a` | 2026-12-09 03:43:42 | 2026-12-09 04:10:56 | 27m14s | preempted |
+| `LoomFormerMediumDME16G3NoWriteGateFast` | 2 | `us-central1-a` | 2026-12-09 03:49:59 | 2026-12-09 04:10:57 | 20m58s | preempted |
 | `LoomFormerMediumDME16G3Fused` | 10 | `us-central1-a` | 2026-12-09 09:35:49 | 2026-12-09 10:24:20 | 48m31s | completed 13,500; not a preemption; teardown verified |
+| `LoomFormerMediumDME16G3NoWriteGateFast` | 3 | `us-central1-a` | 2026-12-09 09:36:00 | 2026-12-09 13:39:48 | 4h03m48s | completed 13,500; not a preemption; teardown verified |
+| `LoomFormerMediumDME16G6NoWriteGateFast` | 3 | `us-central1-a` | 2026-12-09 09:35:55 | 2026-12-09 13:44:05 | 4h08m10s | completed 13,500; not a preemption; teardown verified |
 
 ### Medium depth-family MHA12 resource closeout (2026-11-13)
 

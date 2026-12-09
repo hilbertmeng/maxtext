@@ -591,6 +591,8 @@ mlp_compute_multiple: 0 # >0: compute the plain MLP hidden at this multiple via 
 attention_head_major: False # Plain MHA flash training: keep q/k/v and Splash output [B,H,T,D] (no transposes; same math).
 rotary_prefix_matmul: False # Prefix RoPE over the whole head via a signed swap matmul (same values, no lane slices).
 qk_norm: False
+mha_head_gate: False # Query-token sigmoid gate per head, after attention and before W_O.
+mha_head_gate_init_std: 0.006
 bam_qk_norm_after_concat: True # BAM concat-QK: normalize the complete head before partial RoPE; False reproduces standard-arm-only QKNorm.
 bam_pallas_fused_qk_norm: False # v8t: full-head QKNorm (and the Q logit scale) inside the read epilogue; same math.
 bam_pallas_packed_read_keys: False # v8t full-M read: one einsum into the kernel key layout (no split/concat/transpose copies).
@@ -606,9 +608,28 @@ qkv_bias: False
 use_dw_bias: False
 use_dd_bias: False
 dc_share_prepost_dw_hidden: False
+dc_share_all_dw_hidden: False
+dc_dw2_zero_init: False
+dc_hidden_way: 'qk'
 seperate_qk_dw_proj: True
 query_chunk_method: ''
 static_proj: False
+dc_block_q: 512
+dc_block_kv: 512
+dc_block_kv_compute: 256
+dc_bwd_block_q: 512
+dc_bwd_block_kv: 512
+dc_bwd_block_kv_compute: 256
+dc_grouped_block_q: 1024
+dc_grouped_block_kv: 1024
+dc_grouped_block_kv_compute: 512
+dc_grouped_bwd_block_q: 1024
+dc_grouped_bwd_block_kv: 1024
+dc_grouped_bwd_block_kv_compute: 512
+dc_vmem_mib: 96
+dc_use_segment_ids: False
+dc_num_groups: 1
+dc_dynamic_rank: 2
 init_method: '006normal'
 # Empty overrides preserve the existing initialization roles.
 bam_init_method: ''
@@ -799,3 +820,44 @@ bam_attention_write_content_divisor: null
 bam_mlp_write_content_divisor: null
 
 bam_memory_mlp_use_bias: False # Zero-initialized hidden/output biases in the dedicated memory MLP.
+
+# ================================= [loom] =================================
+# Clean LoomFormer / LoomPythia architecture parameters (merged from Caiyun-AI/LoomFormer)
+loom_backbone: 'llama' # 'llama' | 'pythia'
+loom_d_k: 32
+loom_d_r: 256
+loom_rope_dim: 18
+rope_overwrite: False # Loom: replace trailing M-read Q/K coordinates with standard RoPE instead of appending.
+loom_mha_head_gate: False # Token-dependent sigmoid gate on context attention output, before adding localO.
+loom_ffn_m_dim: 1128
+loom_last_ffn_x_dim: 3904
+loom_pallas: True
+loom_splash: True
+loom_splash_seq_minor: null
+loom_splash_ignore_segments: False
+loom_splash_residual_name: ''
+loom_pallas_vmem_mib: 48
+loom_pallas_read_tile: 128
+loom_pallas_read_chunk: 8
+loom_replicate_rank_up: 'auto' # 'auto' | 'true' | 'false'
+loom_flat_m_carry: False
+loom_read_gate_init: 0.05
+loom_static_read_gate_init: 0.99
+loom_write_gate_init: 0.1
+loom_m_shift_init: 0.5
+loom_read_key_scale: 0.1
+loom_read_key_eps: 1.0e-4
+loom_write_eps: null
+loom_embed_write_divisor: null
+loom_qk_scale_dim: 'head_dim' # 'head_dim' | 'qk_dim'
+loom_clone_vo_init: True
+loom_init_std: 0.006
+loom_situ_beta1: 0.0
+loom_situ_beta2: 0.0
+loom_attention: 'splash' # 'splash' | 'dc_flash' | 'dc_ref'
+loom_dc_num_groups: 4
+loom_dc_rank: 1
+loom_dc_qk_norm: False
+loom_dc_fuse_qknorm: True
+loom_dc_share_xr: False
+loom_dc_use_dd: True

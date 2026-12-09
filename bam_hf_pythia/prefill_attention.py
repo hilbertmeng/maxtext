@@ -30,11 +30,13 @@ def _block(acc0, acc1, l_i, m_i, q0, q1, q2, K, V, kbase, vbase, skt, svt, offs_
   if QSPLIT:
     d0 = tl.arange(0, 64)
     d1 = 64 + tl.arange(0, 32)
-    d2 = 96 + tl.arange(0, 16)
     k0 = tl.load(kp + d0[:, None], mask=nmask[None, :], other=0.)
-    k1 = tl.load(kp + d1[:, None], mask=nmask[None, :], other=0.)
-    k2 = tl.load(kp + d2[:, None], mask=nmask[None, :] & (d2[:, None] < DQ), other=0.)
-    s = tl.dot(q0, k0) + tl.dot(q1, k1) + tl.dot(q2, k2)
+    k1 = tl.load(kp + d1[:, None], mask=nmask[None, :] & (d1[:, None] < DQ), other=0.)
+    s = tl.dot(q0, k0) + tl.dot(q1, k1)
+    if DQ > 96:
+      d2 = 96 + tl.arange(0, 16)
+      k2 = tl.load(kp + d2[:, None], mask=nmask[None, :] & (d2[:, None] < DQ), other=0.)
+      s = s + tl.dot(q2, k2)
   else:
     d = tl.arange(0, 128)
     kk = tl.load(kp + d[:, None], mask=nmask[None, :] & (d[:, None] < DQ), other=0.)
@@ -73,10 +75,14 @@ def _strict_causal_kernel(Q, K, V, LO, O, sqb, sqt, sqn, skb, skt, skn, svb, svt
   mmask = offs_m < T
   qp = Q + b * sqb + n * sqn + offs_m[:, None] * sqt
   if QSPLIT:
-    d2 = 96 + tl.arange(0, 16)
+    d1 = 64 + tl.arange(0, 32)
     q0 = tl.load(qp + tl.arange(0, 64)[None, :], mask=mmask[:, None], other=0.)
-    q1 = tl.load(qp + 64 + tl.arange(0, 32)[None, :], mask=mmask[:, None], other=0.)
-    q2 = tl.load(qp + d2[None, :], mask=mmask[:, None] & (d2[None, :] < DQ), other=0.)
+    q1 = tl.load(qp + d1[None, :], mask=mmask[:, None] & (d1[None, :] < DQ), other=0.)
+    if DQ > 96:
+      d2 = 96 + tl.arange(0, 16)
+      q2 = tl.load(qp + d2[None, :], mask=mmask[:, None] & (d2[None, :] < DQ), other=0.)
+    else:
+      q2 = q0
   else:
     d = tl.arange(0, 128)
     q0 = tl.load(qp + d[None, :], mask=mmask[:, None] & (d[None, :] < DQ), other=0.)
@@ -123,7 +129,7 @@ def strict_causal_attention(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor, l
   """q/k [B,T,N,100] (q pre-scaled), v and local_o [B,T,N,80] (same strides); last dims contiguous.
   Returns attention + local_o [B,T,N,80] (BAM o_head)."""
   b, t, n, dq = q.shape
-  assert 96 < dq <= 128 and v.shape[-1] == 80 and q.stride(-1) == k.stride(-1) == v.stride(-1) == 1
+  assert 64 < dq <= 128 and v.shape[-1] == 80 and q.stride(-1) == k.stride(-1) == v.stride(-1) == 1
   assert local_o.stride() == v.stride()
   out = v.new_empty((b, t, n, 80))
   grid = lambda meta: (triton.cdiv(t, meta['BM']), b * n)

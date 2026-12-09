@@ -121,8 +121,8 @@ formal RUN's health settings and schedule.
 - Launch direct TPU smoke/profile runs with `scripts/run_train_smoke.sh EXP RUN [STEPS]` from the
   checked-out commit; do not reconstruct its dataset/output/checkpoint CLI by hand.
 - Run paired matrices through `scripts/run_profile_matrix.sh TPU ZONE COMMIT LABEL EXP...`; it
-  executes an immutable runner snapshot, performs tpu-ag/gcloud preflight, stages all AOT objects,
-  derives the collector's trace count from the schedule, and closes each exact train process.
+  executes an immutable runner snapshot, performs tpu-ag/gcloud and complete-AOT-set preflight,
+  stages each executable immediately before its arm (atomic temporary-file rename), derives the collector's trace count from the schedule, and closes each exact train process.
   Release raced backup resources with `scripts/release_profile_backups.sh MANIFEST TPU ZONE...`;
   it requires a verified target trace. Pull only primary traces with
   `scripts/pull_primary_xplanes.sh GCS_PREFIX LOCAL_DIR`.
@@ -132,6 +132,8 @@ formal RUN's health settings and schedule.
   keep the formal RUN's per-device batch size, sequence length and precision.
   Do not increase per-device batch to preserve global batch on fewer devices;
   record device count and global batch alongside the timings.
+  Match resolved topology-dependent implementation choices as well: an identical `auto`
+  setting can select different replication/layout paths on fewer devices.
   For a large matrix, distribute arms across spot `v5p-8`s;
   one shared control per TPU type is normally sufficient. Re-pair on one VM only for marginal or
   anomalous results. Keep every arm used for a cross-configuration conclusion on one TPU type

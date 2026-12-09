@@ -15,6 +15,7 @@ import max_logging
 import common_types
 from flax.linen.linear import PrecisionLike
 from layers import accelerator
+from layers import dc_pallas
 from layers import quantizations
 
 Dtype = Any
@@ -52,6 +53,7 @@ class DynamicWeightProjection(nn.Module):
   dynamic_w_init: float = None
   dynamic_d_init: float = None
   dynamic_squeeze_ratio: int = None
+  dynamic_rank: Optional[int] = None
   decompose_dynamic_w: bool = True
   dynamic_w_hidden_dim: int = None
   merge_dynamic_w_hidden: bool = False
@@ -78,9 +80,13 @@ class DynamicWeightProjection(nn.Module):
     )
 
     if self.dynamic_w_init is not None:
-      # dynamic_hidden_dim： 2, 生成的参数的inner dim
-      dynamic_hidden_dim = self.num_heads_per_group // self.dynamic_squeeze_ratio \
-        if self.dynamic_squeeze_ratio is not None else 2
+      # dynamic_hidden_dim： 生成的参数的 inner rank I (默认 2)
+      if self.dynamic_rank is not None:
+        dynamic_hidden_dim = int(self.dynamic_rank)
+      elif self.dynamic_squeeze_ratio is not None:
+        dynamic_hidden_dim = self.num_heads_per_group // self.dynamic_squeeze_ratio
+      else:
+        dynamic_hidden_dim = 2
       # '12x4096x1x4x128'  # stage * dim * num_groups * C * K， n_splits is C
       self.dw1 = linears.DenseGeneral(
                         features=(self.num_groups, self.n_splits, self.dynamic_w_hidden_dim) if not self.dc_use_muon else \
@@ -118,9 +124,14 @@ class DynamicWeightProjection(nn.Module):
       
       if self.use_dw_bias:
         assert self.dc_share_prepost_dw_hidden
-        bias_shape = [self.n_splits, I // 2, M] # CIM
-        self.w1_bias =  self.param('w1_bias',nn.with_logical_partitioning(initializers.contant_dense_init(0.0), (None, None, 'kv_heads')), bias_shape, self.weight_dtype)
-        self.w2_bias =  self.param('w2_bias',nn.with_logical_partitioning(initializers.contant_dense_init(0.0), (None, None, 'kv_heads')), bias_shape, self.weight_dtype)
+        if G == 1:
+          bias_shape = [self.n_splits, I // 2, M] # CIM (preserve legacy shape for G=1)
+          bias_axes = (None, None, 'kv_heads')
+        else:
+          bias_shape = [G, self.n_splits, I // 2, M] # GCIM
+          bias_axes = (None, None, None, 'kv_heads')
+        self.w1_bias = self.param('w1_bias', nn.with_logical_partitioning(initializers.contant_dense_init(0.0), bias_axes), bias_shape, self.weight_dtype)
+        self.w2_bias = self.param('w2_bias', nn.with_logical_partitioning(initializers.contant_dense_init(0.0), bias_axes), bias_shape, self.weight_dtype)
   
     if self.dynamic_d_init is not None:
       self.dd = linears.DenseGeneral(
@@ -177,8 +188,10 @@ class DynamicWeightProjection(nn.Module):
         # C: n_split,  K -> M
         w1, w2 = jnp.split(jnp.einsum('BTGCK,GCKIM->BTGCIM', dw_hidden, qkw_kernel), 2, axis=-2)
       if self.use_dw_bias:
-        w1 = w1 + self.w1_bias[None,None,None]
-        w2 = w2 + self.w2_bias[None,None,None]
+        b1 = self.w1_bias[None, None, None] if self.num_groups == 1 else self.w1_bias[None, None]
+        b2 = self.w2_bias[None, None, None] if self.num_groups == 1 else self.w2_bias[None, None]
+        w1 = w1 + b1
+        w2 = w2 + b2
       w1 = self.dw1_norm(w1)
 
       if self.config.dc_w2_norm:
@@ -216,8 +229,10 @@ class DynamicWeightProjection(nn.Module):
         # C: n_split,  K -> M
         w1, w2 = jnp.split(jnp.einsum('BTGCK,GCKIM->BTGCIM', dw_hidden, qkw_kernel), 2, axis=-2)        
       if self.use_dw_bias:
-        w1 = w1 + self.w1_bias[None,None,None]
-        w2 = w2 + self.w2_bias[None,None,None]
+        b1 = self.w1_bias[None, None, None] if self.num_groups == 1 else self.w1_bias[None, None]
+        b2 = self.w2_bias[None, None, None] if self.num_groups == 1 else self.w2_bias[None, None]
+        w1 = w1 + b1
+        w2 = w2 + b2
       w1 = self.dw1_norm(w1)
       pre_qw1, pre_kw1, post_qw1, post_kw1 = unbind(w1, 4, axis=3) # BTG4IM->[BTGIM]*4
       pre_qw2, pre_kw2, post_qw2, post_kw2 = unbind(w2, 4, axis=3)
@@ -332,10 +347,9 @@ class CrossHeadProjection(nn.Module):
     return ret + res
 
   def __call__(self, inputs, qw1 = None, qw2 = None, kw1 = None, kw2 = None, qdd = None, kdd = None):
-    shape = inputs.shape  #  bkgts, k: kv_heads, g: groups
-    assert inputs.shape[1] == self.num_heads
-    # inputs = rearrange(inputs, 'B (G M) T S -> B G M T S', G=self.num_groups)
-    inputs = rearrange(inputs, 'B M G T S -> B G M T S', G=self.num_groups)
+    shape = inputs.shape  # bkgts, k: kv_heads, g: q_heads // kv_heads
+    assert shape[1] * shape[2] == self.num_heads
+    inputs = jnp.reshape(inputs, (shape[0], self.num_groups, self.num_heads_per_group, shape[-2], shape[-1]))
     inputs_label = 'BGMTS'
     out_label = inputs_label.replace('M', 'N') #  BGNTS
     exp = f'{inputs_label},GMN->{out_label}' #  'BGMTS'  GMN   BGNTS
@@ -414,6 +428,8 @@ class AttentionOp(nn.Module):#
   sliding_window_size: int|None = None
   num_kv_heads: int = 0
   kv_quant: Optional[KV_Quant] = None
+  mesh: Optional[Mesh] = None
+  attention_kernel: str = "dot_product_chunk"
 
   def setup(self):
     cfg = self.config
@@ -438,7 +454,8 @@ class AttentionOp(nn.Module):#
       assert self.config.seperate_qk_dw_proj
 
     input_dim = self.num_query_heads * self.head_dim
-    I = 2
+    I = 2 if getattr(cfg, 'dc_dynamic_rank', None) is None else int(cfg.dc_dynamic_rank)
+    assert self.num_query_heads % self.num_groups == 0
     num_heads_per_group = self.num_query_heads // self.num_groups
     dynamic_w_hidden_dim = num_heads_per_group * I * 2
     
@@ -454,7 +471,8 @@ class AttentionOp(nn.Module):#
             input_dim=self.num_query_heads * self.head_dim, 
             dynamic_w_init=math.sqrt(1 / dynamic_w_hidden_dim) * 2 / (num_heads_per_group + I) * 0.01,
             dynamic_d_init=math.sqrt(2 / (input_dim + num_heads_per_group)) * 0.005,
-            dynamic_squeeze_ratio=num_heads_per_group // I,
+            dynamic_squeeze_ratio=max(1, num_heads_per_group // I),
+            dynamic_rank=I,
             dynamic_w_hidden_dim=dynamic_w_hidden_dim,
             precision=self.precision,
             deterministic=self.deterministic,
@@ -470,7 +488,8 @@ class AttentionOp(nn.Module):#
           input_dim=self.num_query_heads * self.head_dim, 
           dynamic_w_init=math.sqrt(1 / dynamic_w_hidden_dim) * 2 / (num_heads_per_group + I) * 0.01,
           dynamic_d_init=math.sqrt(2 / (input_dim + num_heads_per_group)) * 0.005,
-          dynamic_squeeze_ratio=num_heads_per_group // I,
+          dynamic_squeeze_ratio=max(1, num_heads_per_group // I),
+          dynamic_rank=I,
           dynamic_w_hidden_dim=dynamic_w_hidden_dim,
           precision=self.precision,
           deterministic=self.deterministic,
@@ -545,6 +564,31 @@ class AttentionOp(nn.Module):#
               pre_proj_dw_args = self.dyn_w_pre_proj(input_q)
           if hasattr(self, 'dyn_w_post_proj'):
               post_proj_dw_args = self.dyn_w_post_proj(input_kv)    
+
+    is_global_layer = self.sliding_window_size is None or self.sliding_window_size >= query.shape[1]
+    if (
+        self.attention_kernel == "dc_flash"
+        and is_global_layer
+        and query.shape[-2] == key.shape[-2]
+        and cfg.pre_compose
+        and cfg.post_compose
+        and cfg.query_wise
+        and not cfg.key_wise
+        and not cfg.static_proj
+        and model_mode != common_types.MODEL_MODE_AUTOREGRESSIVE
+    ):
+      seg_ids = decoder_segment_ids if getattr(cfg, "dc_use_segment_ids", False) else None
+      outputs = dc_pallas.dc2_flash_attention(
+          query,
+          key,
+          value,
+          (pre_proj_dw_args[0], pre_proj_dw_args[1], pre_proj_dw_args[4]),
+          (post_proj_dw_args[0], post_proj_dw_args[1], post_proj_dw_args[4]),
+          decoder_segment_ids=seg_ids,
+          config=cfg,
+          mesh=self.mesh,
+      )
+      return nn.with_logical_constraint(outputs, ("activation_batch", "activation_length", "heads", "mlp"))
 
     outputs, _, _ = accelerator.QChunk(cfg, self.sliding_window_size, self.kv_quant)(
         query, key, value, decoder_segment_ids, model_mode, eos_sum,

@@ -1141,9 +1141,15 @@ class Attention(nn.Module):
 
   def setup(self):
     if (self.config.pre_compose or self.config.post_compose) \
-      and (self.sliding_window_size < self.config.max_target_length or self.attention_kernel == "dot_product_chunk"):
-      max_logging.log(f'sws: {self.sliding_window_size} use dc chunk-{self.config.query_chunk_size} attn.', debug=self.config.debug)
-      self.attention_op = dc.AttentionOp(self.config, self.quant, self.sliding_window_size)
+      and (self.sliding_window_size < self.config.max_target_length or self.attention_kernel in ("dot_product_chunk", "dc_flash")):
+      max_logging.log(f'sws: {self.sliding_window_size} use dc ({self.attention_kernel}) attn.', debug=self.config.debug)
+      self.attention_op = dc.AttentionOp(
+          self.config,
+          self.quant,
+          self.sliding_window_size,
+          mesh=self.mesh,
+          attention_kernel=self.attention_kernel,
+      )
     else:
       max_logging.log(f'sws: {self.sliding_window_size} use {self.attention_kernel} attn.', debug=self.config.debug)
       self.attention_op = AttentionOp(
@@ -1266,6 +1272,29 @@ class Attention(nn.Module):
     qkv_proj = checkpoint_name(qkv_proj, "qkv_proj")
     query, key, value = qkv_proj[:, :, 0, ...], qkv_proj[:, :, 1, ...], qkv_proj[:, :, 2, ...]
     return query, key, value
+
+  def gate_mha_output(self, inputs_q: Array, out: Array, *, head_major: bool = False) -> Array:
+    """Match Loom's context-output head gate without changing the attention kernel."""
+    if not getattr(self.config, "mha_head_gate", False):
+      return out
+    std = float(self.config.mha_head_gate_init_std)
+    if not math.isfinite(std) or std <= 0:
+      raise ValueError("mha_head_gate_init_std must be finite and positive")
+    init = nn.initializers.normal(std)
+    logits = DenseGeneral(
+        features=self.num_query_heads,
+        axis=-1,
+        kernel_init=lambda key, shape, dtype, *_: init(key, shape, dtype),
+        kernel_axes=("embed", "q_heads"),
+        dtype=self.dtype,
+        weight_dtype=self.weight_dtype,
+        name="mha_head_gate",
+        use_bias=False,
+        quant=self.quant,
+        matmul_precision=self.config.matmul_precision,
+    )(inputs_q)
+    gate = jax.nn.sigmoid(logits)[..., None].astype(out.dtype)
+    return out * (jnp.swapaxes(gate, 1, 2) if head_major else gate)
 
   def out_projection(self, output_dim: int, out: Array, axis=(-2, -1)) -> Array:
     output_init = self.output_kernel_init or self.kernel_init
@@ -1543,6 +1572,7 @@ class Attention(nn.Module):
     print(f'query: {query.shape} key: {key.shape} value: {value.shape}')
     out = self.attention_op(query, key, value, decoder_segment_ids, model_mode, inputs_q, inputs_kv, eos_sum=eos_sum)
 
+    out = self.gate_mha_output(inputs_q, out, head_major=head_major)
     out = nn.with_logical_constraint(out, self.head_major_axis_names if head_major else self.out_axis_names)
 
     # apply output projection,  output dim is set to the input dim.
@@ -1894,6 +1924,15 @@ def _bam_splash_attention(query, key, value, decoder_segment_ids, cfg, mesh, win
 
 RANK_UP_KERNELS = ('W_lq_c8_up', 'W_lk_c8_up', 'W_lv_c8_up', 'W_R_up', 'P_loc_up', 'mlp_address_up')
 RANK_UP_MIN_SHARD_ROWS = 64
+RANK_UP_MAX_REPLICATED_GIB = 2.0
+
+
+def rank_up_replicated_gib(cfg):
+  """Per-chip HBM of fully replicated rank-up kernels: FP32 parameter, gradient and two Adam moments."""
+  heads_v = cfg.num_query_heads * cfg.bam_v
+  per_layer = (4 * cfg.bam_local_full_m_read_bottleneck_dim + cfg.bam_write_v_bottleneck_dim
+               + cfg.bam_mlp_write_address_rank) * heads_v
+  return cfg.num_decoder_layers * per_layer * 16 / 2 ** 30
 
 
 def replicate_rank_up(cfg, mesh, rank):
@@ -1902,13 +1941,16 @@ def replicate_rank_up(cfg, mesh, rank):
   bam_replicate_rank_up True/False forces it; 'auto' replicates when each embed-axis shard would hold
   fewer than RANK_UP_MIN_SHARD_ROWS rank rows: the windowed collective matmuls then run with tiny
   contractions (XL V5 R400-480: v5p-32's 25-30 rows +8-9% step when replicated; v5p-8's 100-120 neutral).
+  'auto' also requires the replicated state to stay within RANK_UP_MAX_REPLICATED_GIB per chip: Pythia
+  2.8B R640 (~3.8 GiB) overflowed v5p-128 HBM at 16/device by 1.54 GB.
   """
   mode = cfg.bam_replicate_rank_up
   if mode != 'auto':
     return bool(mode)
   shards = math.prod(mesh.shape[a] for a in ('fsdp', 'fsdp_transpose', 'sequence', 'tensor_transpose', 'expert')
                      if a in mesh.shape)
-  return shards > 1 and rank / shards < RANK_UP_MIN_SHARD_ROWS
+  return (shards > 1 and rank / shards < RANK_UP_MIN_SHARD_ROWS
+          and rank_up_replicated_gib(cfg) <= RANK_UP_MAX_REPLICATED_GIB)
 
 
 def _update_bam_matrix(M_in, dM, lambda_decay):

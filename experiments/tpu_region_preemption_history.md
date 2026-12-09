@@ -31,6 +31,34 @@ active leases are censored, and manual migration releases are not preemptions.
 
 | RUN | TPU | Zone | Start UTC | End UTC | End reason | Passive candidates |
 |---|---|---|---|---|---|---|
+| `LoomFormerMediumDME16G6Fused` | v5p-16 (`xd-v5p-16-311567-maxtext`) | `us-central1-a` | 2026-12-07 16:44:07 | 2026-12-07 21:32:44 | resource_switch | UE5a primary; UC1a/EW4b scoped backups; standby50 steps plus committed CP, cap600s |
+| `LoomFormerMediumDME16G6Fused` | v5p-16 (`xd-v5p-16-311567-maxtext`) | `europe-west4-b` | 2026-12-07 21:32:44 | 2026-12-08 06:08:57 | resource_switch | UE5a primary; UC1a/EW4b scoped backups; standby50 steps plus committed CP, cap600s |
+| `LoomFormerMediumDME16G6Fused` | v5p-16 (`xd-v5p-16-311567-maxtext`) | `us-central1-a` | 2026-12-08 06:08:57 | 2026-12-08 13:11:50 | resource_switch | UE5a primary; UC1a/EW4b scoped backups; standby50 steps plus committed CP, cap600s |
+| `LoomFormerMediumDME16G6Fused` | v5p-16 (`xd-v5p-16-311567-maxtext`) | `us-east5-a` | 2026-12-08 13:11:50 | 2026-12-08 13:23:51 | resource_switch; preparation reclaimed before FIRST_STEP; no formal training | UE5a primary; UC1a/EW4b scoped backups; standby50 steps plus committed CP, cap600s |
+| `LoomFormerMediumDME16G6Fused` | v5p-16 (`xd-v5p-16-311567-maxtext`) | `us-central1-a` | 2026-12-08 13:23:51 | 2026-12-08 17:37:11 | completed13,500; CP/cursor/TB/regional teardown verified; P7 | UE5a primary; UC1a/EW4b scoped backups; standby50 steps plus committed CP, cap600s |
+| `LoomDMEPhysicalProfile` | v5p-8 (`xd-v5p-8-dme-phys-1207-ew`) | `europe-west4-b` | 2026-12-07 21:25:07 | 2026-12-07 21:32:11 | preparation reclaimed; no FIRST_STEP; end is internal node-deletion audit time | UC1a/UE5a queues retained; diagnostic only |
+| `LoomDMEPhysicalProfile` | v5p-8 (`xd-v5p-8-dme-phys-1207-ew`) | `europe-west4-b` | 2026-12-08 02:45:10 | 2026-12-08 03:00:42 | two D6 exploratory traces retained; reclaimed during third arm; end is deletion audit time | UC1a/UE5a queues retained; diagnostic only |
+| `LoomDMEPhysicalProfile` | v5p-8 (`xd-v5p-8-dme-phys-1207-uc`) | `us-central1-a` | 2026-12-08 05:40:18 | 2026-12-08 05:47:56 | preparation reclaimed before FIRST_STEP; end is deletion audit time | UE5a/EW4b queues retained; diagnostic only |
+| `LoomDMEPhysicalProfile` | v5p-8 (`xd-v5p-8-dme-phys-1207-uc`) | `us-central1-a` | 2026-12-08 06:18:01 | 2026-12-08 06:39:45 | six matched A2 profiles completed; manual release requested; all three node/QR pairs verified absent06:41:53 | passive UE5a/EW4b queues canceled after verified first trace; no formal trainer released |
+| `LoomDMEROMReadProfile` | v5p-8 (`xd-v5p-8-dme-rom-1208-uc`) | `us-central1-a` | 2026-12-08 10:07:07 | 2026-12-08 10:16:49 | matched JAX/Pallas ROM pair complete; manual release; no preemption | UE5a/EW4b stayed queued until first verified trace; all three released10:19 UTC; formal trainer retained |
+| `LoomFormerMediumMHAHeadGate` | v5p-16 (`xd-v5p-16-311565-maxtext`) | `us-east5-a` | 2026-12-07 06:39:23 | 2026-12-07 06:48:29 | queued only; no READY lease or training | UE5a primary; UC1a backup; formal training only in UC1a; EW4b excluded |
+| `LoomFormerMediumMHAHeadGate` | v5p-16 (`xd-v5p-16-311565-maxtext`) | `us-central1-a` | 2026-12-07 06:48:29 | 2026-12-07 12:49:59 | completed 13,500; P1; final CP/cursor/TB/regional teardown verified | UE5a primary; UC1a backup; formal training only in UC1a; EW4b excluded |
+| `MHAMediumPropHeadGateTruePile` | v5p-16 (`xd-v5p-16-311566-maxtext`) | `us-east5-a` | 2026-12-07 07:51:15 | 2026-12-07 08:01:14 | queued only; no READY lease or training | UE5a primary; UC1a backup; formal training only in UC1a; EW4b excluded |
+| `MHAMediumPropHeadGateTruePile` | v5p-16 (`xd-v5p-16-311566-maxtext`) | `us-central1-a` | 2026-12-07 08:01:14 | 2026-12-07 13:20:18 | completed 13,500; P1; final CP/cursor/TB/regional teardown verified | UE5a primary; UC1a backup; formal training only in UC1a; EW4b excluded |
+| `LoomFormerMediumRoPEOverwrite` | v5p-16 (`xd-v5p-16-311564-maxtext`) | `us-east5-a` | 2026-12-01 14:29:57 | 2026-12-01 17:15:59 | resource_switch; P8 | UE5a primary; UC1a backup; EW4b excluded; resumed-progress/CP retention 200 steps, cap 600s |
+| `LoomFormerMediumRoPEOverwrite` | v5p-16 (`xd-v5p-16-311564-maxtext`) | `us-central1-a` | 2026-12-01 17:15:59 | 2026-12-01 18:28:10 | resource_switch; P8 | UE5a primary; UC1a backup; EW4b excluded; resumed-progress/CP retention 200 steps, cap 600s |
+| `LoomFormerMediumRoPEOverwrite` | v5p-16 (`xd-v5p-16-311564-maxtext`) | `us-east5-a` | 2026-12-01 18:28:10 | 2026-12-02 02:50:06 | completed 13,500; CP/cursor/TB/regional teardown verified; P8 | UE5a primary; UC1a backup; EW4b excluded; resumed-progress/CP retention 200 steps, cap 600s |
+| `LoomFormerMedium` | v5p-16 (`xd-v5p-16-311563-maxtext`) | `us-east5-a` | 2026-12-01 01:21:41 | 2026-12-01 06:47:58 | resource_switch; two preemptions; committed resume states retained | UE5a primary; UC1a backup; UC1a selected during second recovery |
+| `LoomFormerMedium` | v5p-16 (`xd-v5p-16-311563-maxtext`) | `us-central1-a` | 2026-12-01 06:47:58 | 2026-12-01 07:26:46 | completed 13,500; CP/cursor/TB/regional teardown verified; P2 | UE5a primary; UC1a active; unused UE5a candidate released after FIRST |
+| `DC2MuddLlama2MediumPropRouterFixedPostNormTruePile` | v5p-16 (`xd-v5p-16-311560-maxtext`) | `us-east5-a` | 2026-11-30 11:38:41 | 2026-11-30 21:55:20 | completed 13,500; CP/cursor/TB/regional teardown verified; P0; retained TPU through numerical recovery | UE5a primary; UC1a backup; no active-zone switch |
+| `DC2MHAMediumPropTruePile` | v5p-16 (`xd-v5p-16-311562-maxtext`) | `us-east5-a` | 2026-11-30 15:21:52 | 2026-11-30 23:28:46 | completed 13,500; CP/cursor/TB/regional teardown verified; P0; retained TPU through full-remat restart | UE5a primary; UC1a backup; no active-zone switch |
+| `LoomFormerMediumDC2G4R1` | v5p-16 (`xd-v5p-16-311561-maxtext`) | `us-east5-a` | 2026-11-30 11:42:14 | 2026-11-30 19:59:38 | completed 13,500; CP/cursor/TB/regional teardown verified; P1 | UE5a primary; UC1a backup; no active-zone switch |
+| `BamMediumPropV5AblationStaticAllWritesNoGateTruePile` | v5p-16 (`xd-v5p-16-311217-maxtext`) | `us-east5-a` | 2026-11-20 12:46:48 | 2026-11-20 12:50:41 | queued-only assignment; no READY lease or training; P8 | UE5a primary; UC1a/EW4b scoped backups; bounded durable-resume candidate retention; global defaults unchanged |
+| `BamMediumPropV5AblationStaticAllWritesNoGateTruePile` | v5p-16 (`xd-v5p-16-311217-maxtext`) | `us-central1-a` | 2026-11-20 12:50:41 | 2026-11-21 01:18:41 | resource_switch; P8 | UE5a primary; UC1a/EW4b scoped backups; bounded durable-resume candidate retention; global defaults unchanged |
+| `BamMediumPropV5AblationStaticAllWritesNoGateTruePile` | v5p-16 (`xd-v5p-16-311217-maxtext`) | `us-east5-a` | 2026-11-21 01:18:41 | 2026-11-21 04:56:29 | resource_switch; P8 | UE5a primary; UC1a/EW4b scoped backups; bounded durable-resume candidate retention; global defaults unchanged |
+| `BamMediumPropV5AblationStaticAllWritesNoGateTruePile` | v5p-16 (`xd-v5p-16-311217-maxtext`) | `us-central1-a` | 2026-11-21 04:56:29 | 2026-11-21 05:37:51 | resource_switch; P8 | UE5a primary; UC1a/EW4b scoped backups; bounded durable-resume candidate retention; global defaults unchanged |
+| `BamMediumPropV5AblationStaticAllWritesNoGateTruePile` | v5p-16 (`xd-v5p-16-311217-maxtext`) | `us-east5-a` | 2026-11-21 05:37:51 | 2026-11-21 05:56:44 | resource_switch; P8 | UE5a primary; UC1a/EW4b scoped backups; bounded durable-resume candidate retention; global defaults unchanged |
+| `BamMediumPropV5AblationStaticAllWritesNoGateTruePile` | v5p-16 (`xd-v5p-16-311217-maxtext`) | `us-central1-a` | 2026-11-21 05:56:44 | 2026-11-21 07:11:04 | completed13,500; CP/cursor/TB/regional teardown verified; P8 | UE5a primary; UC1a/EW4b scoped backups; bounded durable-resume candidate retention; global defaults unchanged |
 | `BamMediumPropV5AblationNoMShiftTruePile` | v5p-16 (`xd-v5p-16-311208-maxtext`) | `us-east5-a` | 2026-11-20 01:54:00 | 2026-11-20 05:20:59 | resource_switch | UE5a primary; UC1a backup; EW4b excluded; accepted queues retained through recovery |
 | `BamMediumPropV5AblationNoMShiftTruePile` | v5p-16 (`xd-v5p-16-311208-maxtext`) | `us-central1-a` | 2026-11-20 05:20:59 | 2026-11-20 10:51:11 | completed 13,500; CP/cursor/TB and regional teardown verified; P5 | UE5a primary; UC1a backup; EW4b excluded; accepted queues retained through recovery |
 | `BamMediumPropV5AblationNoMemoryMLPTruePile` | v5p-16 (`xd-v5p-16-311209-maxtext`) | `us-east5-a` | 2026-11-20 01:53:59 | 2026-11-20 05:20:08 | resource_switch | UE5a primary; UC1a backup; EW4b excluded; accepted queues retained through recovery |
@@ -2399,6 +2427,15 @@ active leases are censored, and manual migration releases are not preemptions.
 | `BamMediumPropV5AblationStaticReadsWritesNoGateNoMShiftTruePile` | 5 | `us-central1-a` | 2026-11-20 08:34:52 | 2026-11-20 11:10:06 | 2h35m14s | clean completion 13,500; verified teardown |
 | `BamMediumPropV5AblationStaticReadsWritesNoGateTruePile` | 5 | `us-central1-a` | 2026-11-20 08:35:13 | 2026-11-20 11:16:13 | 2h41m00s | clean completion 13,500; verified teardown |
 | `BamMediumPropV5AblationStaticAttentionWriteNoGateTruePile` | 7 | `us-central1-a` | 2026-11-20 08:35:15 | 2026-11-20 11:28:12 | 2h52m57s | clean completion 13,500; verified teardown |
+| `BamMediumPropV5AblationStaticAllWritesNoGateTruePile` | 1 | `us-central1-a` | 2026-11-20 12:50:43 | 2026-11-20 14:51:20 | 2:00:37 | preempted |
+| `BamMediumPropV5AblationStaticAllWritesNoGateTruePile` | 2 | `us-central1-a` | 2026-11-20 15:29:09 | 2026-11-20 16:13:22 | 0:44:13 | preempted |
+| `BamMediumPropV5AblationStaticAllWritesNoGateTruePile` | 3 | `us-east5-a` | 2026-11-21 01:18:44 | 2026-11-21 01:27:27 | 0:08:43 | preempted |
+| `BamMediumPropV5AblationStaticAllWritesNoGateTruePile` | 4 | `us-east5-a` | 2026-11-21 01:57:50 | 2026-11-21 03:13:14 | 1:15:24 | preempted |
+| `BamMediumPropV5AblationStaticAllWritesNoGateTruePile` | 5 | `us-east5-a` | 2026-11-21 03:39:43 | 2026-11-21 04:14:18 | 0:34:35 | preempted |
+| `BamMediumPropV5AblationStaticAllWritesNoGateTruePile` | 6 | `us-east5-a` | 2026-11-21 04:21:49 | 2026-11-21 04:25:59 | 0:04:10 | preempted |
+| `BamMediumPropV5AblationStaticAllWritesNoGateTruePile` | 7 | `us-central1-a` | 2026-11-21 04:56:31 | 2026-11-21 05:29:39 | 0:33:08 | preempted |
+| `BamMediumPropV5AblationStaticAllWritesNoGateTruePile` | 8 | `us-east5-a` | 2026-11-21 05:37:54 | 2026-11-21 05:42:25 | 0:04:31 | preempted |
+| `BamMediumPropV5AblationStaticAllWritesNoGateTruePile` | 9 | `us-central1-a` | 2026-11-21 05:56:46 | 2026-11-21 07:11:04 | 1:14:18 | clean completion13,500; verified teardown |
 
 | `BamMediumPropMShiftReadG050CrossReadAttnR384ConservativeBlockTruePile` | 1 | `us-east5-a` | 2026-10-14 04:48:58 | 2026-10-14 10:45:22 | 5h56m24s | user stop9248; node/queue absent, TB SYNC_OK |
 
@@ -2986,6 +3023,41 @@ active leases are censored, and manual migration releases are not preemptions.
 | `BamXLPropV5EveryThirdMLPWriteNorm` | 8 | `us-central1-a` | 2026-11-17 21:28:20 | 2026-11-17 23:24:41 | 1h56m21s | preempted |
 | `BamXLPropV5EveryThirdMLPWriteNorm` | 9 | `us-central1-a` | 2026-11-17 23:44:18 | 2026-11-18 00:08:04 | 23m46s | preempted |
 | `BamXLPropV5EveryThirdMLPWriteNorm` | 10 | `us-east5-a` | 2026-11-18 00:17:49 | 2026-11-18 00:21:56 | 4m07s | user-stopped 24,421; teardown verified at 2026-11-18 00:25:01 UTC |
+| `LoomFormerMediumDC2G4R1` | 1 | `us-east5-a` | 2026-11-30 11:46:39 | 2026-11-30 16:06:33 | 4h19m54s | preempted |
+| `LoomFormerMediumDC2G4R1` | 2 | `us-east5-a` | 2026-11-30 16:13:36 | 2026-11-30 19:59:38 | 3h46m02s | completed 13,500; teardown verified |
+| `DC2MuddLlama2MediumPropRouterFixedPostNormTruePile` | 1 | `us-east5-a` | 2026-11-30 11:42:41 | 2026-11-30 21:55:20 | 10h12m39s | completed 13,500; includes retained-TPU pause/replay/recovery, not another READY lease |
+| `DC2MHAMediumPropTruePile` | 1 | `us-east5-a` | 2026-11-30 15:25:53 | 2026-11-30 23:28:46 | 8h02m53s | completed 13,500; includes retained-TPU diagnosis/restart |
+| `LoomFormerMedium` | 1 | `us-east5-a` | 2026-12-01 01:26:04 | 2026-12-01 06:16:20 | 4h50m16s | preempted |
+| `LoomFormerMedium` | 2 | `us-east5-a` | 2026-12-01 06:24:11 | 2026-12-01 06:36:23 | 12m12s | preempted |
+| `LoomFormerMedium` | 3 | `us-central1-a` | 2026-12-01 06:48:01 | 2026-12-01 07:26:46 | 38m45s | completed 13,500; teardown verified |
+| `LoomFormerMediumRoPEOverwrite` | 1 | `us-east5-a` | 2026-12-01 14:34:40 | 2026-12-01 15:43:29 | 1h08m49s | preempted; end observed after failed rescue, not exact physical preemption time |
+| `LoomFormerMediumRoPEOverwrite` | 2 | `us-east5-a` | 2026-12-01 15:50:31 | 2026-12-01 17:01:36 | 1h11m05s | preempted |
+| `LoomFormerMediumRoPEOverwrite` | 3 | `us-central1-a` | 2026-12-01 17:16:01 | 2026-12-01 17:48:34 | 32m33s | preempted |
+| `LoomFormerMediumRoPEOverwrite` | 4 | `us-central1-a` | 2026-12-01 18:00:34 | 2026-12-01 18:18:57 | 18m23s | preempted |
+| `LoomFormerMediumRoPEOverwrite` | 5 | `us-east5-a` | 2026-12-01 20:03:14 | 2026-12-01 20:11:40 | 8m26s | preempted |
+| `LoomFormerMediumRoPEOverwrite` | 6 | `us-east5-a` | 2026-12-01 20:40:47 | 2026-12-01 21:39:20 | 58m33s | preempted |
+| `LoomFormerMediumRoPEOverwrite` | 7 | `us-east5-a` | 2026-12-02 00:42:05 | 2026-12-02 01:23:01 | 40m56s | preempted |
+| `LoomFormerMediumRoPEOverwrite` | 8 | `us-east5-a` | 2026-12-02 01:47:21 | 2026-12-02 02:05:15 | 17m54s | preempted |
+| `LoomFormerMediumRoPEOverwrite` | 9 | `us-east5-a` | 2026-12-02 02:11:54 | 2026-12-02 02:50:06 | 38m12s | completed 13,500; teardown verified |
+| `LoomFormerMediumMHAHeadGate` | 1 | `us-central1-a` | 2026-12-07 06:48:31 | 2026-12-07 09:00:31 | 2h12m00s | preempted |
+| `MHAMediumPropHeadGateTruePile` | 1 | `us-central1-a` | 2026-12-07 08:01:16 | 2026-12-07 09:08:34 | 1h07m18s | preempted |
+| `LoomFormerMediumMHAHeadGate` | 2 | `us-central1-a` | 2026-12-07 09:30:23 | 2026-12-07 12:49:59 | 3h19m36s | completed 13,500; teardown verified |
+| `MHAMediumPropHeadGateTruePile` | 2 | `us-central1-a` | 2026-12-07 09:30:25 | 2026-12-07 13:20:18 | 3h49m53s | completed 13,500; teardown verified |
+
+| `LoomDMEPhysicalProfile` | EW1 | `europe-west4-b` | 2026-12-07 21:25:07 | 2026-12-07 21:32:11 | ? | preparation reclaimed; end is node-deletion audit event, exact READY end unavailable |
+| `LoomFormerMediumDME16G6Fused` | 2 | `europe-west4-b` | 2026-12-08 02:33:19 | 2026-12-08 02:39:31 | 06m12s | preempted |
+| `LoomDMEPhysicalProfile` | EW2 | `europe-west4-b` | 2026-12-08 02:45:10 | 2026-12-08 03:00:42 | ? | preempted during third exploratory arm; two traces retained; exact READY end unavailable |
+| `LoomDMEPhysicalProfile` | UC1 | `us-central1-a` | 2026-12-08 05:40:18 | 2026-12-08 05:47:56 | ? | preparation reclaimed before FIRST_STEP; end is deletion audit event, exact READY end unavailable |
+| `LoomDMEPhysicalProfile` | UC2 | `us-central1-a` | 2026-12-08 06:18:01 | 2026-12-08 06:39:45 | 21m44s observed | six matched profiles complete; observed READY-to-manual-release request, not physical deletion latency |
+| `LoomFormerMediumDME16G6Fused` | 3 | `us-central1-a` | 2026-12-08 06:20:29 | 2026-12-08 06:56:34 | 36m05s | preempted |
+| `LoomFormerMediumDME16G6Fused` | 4 | `us-central1-a` | 2026-12-08 06:57:03 | 2026-12-08 07:42:33 | 45m30s | preempted |
+| `LoomDMEROMReadProfile` | UC1 | `us-central1-a` | 2026-12-08 10:07:07 | 2026-12-08 10:16:49 | 9m42s observed | matched ROM pair complete; observed READY-to-manual-release request; no preemption |
+| `LoomFormerMediumDME16G6Fused` | 5 | `us-central1-a` | 2026-12-08 10:08:04 | 2026-12-08 13:02:49 | 2h54m45s | preempted |
+| `LoomFormerMediumDME16G6Fused` | prep-UE | `us-east5-a` | 2026-12-08 13:11:52 | 2026-12-08 13:13:29 | observed endpoints only | service reclaimed before FIRST_STEP; not included in native training-preemption count |
+| `LoomFormerMediumDME16G6Fused` | 6 | `us-central1-a` | 2026-12-08 13:23:53 | 2026-12-08 15:21:24 | 1h57m31s | preempted |
+| `LoomFormerMediumDME16G6Fused` | 7 | `us-central1-a` | 2026-12-08 15:34:15 | 2026-12-08 15:47:32 | 13m17s | preempted |
+| `LoomFormerMediumDME16G6Fused` | prep-UC | `us-central1-a` | 2026-12-08 16:08:29 | 2026-12-08 16:10:39 | observed endpoints only | service reclaimed before FIRST_STEP; not included in native training-preemption count |
+| `LoomFormerMediumDME16G6Fused` | 8 | `us-central1-a` | 2026-12-08 16:37:58 | 2026-12-08 17:37:11 | 59m13s | completed13,500; not a preemption; teardown verified |
 
 ### Medium depth-family MHA12 resource closeout (2026-11-13)
 
@@ -3312,3 +3384,67 @@ READY lease events since the preceding 01:00 UTC history entry, ordered by UTC e
 | Llama2XLPropTruePileMHADHC4Tanh | 17 | us-central1-a | 2026-11-13T05:11:09Z | 2026-11-13T05:46:46Z | 0h 35m 37s | preempted |
 | Llama2XLPropTruePileMHADHC4Tanh | 18 | us-central1-a | 2026-11-13T06:08:24Z | 2026-11-13T08:22:48Z | 2h 14m 24s | preempted |
 | Llama2XLPropTruePileMHADHC4Tanh | 19 | us-central1-a | 2026-11-13T08:58:39Z | 2026-11-13T09:58:03Z | 0h 59m 24s | run_stop |
+
+
+### DME full-model profile closeout (2026-12-08)
+
+The standalone v5p-8 diagnostic batch completed six matched arms on one UC1a
+worker(cf458d29), runtime a2f994c. An earlier EW4b allocation retained two
+exploratory traces before reclamation; another EW4b and the first UC1a
+allocation failed before FIRST_STEP. These are diagnostic assignments, not
+formal-training zone switches. All three diagnostic node/queue pairs were
+independently verified absent by06:41:53 UTC; the formal v5p-16 trainer and
+user-owned compilers were retained.
+
+The first three READY ends were not directly sampled. Their table end times
+are internal DeleteNode audit events, and durations are deliberately unknown;
+do not count node-deletion latency as productive READY time. The successful
+UC2 span is observed READY to the manual release request. UE5a stayed queued
+from Dec7 17:01 until Dec8 06:25 without an allocation; the last EW4b queue
+also never became READY. Accepted queue ages were preserved until a verified
+trace allowed their cancellation. This small diagnostic cohort does not
+change the formal UE5a-primary/UC1a-backup defaults.
+
+Sources: complete36-event filtered Cloud Audit log, creator-log READY samples,
+profile manifests and cleanup receipt in
+`/data0/xd/bam_diagnostics/loom-medium-dme-20261207/diagnostic-resource-lifecycles.json`
+and sibling files; GCS backup under
+`gs://newproject-1-llm_base_models_us-central1/log/diagnostics/loom-medium-dme-20261207/performance-analysis/`.
+
+
+### DME ROM-read profile closeout (2026-12-08)
+
+One UC1a v5p-8 lease completed the5f59847 JAX/Pallas ROM pair, with no
+preemption. Observed READY10:07:07 to manual release10:16:49 UTC lasted
+9m42s. The queue had been accepted08:09:38. UE5a/EW4b remained queued from
+08:09:40/08:09:47 until cancellation10:13:45/10:14:10 after the first
+verified trace; neither became READY. All three node/queue pairs were
+verified absent by10:19:00 UTC; formal training and FLEX compilers were
+retained. Two CPU AOTs were compiled concurrently with disjoint CPU sets,
+and uploaded before profiling. These diagnostic results do not change
+formal region defaults. Source audit/creator logs and complete lifecycle
+receipts: `loom-medium-dme-20261207/rom-diagnostic-resource-lifecycles.json`.
+
+
+### DME G6 formal closeout (2026-12-08)
+
+`LoomFormerMediumDME16G6Fused` completed 13,500 on v5p-16/311567.
+Assignment path UC1a -> EW4b -> UC1a -> UE5a -> UC1a includes queueing
+and preparation; actual verified formal training used UC1a and EW4b.
+The brief UE5a allocation 13:11:52-13:13:29 and UC1a allocation
+16:08:29-16:10:39 never reached FIRST_STEP; both were service-reclaimed
+and are separated from seven native training preemptions/eight leases.
+No endpoints or durations are invented for unobserved passive allocations.
+The first native lease lost exact endpoints during the documented registry
+repair, but its 1019s observed duration is preserved below.
+
+| RUN | Native lease | Zone | Start UTC | End UTC | Duration | Reason |
+|---|---|---|---|---|---|---|
+| `LoomFormerMediumDME16G6Fused` | 1 | `us-central1-a` | ? | ? | 16m59s | preempted; endpoint observations unavailable; predates native lease2 |
+
+All node/queue pairs in UE5a/UC1a/EW4b were independently empty after
+auto-train cleanup. G3's distinct TPU is retained and training. Final
+checkpoint 13500/root cursor agree; TB SYNC_OK. Source registries, full
+lease report, short-allocation evidence and closeout receipts are under
+`/data0/xd/bam_diagnostics/loom-medium-dme-20261207/`. Scoped EW4b
+participation does not change the global UE5a-primary/UC1a-backup policy.

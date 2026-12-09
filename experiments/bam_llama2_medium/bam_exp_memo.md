@@ -30,6 +30,71 @@ all 15 retained keep steps, TB sync and task resource release were verified.
 Reproduction, forecast checks and complete leases:
 [h_prenorm_qkscale_fp32_300b.md](h_prenorm_qkscale_fp32_300b.md).
 
+## Clean Loom RoPE-overwrite ablation completed (2026-12-02)
+
+`LoomFormerMediumRoPEOverwrite` completed 13,500 at `b7724d4`, with the same
+432,112,228 parameters as clean Loom. Keeping 57 M-derived NoPE coordinates plus
+18 vector RoPE coordinates instead of 75+18 gives final-five gap +.00602904 and
+MHA-reference gain multiplier .96538206. The absolute deficit slowly narrows;
+the multiplier falls from .980 at 2k to .965 late. Most Loom gain therefore survives
+equal 75-wide Q/K, while complete NoPE supplies a modest persistent increment.
+K+V cache is 10.7% smaller; startup throughput is 1.0% higher (unpaired). This is
+an ablation, not a stopped SOTA contender; the .98 prior was mildly optimistic
+but within its .96--1.00 range. CP/cursor/TB and both-region teardown verified;
+full evidence and all 9 leases: [study](loom_rope_overwrite_medium.md).
+
+## Matched clean Loom parent completed (2026-12-01)
+
+`LoomFormerMedium` completed 13,500 at `a78f415`, full remat/no QKNorm.
+Its early +.011 loss deficit versus legacy V5 narrows and holds near +.005;
+final-five gap +.00493, MHA-reference multiplier .97250. Loom DC's matched-parent
+reduction is .01390 and multiplier 1.07986 (historical V5 control: .00898/1.05017).
+Matched Loom-vs-Mudd K=.53978; Loom's lead over MHA retains .69044 after DC.
+Correcting the control raises estimated Loom DC gain by about 55%, but it remains
+smaller than Mudd's .05185 and MHA's .06780. Accepted G4/R1 versus G1/R2/budget
+differences still prevent interpreting this as an identical-module causal test.
+UE5a->UC1a, P2, ~.717-.725 step/s; CP/cursor/TB/node/queue closeout verified.
+See [loom_clean_parent_medium.md](loom_clean_parent_medium.md) for native metrics,
+forecast checks, cumulative figures and all leases. The following original DC
+summaries retain their historical legacy-V5 denominator explicitly.
+
+## Three-way DC comparison completed (2026-11-30)
+
+All three no-QKNorm MediumProp derivatives completed 13,500. Final-five parent
+loss reductions: MHA .06780, Mudd .05185, Loom .00898. Adding DC to both sides
+retains .82595 of Mudd's lead over MHA and .67147 of Loom's; both still lead.
+Thus Mudd's large own DC gain is not evidence of extra DC complementarity:
+the matched G1/R2 control improves plain MHA even more. Loom uses the accepted
+G4/R1 and legacy-V5 control, so this is a practical-derivative comparison rather
+than an isolated identical-module architecture test. Terminal Loom-vs-Mudd
+K=.50943 decisively misses the pre-run ~.98 prior. All checkpoint/cursor/TB and
+resource closeout checks passed. See [dc_mudd_loom_medium.md](dc_mudd_loom_medium.md)
+for exact statistics, provenance, timing, budget differences and leases.
+
+## Mudd + DC completed (2026-11-30)
+
+`DC2MuddLlama2MediumPropRouterFixedPostNormTruePile` completed 13,500.
+Its accepted QChunk-to-Pallas/full trajectory excludes the failed SaveRes tail;
+runtime `8df888c` recovered from healthy checkpoint 4000. Final-five direct-parent
+gap is -.05185, MHA-reference gain multiplier 1.56564, far larger than the -.004
+prior despite narrowing over training. Terminal Loom-vs-Mudd paired K=.50943:
+DC retains about half of Loom's original lead. The completed plain-MHA DC control above resolves the generic-DC interaction. Pallas/full is
++47.8% faster than paired QChunk timing; this derivative is about 30.2% slower
+in throughput than the historical no-DC parent (.482 versus .691 step/s, unpaired). The derivative is 1,584
+parameters below its parent. See [dc_mudd_loom_medium.md](dc_mudd_loom_medium.md).
+
+## Loom + grouped DC completed (2026-11-30)
+
+`LoomFormerMediumDC2G4R1` completed 13,500 with full remat, no QKNorm,
+runtime `ca9128f`. Against the user-selected original V5 SwiGLU control, the final
+five windows average gap -.00898 and MHA-reference gain multiplier 1.05017.
+The second-half benefit held near -.009. It adds 2,093,184 parameters without
+shrinking MLPs; historical-parent throughput comparison is about -24.5% (.511 versus .677 step/s, unpaired). This tests a practical
+G4/R1 derivative, not isolated DC synergy: the control is the legacy V5 runtime,
+and the concurrent Mudd/MHA DC arms use G1/R2. Their terminal interaction
+comparison is recorded above. Checkpoint, cursor, TensorBoard and resource
+closeout were verified; see [dc_mudd_loom_medium.md](dc_mudd_loom_medium.md).
+
 ## Saved Splash residuals: trained-state multi-host failure (2026-11-08)
 
 XLPropV5's `full_save_splash` optimization introduced a reverse numerical error:
@@ -1306,3 +1371,22 @@ attention-only static-M circuit. Raw attention content is nearly competitive on
 V5 despite failing on UnitH, making read-pre-norm/write-norm interaction a useful
 mechanism hypothesis. Detailed native results, interpretation limits, exact RUNs,
 budgets and archive paths: [ablation study](mediumprop_v5_ablation.md).
+
+The final missing static-all-write/no-gate control also completed13,500:
+MHA-reference gain 0.94203 versus gated static writes,
+0.89820 versus full V5. The late deficit narrowed without
+restoring parity; details and complete leases are in the ablation study/history.
+
+
+## 2026-12-07: context-output head gating and a historical CE confound
+
+Completed 13.5k: LoomFormerMediumMHAHeadGate improves its matched clean parent
+by final five gap -.00346948, MHA-reference gain 1.01994409, meeting the 1.02 prior;
+startup speed costs .65% (unpaired). The MHA counterpart improves historical
+C256 MHA by-.04237680, but that comparison also restores FP32 CE: old runtime
+ignored cast_logits_to_fp32 despite declaring it True. Do not label the large
+MHA delta or raw four-RUN K as isolated gate effects. A matched ungated
+current-Splash/FP32-CE control is prepared; extra training awaits the user's
+decision. Source semantics, not config-value equality or FP32 probe parity,
+establish numerical lineage. See [head-gate study](loom_mha_head_gate_medium.md)
+for exact hashes, tests, terminal curves, resource leases and corrected interpretation.

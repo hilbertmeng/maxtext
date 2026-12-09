@@ -11030,6 +11030,50 @@ class BamMHAMediumPropC256TruePilemHCPythiaInit(BamMHAMediumPropC256TruePilemHC)
                     'BamMHAMediumPropC256TruePile', 'MuddLlama2MediumPropTruePile']
 
 
+class MHAMediumPropHeadGateTruePile(SplashTunedBlocks1024, BamMHAMediumPropC256TruePile):
+    """Current-runtime MHA counterpart for Loom's context-output head gate.
+
+    The retained plain Attention path preserves 74 RoPE coordinates plus one
+    NoPE coordinate; the historical BAM MHA-control dispatcher is not used.
+    +345,600 gate parameters, width 3200 -> 3195 repays 324,000. Total
+    432,142,800: +21,600 (+.0050%) versus MHA, the nearest uniform-width budget.
+    """
+    # code_commit: 3425074; UC1a v5p-16 /311566; completed 13,500, P1; CP/cursor/TB/teardown verified.
+    # vs historical MHA: large early gain shrank, then ~-.043 late; final5 gap -.042377.
+    # Confounded: historical 0d31a3d ignored FP32 logits cast; new CE is FP32 and uses Splash.
+    # This is gate+numerical-recipe benefit, not isolated gate gain; matched control prepared below.
+    # Startup .7851 step/s vs historical ~.714 (unpaired, kernel/CE-unmatched).
+    model_name = 'MHAMediumPropHeadGateTruePile'
+    bam_enabled = False
+    mha_head_gate = True
+    mha_head_gate_init_std = 0.006
+    base_mlp_dim = 3195
+    attention = 'flash'
+    qk_norm = False
+    remat_policy = 'full'
+    bam_splash_residual_name = ''
+    record_training_health_metrics = True
+    record_internal_nn_metrics = False
+    tensorboard_gcs_rotate_period = 500
+    jax_cache_dir = ''
+    compare_runs = ['BamMHAMediumPropC256TruePile']
+
+
+class MHAMediumPropSplashFP32CETruePile(MHAMediumPropHeadGateTruePile):
+    """Ungated current-runtime control for the MHA output-head-gate experiment.
+
+    Historical C256 MHA ignored cast_logits_to_fp32, so its CE used BF16.
+    Match the gated run's tuned Splash and effective FP32 CE instead; restore
+    MLP width 3200 when the gate is disabled. Total 432121200, exactly the old
+    MHA budget. Prepared control; no formal training submitted yet.
+    """
+    model_name = 'MHAMediumPropSplashFP32CETruePile'
+    mha_head_gate = False
+    base_mlp_dim = 3200
+    cast_logits_to_fp32 = True
+    compare_runs = ['BamMHAMediumPropC256TruePile']
+
+
 class MuddLlama2MediumPropTruePile(Mudd, BamMHAMediumPropC256TruePile):
     """MediumProp TruePile4096 Mudd, matched RoPE74/C256 MHA backbone."""
     # Ledger only: codex/mudd-xlprop-truepile, /data0/xd/mudd-xlprop-truepile.
@@ -14518,6 +14562,49 @@ class MuddLlama2MediumPropRouterFixedPostNormTruePile(
     mudd_postnorm = True
     compare_runs = ['MuddLlama2MediumPropRouterFixedTruePile',
                     'BamMHAMediumPropC256TruePile']
+
+
+class DC2MuddLlama2MediumPropRouterFixedPostNormTruePile(
+    DC2, MuddLlama2MediumPropRouterFixedPostNormTruePile):
+    """Mudd18 post-norm/fixed-router with query-wise pre/post DC2 (Pallas 'dc_flash' + full remat).
+
+    Keep full growing QKVM history and final-readout expand4. Add rank2
+    head composition without QKNorm; run Two-Pass Global Flash-DCMHA Pallas
+    ('dc_flash', head_dim 75->80 padded, dc_bwd_block_q=256 for v5p VMEM,
+    full rematerialization without saved DC residuals; 74 rotary + 1 NoPE coordinate).
+    Refund DC2 through the growing MLP schedule, with the final
+    MLP closing integer rounding; existing Mudd router/norm budget is retained.
+    DC2 adds 3,753,216 parameters; refund 3,754,800 from MLPs.
+    Total 433,931,323, -1,584 versus the post-norm parent (433,932,907).
+    """
+    # code_commit: 8df888c; UE5a v5p-16 /311560; completed 13,500, Pallas/full ~.482 step/s.
+    # vs post-norm parent: large early gain narrowed to final-five gap -.05185;
+    # MHA-reference gain multiplier 1.56564 (12.6k-13.4k). Speed +47.8% vs QChunk,
+    # ~-30.2% vs parent's ~.691 (unpaired); -1,584 parameters. CP/cursor/TB/teardown verified.
+    # Resumed healthy pre-switch CP4000 after SaveRes failure; see dc_save_res_numerical_failure.md.
+    # No QKNorm; see dc_mudd_loom_medium.md for the paired-gain design and accepted budget asymmetry.
+    model_name = 'DC2MuddLlama2MediumPropRouterFixedPostNormTruePile'
+    attention = 'dc_flash'
+    qk_norm = False
+    query_chunk_size = 512
+    query_chunk_method = 'remat'
+    dc_num_groups = 1
+    dc_dynamic_rank = 2
+    dc_bwd_block_q = 256
+    remat_policy = 'full'
+    bam_splash_residual_name = ''
+    base_mlp_dim = 3136
+    bam_last_mlp_dim = 4845
+    compare_runs = ['MuddLlama2MediumPropRouterFixedPostNormTruePile']
+
+
+class DC2MuddLlama2MediumPropRouterFixedPostNormTruePileQChunk(
+    DC2MuddLlama2MediumPropRouterFixedPostNormTruePile):
+    """Pure-JAX QChunk=512 (remat) oracle counterpart of DC2MuddLlama2MediumPropRouterFixedPostNormTruePile."""
+    model_name = 'DC2MuddLlama2MediumPropRouterFixedPostNormTruePileQChunk'
+    attention = 'dot_product_chunk'
+    remat_policy = 'full'
+    bam_splash_residual_name = ''
 
 
 class MuddLlama2MediumPropL24TotalBudgetRouterFixedTruePile(
@@ -23731,9 +23818,12 @@ class BamMediumPropV5AblationStaticReadsWritesNoGateNoMShiftTruePile(BamMediumPr
 class BamMediumPropV5AblationStaticAllWritesNoGateTruePile(BamMediumPropV5AblationStaticAllWritesTruePile):
     """Static addresses at all three writers, unit write multipliers; keep V5 dynamic reads and M-shift."""
     # code_commit: 7bbfbc2; ledger only: codex/mediumprop-v5-ablation, /data0/xd/mediumprop-v5-ablation.
-    # RUN311217, v5p-16; all static write addresses, unit write gates, unchanged V5 reads/M-shift.
-    # UC1a v5p-16 /311217; startup20-99 0.612775 step/s (+0.95% vs gated parent .607, unpaired).
-    # Both-worker runtime/AOT, truepile4096/global128 and FIRST>100 verified; plan13,500, cadence4,000, no stopping.
+    # Completed 13,500 on v5p-16 /311217; UC1a -> UE5a -> UC1a -> UE5a -> UC1a, P8; startup .612775 step/s (+0.95% vs gated parent .607, unpaired).
+    # Early gain declined, then mostly plateaued; late absolute catch-up brought a modest recovery vs the gated parent.
+    # Final five 12.6k-13.4k windows vs gated static-all-write parent: gap +0.009897, MHA-ref gain 0.94203.
+    # vs full V5 SwiGLU: gap +0.018228, MHA-ref gain 0.89820.
+    # Ordinary/private/final widths 2763/1128/4051; +720 total parameters vs V5 (+640 vs gated parent).
+    # All V5 read controls/M-shift retained; write multipliers fixed at 1; CP13500/cursor/TB and all candidate teardown verified.
     model_name = 'BamMediumPropV5AblationStaticAllWritesNoGateTruePile'
     bam_v5_ablation = 'static_all_write_no_gate'
     base_mlp_dim = 2763
@@ -23917,3 +24007,922 @@ class Llama2LargeProp27kAttnRes(AttnResConfig, Llama2LargeProp27k):
     jax_cache_dir = ''
     remat_policy = 'minimal'
     base_mlp_dim = 4095  # Nearest integer offsets 2D per nontrivial residual read.
+
+
+# ---- LoomFormer vs MHA training-throughput overhead (paired, formal pod/batch, health as trained) ----
+# Results: experiments/loomformer_overhead.md. Each side is measured at full and minimal remat.
+
+class _OverheadSpeedProfile(TrainStepProfile):
+    """Paired speed arm at the formal per-device batch; no checkpoints."""
+    steps = 100
+    checkpoint_keep_steps = []
+
+
+class _ReadOptsOff:
+    """The read/sharding speedups pinned off (the as-trained implementation)."""
+    bam_pallas_shift_carry = False
+    bam_pallas_read_stride_skew = False
+    bam_replicate_rank_up = False
+
+
+class _SplashTuned:
+    locals().update({k: v for k, v in vars(SplashTunedBlocks1024).items() if k.startswith('sa_')})
+    attention = 'autoselected'
+
+
+class _Minimal:
+    remat_policy = 'minimal'
+
+
+# Medium T4096, v5p-16, 16/device (global 128).
+class OverheadMediumMHASplashSpeedProfile(_OverheadSpeedProfile, SplashTunedBlocks1024, Llama2MediumProp):
+    """18-layer MediumProp MHA on current main (as BamMHAMediumPropL12TruePile at 18 layers): RoPE on 74 of 75
+    head dims, tuned Splash. The trained BamMHAMediumPropC256TruePile needs archived options (C256 core)."""
+    model_name = 'OverheadMediumMHASplashSpeedProfile'
+    DATASET_VARIANT = 'truepile4096'
+    attention = 'flash'
+    bam_partial_rope = True
+    bam_partial_rope_nope_dim = 1
+    float32_logits = False
+    record_training_health_metrics = True
+    jax_cache_dir = ''
+
+
+class OverheadMediumMHASplashMinimalSpeedProfile(_Minimal, OverheadMediumMHASplashSpeedProfile):
+    model_name = 'OverheadMediumMHASplashMinimalSpeedProfile'
+
+
+class OverheadMediumLoomOffSpeedProfile(_ReadOptsOff, _OverheadSpeedProfile, BamMediumPropV5):
+    model_name = 'OverheadMediumLoomOffSpeedProfile'
+
+
+class OverheadMediumLoomSpeedProfile(_OverheadSpeedProfile, BamMediumPropV5):
+    model_name = 'OverheadMediumLoomSpeedProfile'
+
+
+class OverheadMediumLoomMinimalSpeedProfile(_Minimal, OverheadMediumLoomSpeedProfile):
+    model_name = 'OverheadMediumLoomMinimalSpeedProfile'
+
+
+# Large T4096, v5p-32, 8/device (global 128).
+class OverheadLargeMHASpeedProfile(_OverheadSpeedProfile, Llama2LargeProp):
+    model_name = 'OverheadLargeMHASpeedProfile'
+
+
+class OverheadLargeMHAMinimalSpeedProfile(_Minimal, OverheadLargeMHASpeedProfile):
+    model_name = 'OverheadLargeMHAMinimalSpeedProfile'
+
+
+class OverheadLargeLoomOffSpeedProfile(_ReadOptsOff, _OverheadSpeedProfile, BamLargePropV5Train27k):
+    model_name = 'OverheadLargeLoomOffSpeedProfile'
+
+
+class OverheadLargeLoomSpeedProfile(_OverheadSpeedProfile, BamLargePropV5Train27k):
+    model_name = 'OverheadLargeLoomSpeedProfile'
+
+
+class OverheadLargeLoomMinimalSpeedProfile(_Minimal, OverheadLargeLoomSpeedProfile):
+    model_name = 'OverheadLargeLoomMinimalSpeedProfile'
+
+
+# XL T4096, v5p-32, 8/device (global 128). The paper model is the SwiGLU FullRemat class.
+class OverheadXLMHAAsTrainedSpeedProfile(_OverheadSpeedProfile, Llama2XLPropTruePileMHA):
+    model_name = 'OverheadXLMHAAsTrainedSpeedProfile'
+
+
+class OverheadXLMHASplashSpeedProfile(_SplashTuned, OverheadXLMHAAsTrainedSpeedProfile):
+    model_name = 'OverheadXLMHASplashSpeedProfile'
+
+
+class OverheadXLMHASplashMinimalSpeedProfile(_Minimal, OverheadXLMHASplashSpeedProfile):
+    model_name = 'OverheadXLMHASplashMinimalSpeedProfile'
+
+
+class OverheadXLLoomOffSpeedProfile(_ReadOptsOff, _OverheadSpeedProfile, BamXLPropV5FastKernelFullRemat):
+    model_name = 'OverheadXLLoomOffSpeedProfile'
+
+
+class OverheadXLLoomSpeedProfile(PallasReadTunedXL, _OverheadSpeedProfile, BamXLPropV5FastKernelFullRemat):
+    model_name = 'OverheadXLLoomSpeedProfile'
+
+
+class OverheadXLLoomMinimalSpeedProfile(_Minimal, OverheadXLLoomSpeedProfile):
+    model_name = 'OverheadXLLoomMinimalSpeedProfile'
+
+
+# Pythia 2.8B T2048, v5p-128, 16/device (global 1024).
+class OverheadPythiaMHASpeedProfile(_OverheadSpeedProfile, Pythia2p8B):
+    model_name = 'OverheadPythiaMHASpeedProfile'
+    sharding_tolerance = 0.06   # 2.06% unsharded at 64-way FSDP (norm gains, biases); BAM 2.8B uses .06
+
+
+class OverheadPythiaMHAMinimalSpeedProfile(_Minimal, OverheadPythiaMHASpeedProfile):
+    model_name = 'OverheadPythiaMHAMinimalSpeedProfile'
+
+
+class OverheadPythiaLoomOffSpeedProfile(_ReadOptsOff, _OverheadSpeedProfile,
+                                        BamPythia2p8BHUnit300BFastKernelMPreNormQKScaleV5p128):
+    model_name = 'OverheadPythiaLoomOffSpeedProfile'
+
+
+class OverheadPythiaLoomSpeedProfile(_OverheadSpeedProfile, BamPythia2p8BHUnit300BFastKernelMPreNormQKScaleV5p128):
+    model_name = 'OverheadPythiaLoomSpeedProfile'
+
+
+class OverheadPythiaLoomMinimalSpeedProfile(OverheadPythiaLoomSpeedProfile):
+    """Plain minimal remat without saved Splash residuals (the MHA arms' policy set)."""
+    model_name = 'OverheadPythiaLoomMinimalSpeedProfile'
+    remat_policy = 'minimal'
+    bam_splash_residual_name = ''
+
+
+class OverheadPythiaLoomFullSpeedProfile(OverheadPythiaLoomMinimalSpeedProfile):
+    model_name = 'OverheadPythiaLoomFullSpeedProfile'
+    remat_policy = 'full'
+
+
+# ---- All-global T=4096 Medium DCMHA configs (Two-Pass Flash-DCMHA Pallas & QChunk reference) ----
+# Note: attentions.Attention.setup() (layers/attentions.py:1138) instantiates dc.AttentionOp when
+# sliding_window_size < max_target_length OR attention in ('dot_product_chunk', 'dc_flash').
+
+class _MediumT4096Common:
+    """Shared T=4096 all-global training/profile settings (16/device; v5p-8 global 64, v5p-16 global 128)."""
+    DATASET_VARIANT = 'truepile4096'
+    max_target_length = 4096
+    per_device_batch_size = 16.0
+    eval_per_device_batch_size = 64.0
+    sliding_window_size = None
+    scan_layers = True
+    sharding_tolerance = 0.05
+    jax_cache_dir = ''
+
+
+class _DC2GlobalT4096(_MediumT4096Common, DC2):
+    """Query-wise all-global DCMHA at T=4096 using Two-Pass Global Flash-DCMHA Pallas ('dc_flash')."""
+    attention = 'dc_flash'
+    query_chunk_size = 512
+    query_chunk_method = 'remat'
+
+
+class DC2GlobalLlama2MediumT4096(_DC2GlobalT4096, Llama2Medium):
+    """24-layer Llama2Medium (D=1024, n=16, head_dim=64, ~416M) all-global DC2 at T=4096 (Pallas 'dc_flash')."""
+    model_name = 'DC2GlobalLlama2MediumT4096'
+
+
+class DC2GlobalLlama2MediumT4096QChunk(DC2GlobalLlama2MediumT4096):
+    """Pure-JAX QChunk=512 (remat) reference counterpart of DC2GlobalLlama2MediumT4096."""
+    model_name = 'DC2GlobalLlama2MediumT4096QChunk'
+    attention = 'dot_product_chunk'
+
+
+class OverheadMediumLlama2MHASplashSpeedProfile(_OverheadSpeedProfile, _MediumT4096Common, SplashTunedBlocks1024, Llama2Medium):
+    """100-step T=4096 MHA Splash baseline on Llama2Medium (L=24, D=1024, H=16, head_dim=64)."""
+    model_name = 'OverheadMediumLlama2MHASplashSpeedProfile'
+    attention = 'flash'
+    float32_logits = False
+    record_training_health_metrics = True
+
+
+class OverheadMediumLlama2MHAQKNormSplashSpeedProfile(OverheadMediumLlama2MHASplashSpeedProfile):
+    """100-step T=4096 MHA + QKNorm Splash control on Llama2Medium (isolates pure DC2 composition cost)."""
+    model_name = 'OverheadMediumLlama2MHAQKNormSplashSpeedProfile'
+    qk_norm = True
+
+
+class OverheadMediumLlama2DC2PallasSpeedProfile(_OverheadSpeedProfile, DC2GlobalLlama2MediumT4096):
+    """100-step T=4096 speed-profile arm for DC2GlobalLlama2MediumT4096 (Two-Pass Flash-DCMHA Pallas, full remat)."""
+    model_name = 'OverheadMediumLlama2DC2PallasSpeedProfile'
+    float32_logits = False
+    record_training_health_metrics = True
+
+
+class OverheadMediumLlama2MHASplashSaveResSpeedProfile(OverheadMediumLlama2MHASplashSpeedProfile):
+    """Paired MHA Splash arm saving attention output/LSE across remat (full_save_splash)."""
+    model_name = 'OverheadMediumLlama2MHASplashSaveResSpeedProfile'
+    remat_policy = 'full_save_splash'
+    bam_splash_residual_name = 'bam_splash_residual'
+
+
+class OverheadMediumLlama2MHAQKNormSplashSaveResSpeedProfile(OverheadMediumLlama2MHAQKNormSplashSpeedProfile):
+    """Paired MHA + QKNorm Splash arm saving attention output/LSE across remat (full_save_splash)."""
+    model_name = 'OverheadMediumLlama2MHAQKNormSplashSaveResSpeedProfile'
+    remat_policy = 'full_save_splash'
+    bam_splash_residual_name = 'bam_splash_residual'
+
+
+class OverheadMediumLlama2DC2PallasSaveResSpeedProfile(OverheadMediumLlama2DC2PallasSpeedProfile):
+    """Paired DC2 Pallas arm saving (O_bar, G_01, LSE) across remat (full_save_splash)."""
+    model_name = 'OverheadMediumLlama2DC2PallasSaveResSpeedProfile'
+    remat_policy = 'full_save_splash'
+    bam_splash_residual_name = 'bam_splash_residual'
+
+
+class OverheadMediumLlama2DC2PallasB256SpeedProfile(OverheadMediumLlama2DC2PallasSpeedProfile):
+    """256x512/256 block-size variant of Two-Pass Flash-DCMHA Pallas for v5p-8 tile comparison."""
+    model_name = 'OverheadMediumLlama2DC2PallasB256SpeedProfile'
+    dc_block_q = 256
+    dc_bwd_block_q = 256
+
+
+class OverheadMediumLlama2DC2GlobalSpeedProfile(_OverheadSpeedProfile, DC2GlobalLlama2MediumT4096QChunk):
+    """100-step T=4096 speed-profile arm for DC2GlobalLlama2MediumT4096QChunk (QChunk=512 remat baseline)."""
+    model_name = 'OverheadMediumLlama2DC2GlobalSpeedProfile'
+    float32_logits = False
+    record_training_health_metrics = True
+
+
+class DC2G4R1GlobalLlama2MediumT4096(DC2GlobalLlama2MediumT4096):
+    """Grouped DC2 (G=4 groups x M=4 heads, rank I=1) all-global T=4096 on Llama2Medium (Pallas 'dc_flash')."""
+    model_name = 'DC2G4R1GlobalLlama2MediumT4096'
+    dc_num_groups = 4
+    dc_dynamic_rank = 1
+
+
+class DC2G4R1GlobalLlama2MediumT4096QChunk(DC2G4R1GlobalLlama2MediumT4096):
+    """Pure-JAX QChunk=512 (remat) reference counterpart of DC2G4R1GlobalLlama2MediumT4096."""
+    model_name = 'DC2G4R1GlobalLlama2MediumT4096QChunk'
+    attention = 'dot_product_chunk'
+
+
+class OverheadMediumLlama2DC2G4R1QChunkSpeedProfile(_OverheadSpeedProfile, DC2G4R1GlobalLlama2MediumT4096QChunk):
+    """100-step T=4096 speed-profile arm for Grouped DC2 (G=4, R=1) on QChunk=512 (remat)."""
+    model_name = 'OverheadMediumLlama2DC2G4R1QChunkSpeedProfile'
+    float32_logits = False
+    record_training_health_metrics = True
+
+
+class OverheadMediumLlama2DC2G4R1PallasSpeedProfile(_OverheadSpeedProfile, DC2G4R1GlobalLlama2MediumT4096):
+    """100-step T=4096 speed-profile arm for Grouped DC2 (G=4, R=1) Two-Pass Flash-DCMHA Pallas (full remat)."""
+    model_name = 'OverheadMediumLlama2DC2G4R1PallasSpeedProfile'
+    float32_logits = False
+    record_training_health_metrics = True
+
+
+class OverheadMediumLlama2DC2G4R1PallasSaveResSpeedProfile(OverheadMediumLlama2DC2G4R1PallasSpeedProfile):
+    """Paired Grouped DC2 (G=4, R=1) Pallas arm saving (O_bar, G_r, LSE) across remat (full_save_splash)."""
+    model_name = 'OverheadMediumLlama2DC2G4R1PallasSaveResSpeedProfile'
+    remat_policy = 'full_save_splash'
+    bam_splash_residual_name = 'bam_splash_residual'
+
+
+class DC2GlobalMediumPropT4096(_DC2GlobalT4096, Llama2MediumProp):
+    """18-layer Llama2MediumProp (D=1200, n=16, head_dim=75 w/ 74D RoPE, ~436M) all-global DC2 at T=4096."""
+    model_name = 'DC2GlobalMediumPropT4096'
+    attention = 'dot_product_chunk'
+    bam_partial_rope = True
+    bam_partial_rope_nope_dim = 1
+
+
+class DC2G4R1GlobalMediumPropT4096(_DC2GlobalT4096, SplashTunedBlocks1024, Llama2MediumProp):
+    """18-layer Llama2MediumProp + Grouped DC2 (G=4, R=1, qk_norm=False) on Pallas 'dc_flash' (75->80 padded)."""
+    model_name = 'DC2G4R1GlobalMediumPropT4096'
+    attention = 'dc_flash'
+    dc_num_groups = 4
+    dc_dynamic_rank = 1
+    qk_norm = False
+    bam_partial_rope = True
+    bam_partial_rope_nope_dim = 1
+    float32_logits = False
+    record_training_health_metrics = True
+    jax_cache_dir = ''
+
+
+class DC2MHAMediumPropTruePile(DC2, BamMHAMediumPropC256TruePile):
+    """Plain MediumProp MHA + query-wise G1/R2 DC, without QKNorm.
+
+    Match the Mudd DC variant's Pallas/full-remat execution and preserve the
+    MHA control's 74 rotary coordinates plus one NoPE coordinate. DC adds
+    3,753,216 parameters; width 3142 repays 3,758,400. Total 432,116,016,
+    5,184 below the 432,121,200-parameter MHA parent (integer-width residual).
+    """
+    # code_commit: 8df888c; UE5a v5p-16 /311562; completed 13,500; QKNorm off.
+    # vs MHA: early gain narrowed to final-five gap -.06780 (12.6k-13.4k).
+    # ~.533 step/s vs parent's ~.714 (unpaired, -25.4%); -5,184 parameters.
+    # CP/cursor/TB and regional teardown verified. Final paired results: dc_mudd_loom_medium.md.
+    # Restarted from0 with full remat; failed SaveRes trajectory is excluded from comparisons.
+    model_name = 'DC2MHAMediumPropTruePile'
+    bam_enabled = False
+    qk_norm = False
+    attention = 'dc_flash'
+    dc_num_groups = 1
+    dc_dynamic_rank = 2
+    dc_bwd_block_q = 256
+    remat_policy = 'full'
+    bam_splash_residual_name = ''
+    base_mlp_dim = 3142
+    record_training_health_metrics = True
+    record_internal_nn_metrics = False
+    tensorboard_gcs_rotate_period = 500
+    jax_cache_dir = ''
+    compare_runs = ['BamMHAMediumPropC256TruePile']
+
+
+class OverheadMediumPropDC2G4R1SaveResSpeedProfile(_OverheadSpeedProfile, DC2G4R1GlobalMediumPropT4096):
+    """Paired 100-step T=4096 speed-profile arm for Llama2MediumProp + DC2 (G=4, R=1, qk_norm=False, SaveRes)."""
+    model_name = 'OverheadMediumPropDC2G4R1SaveResSpeedProfile'
+    remat_policy = 'full_save_splash'
+    bam_splash_residual_name = 'bam_splash_residual'
+
+
+class OverheadMediumDC2GlobalSpeedProfile(_OverheadSpeedProfile, DC2GlobalMediumPropT4096):
+    """Paired 100-step speed-profile arm against OverheadMediumMHASplashSpeedProfile (head_dim=75, T=4096)."""
+    model_name = 'OverheadMediumDC2GlobalSpeedProfile'
+    float32_logits = False
+    record_training_health_metrics = True
+
+
+# ==============================================================================
+# Clean LoomFormer / LoomPythia configs (merged back from Caiyun-AI/LoomFormer)
+# ==============================================================================
+
+
+class LoomArchitecture:
+    """Clean LoomFormer defaults shared across Medium / Large / XL / Pythia-2.8B."""
+    decoder_block = 'loom'
+    loom_backbone = 'llama'
+    rope_overwrite = False
+    loom_mha_head_gate = False
+    loom_pallas = True
+    loom_splash = True
+    loom_replicate_rank_up = 'auto'
+    loom_read_gate_init = 0.05
+    loom_static_read_gate_init = 0.99
+    loom_write_gate_init = 0.1
+    loom_m_shift_init = 0.5
+    loom_read_key_scale = 0.1
+    loom_read_key_eps = 1e-4
+    loom_write_eps = None
+    loom_qk_scale_dim = 'head_dim'
+    loom_clone_vo_init = True
+    loom_init_std = 0.006
+    init_method = '006normal'
+    token_embedding_init_method = '006normal'
+    logits_via_embedding = False
+    enable_dropout = False
+    dropout_rate = 0.0
+    float32_logits = False
+    scan_layers = True
+    record_training_health_metrics = True
+    force_final_checkpoint = True
+    jax_cache_dir = ''
+    wd_mults = [
+        ('.*scale$', 0.0),
+        ('.*bias$', 0.0),
+        ('.*b_rg.*', 0.0),
+        ('.*b_wg$', 0.0),
+        ('.*b_sg$', 0.0),
+        ('.*c_qk$', 0.0),
+        ('.*c_vo$', 0.0),
+    ]
+
+
+class LoomFormerMedium(LoomArchitecture, SplashTunedBlocks1024, Llama2MediumProp):
+    """LoomFormer-Medium (432,112,228 params; L=18, D=1200, n=16, d=75, T=4096) from Caiyun-AI/LoomFormer."""
+    # code_commit: a78f415; UE5a -> UC1a v5p-16 /311563; completed 13,500, P2.
+    # vs legacy V5: early gap ~+.011 narrowed to ~+.005, then held; final five +.00493,
+    # MHA-reference gain multiplier .97250. Full remat, no QKNorm; ~.717-.725 step/s,
+    # startup +5.9% vs V5's historical ~.677 (unpaired). CP/cursor/TB/teardown verified.
+    # Matched no-DC parent for grouped DC; see loom_clean_parent_medium.md.
+    model_name = 'LoomFormerMedium'
+    DATASET_VARIANT = 'truepile4096'
+    base_mlp_dim = 2510
+    loom_d_k = 32
+    loom_d_r = 256
+    loom_rope_dim = 18
+    loom_ffn_m_dim = 1128
+    loom_last_ffn_x_dim = 3904
+    loom_embed_write_divisor = 0.0016052833
+    loom_pallas_vmem_mib = 48
+    per_device_batch_size = 16.0  # 8 chips (v5p-16): global batch 128 seqs = 524,288 tok/step
+    steps = 13500
+    learning_rate_schedule_steps = 13500
+    eval_interval = 13500
+    compare_runs = ['BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedReadScaleInitOneMPreNormQKScaleTruePile']
+
+
+class LoomFormerMediumDME16G6(LoomFormerMedium):
+    """Segment ROM:6 x [50432,16,75], independent q/k/v/o ports, shared xr.
+
+    +363110400 lookup parameters; +7972640 dense parameters before repayment.
+    Uniform FFN_x decrement123 gives2387 / last3781; accepted dense residual
+    +2240. Total795224868. Context W_c uses parameter-free RMS-normalized x,
+    with zero per-slot b_w and no weight decay. All q_bar_e start at zero.
+    """
+    # ledger only: codex/loom-medium-dme, /home/xd/.codex/worktrees/loom-medium-dme/maxtext.
+    # Runtime 8d1d4858; DME implementation is experimental, not present on main.
+    # Train loss only; pre-run bet gap -.025 [-.050,-.010], speed .63 [.59,.67] step/s.
+    # code_commit: 8d1d4858; UC1a v5p-16/311567; paused416 for user-approved physical restart; startup ~.55 step/s.
+    model_name = 'LoomFormerMediumDME16G6'
+    loom_dme_enabled = True
+    loom_dme_slots = 16
+    loom_dme_groups = 6
+    base_mlp_dim = 2387
+    loom_last_ffn_x_dim = 3781
+    wd_mults = LoomArchitecture.wd_mults + [('.*/DMEEmbed_[0-9]+/b_w$', 0.0)]
+    record_training_health_metrics = True
+    record_internal_nn_metrics = False
+    tensorboard_gcs_rotate_period = 500
+    checkpoint_period = 200
+    eval_interval = 0  # Compare training loss with the existing clean Loom parent.
+    compare_runs = ['LoomFormerMedium']
+
+
+class LoomFormerMediumDME16G6Fused(LoomFormerMediumDME16G6):
+    """Same DME architecture/budget; packed ports and one physical ROM table.
+
+    Four arms use two packed projections plus one ROM contraction per layer.
+    Six logical tables share one [50432,7200] parameter/gather. Restart from
+    scratch; the original RUN remains the measured unfused implementation.
+    """
+    # ledger only: codex/loom-medium-dme, /home/xd/.codex/worktrees/loom-medium-dme/maxtext.
+    # code_commit: e163fe2; UC1a v5p-16/311567, validated ~.572 step/s.
+    # Same-state steps3001-3040 vs8e81f50: +3.25% speed, max loss delta9.4e-5.
+    # Completed 13,500; vs clean Loom, gap shrank from -.04075 at 4k to -.03445
+    # over 12.6k-13.4k; MHA-reference gain held ~1.19 from 8k, final five 1.19790.
+    # +363.11M ROM params; dense-active +2240; ~.572 vs clean .717 step/s (-20.2%, unpaired).
+    # Final CP/cursor/TB and all regional node/queue teardown verified; seven preemptions.
+    model_name = 'LoomFormerMediumDME16G6Fused'
+    loom_dme_fuse_projections = True
+    loom_dme_fuse_tables = True
+    loom_dme_pallas_read = True
+
+
+class LoomFormerMediumDME16G3Fused(LoomFormerMediumDME16G6Fused):
+    """Three ROM banks, each reused for six layers; half the G6 lookup capacity.
+
+    +181555200 sparse parameters. Two context projections instead of five
+    save270048 dense parameters; FFN_x2391 / last3788 repay270000 of those.
+    Total613669620; dense active count is48 below G6 (+2192 vs clean Loom).
+    Read/write kernels and all per-layer ROM ports remain unchanged.
+    """
+    # ledger only: codex/loom-medium-dme; runtime source 6fb21a7 in the DME worktree.
+    # code_commit: 6fb21a7; UC1a v5p-16/dme16g3-1209; startup median .5905 step/s.
+    # +3.23% vs G6's .572 at matched batch/health settings (unpaired).
+    model_name = 'LoomFormerMediumDME16G3Fused'
+    loom_dme_groups = 3
+    base_mlp_dim = 2391
+    loom_last_ffn_x_dim = 3788
+    compare_runs = ['LoomFormerMediumDME16G6Fused', 'LoomFormerMedium']
+
+
+
+class LoomDMEProfileUnfused(TrainStepProfile, LoomFormerMediumDME16G6):
+    # ledger only: codex/loom-medium-dme; implementation/results in that worktree.
+    # code_commit: a2f994c; completed paired UC1a v5p-8 profile, .598 step/s.
+    """Full model, formal per-device batch, 13.5k LR endpoint; trace10-14 only."""
+    model_name = 'LoomDMEProfileUnfused'
+    steps = 13500
+    learning_rate_schedule_steps = 13500
+    record_training_health_metrics = True
+    record_internal_nn_metrics = False
+    # Match formal v5p-16's resolved policy; auto would shard R256 on v5p-8.
+    loom_replicate_rank_up = 'true'
+    loom_dme_legacy_projection_layout = True
+    compare_runs = []
+
+
+class LoomDMEProfilePorts(LoomDMEProfileUnfused):
+    # ledger only: codex/loom-medium-dme; implementation/results in that worktree.
+    # code_commit: a2f994c; completed paired UC1a v5p-8 profile, .579 step/s.
+    model_name = 'LoomDMEProfilePorts'
+    loom_dme_fuse_projections = True
+
+
+class LoomDMEProfileTables(LoomDMEProfileUnfused):
+    # ledger only: codex/loom-medium-dme; implementation/results in that worktree.
+    # code_commit: a2f994c; completed paired UC1a v5p-8 profile, .588 step/s.
+    model_name = 'LoomDMEProfileTables'
+    loom_dme_fuse_tables = True
+
+
+class LoomDMEProfileBoth(LoomDMEProfilePorts):
+    # ledger only: codex/loom-medium-dme; implementation/results in that worktree.
+    # code_commit: a2f994c; completed paired UC1a v5p-8 profile, .571 step/s.
+    model_name = 'LoomDMEProfileBoth'
+    loom_dme_fuse_tables = True
+
+
+class LoomDMEProfileDirect(LoomDMEProfileBoth):
+    # ledger only: codex/loom-medium-dme; implementation/results in that worktree.
+    # code_commit: a2f994c; completed paired UC1a v5p-8 profile, .599 step/s.
+    """Direct packed output vs the first packed layout, with formal rank replication."""
+    model_name = 'LoomDMEProfileDirect'
+    loom_dme_legacy_projection_layout = False
+
+
+class LoomDMEProfileControl(TrainStepProfile, LoomFormerMedium):
+    # ledger only: codex/loom-medium-dme; implementation/results in that worktree.
+    # code_commit: a2f994c; completed paired UC1a v5p-8 profile, .807 step/s.
+    """Clean Loom control with the same resolved implementation policy as formal training."""
+    model_name = 'LoomDMEProfileControl'
+    steps = 13500
+    learning_rate_schedule_steps = 13500
+    record_training_health_metrics = True
+    record_internal_nn_metrics = False
+    loom_replicate_rank_up = 'true'
+    compare_runs = []
+
+
+class LoomDMEProfileROMRead(LoomDMEProfileDirect):
+    """Ledger only: optional fused ROM read, paired with Direct at 5f59847.
+
+    Implementation: codex/loom-medium-dme, loom-medium-dme/maxtext worktree.
+    Reuses the existing read primitive without ROM MShift or MNorm.
+    """
+    # code_commit: 5f59847; paired UC1a v5p-8, .620 vs .598 step/s (+3.68%).
+    # Five-step device median 1570.6 vs 1625.6 ms; same-data loss delta <=9.7e-5.
+    model_name = 'LoomDMEProfileROMRead'
+    loom_dme_pallas_read = True
+
+
+class LoomDMEProfileSingleKernel1Table(LoomDMEProfileROMRead):
+    """Ledger only: single-kernel RAM+ROM Pallas read + broadcast ROM, keeping 1 packed table."""
+    # ledger only: xd/loom-medium-dme-fast, /data0/xd/loom-medium-dme-fast.
+    # code_commit: 72f2a94; paired UC1a v5p-8 (t1v-n-68434a0f-w-0), .687 vs ROMRead .617 step/s (+11.35%).
+    # Five-step device median 1410.01 vs 1576.26 ms (-166.25 ms); steps 0-25 mean loss delta -7.3e-7 (max 6.4e-5).
+    model_name = 'LoomDMEProfileSingleKernel1Table'
+    loom_dme_fused_ram_rom = True
+    loom_dme_broadcast_rom = True
+
+
+class LoomDMEProfileFast6Table(LoomDMEProfileSingleKernel1Table):
+    """Ledger only: 3-in-1 fast DME (single-kernel RAM+ROM Pallas + broadcast ROM + 6 separate tables)."""
+    # ledger only: xd/loom-medium-dme-fast, /data0/xd/loom-medium-dme-fast.
+    # code_commit: 72f2a94; paired UC1a v5p-8 (t1v-n-68434a0f-w-0), .707 vs ROMRead .617 step/s (+14.59%; Control .804).
+    # Five-step device median 1371.10 vs 1576.26 ms (-205.16 ms); receipt: fast-profile-72f2a94/fast-profile-summary.json.
+    model_name = 'LoomDMEProfileFast6Table'
+    loom_dme_fuse_tables = False
+
+
+class LoomFormerMediumDME16G6Fast(LoomFormerMediumDME16G6):
+    """3-in-1 fast DME base on G=6 (single-kernel RAM+ROM Pallas + broadcast ROM + 6 physical tables).
+
+    +363,110,400 sparse parameters; FFN_x 2387 / last 3781 (dense active +2,240 vs clean Loom; total 795,224,868).
+    """
+    # ledger only: xd/loom-medium-dme-fast, /data0/xd/loom-medium-dme-fast; runtime source 5ce619e3596f5605b53e8956e90180e0003cb054.
+    # precompiled_aot (v5p-16, s13500, AOT_READY): gs://newproject-1-llm_base_models_us-central1/log/compiled_trainsteps/5ce619e/jax081-i0ae3f58-c91425eb/v5p-16/s13500/LoomFormerMediumDME16G6Fast.pickle
+    # aot_state: /data0/xd/bam_diagnostics/loom-medium-dme-20261207/aot-state/5ce619e-3ec043c6.json
+    # expected v5p-16 speed: ~.645 [.625, .665] step/s (+12.8% vs G6Fused's .572; paired v5p-8 .707 vs .617).
+    model_name = 'LoomFormerMediumDME16G6Fast'
+    loom_dme_fuse_projections = True
+    loom_dme_fuse_tables = False
+    loom_dme_fused_ram_rom = True
+    loom_dme_broadcast_rom = True
+    compare_runs = ['LoomFormerMediumDME16G6Fused', 'LoomFormerMedium']
+
+
+class LoomFormerMediumDME16G3Fast(LoomFormerMediumDME16G6Fast):
+    """3-in-1 fast DME base on G=3 (6 layers/segment), dense-matched to LoomFormerMediumDME16G3Fused.
+
+    +181,555,200 sparse parameters; FFN_x 2391 / last 3788 (dense active +2,192 vs clean Loom; total 613,669,620).
+    """
+    # ledger only: xd/loom-medium-dme-fast, /data0/xd/loom-medium-dme-fast; runtime source 5ce619e3596f5605b53e8956e90180e0003cb054.
+    # precompiled_aot (v5p-16, s13500, AOT_READY): gs://newproject-1-llm_base_models_us-central1/log/compiled_trainsteps/5ce619e/jax081-i0ae3f58-c91425eb/v5p-16/s13500/LoomFormerMediumDME16G3Fast.pickle
+    # aot_state: /data0/xd/bam_diagnostics/loom-medium-dme-20261207/aot-state/5ce619e-20a96bfe.json
+    # expected v5p-16 speed: ~.660 [.640, .680] step/s (+11.8% vs G3Fused's .5905).
+    model_name = 'LoomFormerMediumDME16G3Fast'
+    loom_dme_groups = 3
+    base_mlp_dim = 2391
+    loom_last_ffn_x_dim = 3788
+    compare_runs = ['LoomFormerMediumDME16G3Fused', 'LoomFormerMediumDME16G6Fused', 'LoomFormerMedium']
+
+
+class LoomFormerMediumDMEv2U8N8G3Fast(LoomFormerMediumDME16G3Fast):
+    """DME v2 on G=3: 8 Unigram slots + 8 canonical Bigram+Trigram multi-hash slots (2x vocab prime tables/order).
+
+    +454,112,400 sparse parameters; exact same dense active parameters (+2,192; FFN_x 2391 / last 3788)
+    and leading forward FLOPs (+0.284%) as LoomFormerMediumDME16G3Fused; total 886,226,820.
+    """
+    # ledger only: xd/loom-medium-dme-fast, /data0/xd/loom-medium-dme-fast; runtime source 5ce619e3596f5605b53e8956e90180e0003cb054.
+    # code_commit: 5ce619e; UE5a v5p-16/dmev2-g3-1209; startup median 0.644 step/s.
+    # precompiled_aot (v5p-16, s13500, AOT_READY): gs://newproject-1-llm_base_models_us-central1/log/compiled_trainsteps/5ce619e/jax081-i0ae3f58-c91425eb/v5p-16/s13500/LoomFormerMediumDMEv2U8N8G3Fast.pickle
+    # aot_state: /data0/xd/bam_diagnostics/loom-medium-dme-20261207/aot-state/5ce619e-e3fe5250.json
+    # expected v5p-16 speed: ~.640 [.615, .665] step/s (paired UC1a v5p-8 XPlane: .704 step/s, 1378.18 ms).
+    model_name = 'LoomFormerMediumDMEv2U8N8G3Fast'
+    loom_dme_ngram_slots = 8
+    loom_dme_ngram_vocab_mult = 2
+    loom_dme_canonical_vocab_path = 'assets/gpt_neox_50432_canonical_ids.npy'
+    compare_runs = ['LoomFormerMediumDME16G3Fused', 'LoomFormerMediumDME16G6Fused', 'LoomFormerMedium']
+
+
+class LoomFormerMediumDMEv2U8N8G6Fast(LoomFormerMediumDME16G6Fast):
+    """DME v2 on G=6: 8 Unigram slots + 8 canonical Bigram+Trigram multi-hash slots (2x vocab prime tables/order).
+
+    +908,462,400 sparse parameters (~2.00x v2 G3Fast's 454.11M); exact same dense active parameters
+    (+2,240; FFN_x 2387 / last 3781) and leading forward FLOPs (+0.285%) as LoomFormerMediumDME16G6Fused;
+    total 1,340,576,868.
+    """
+    # ledger only: xd/loom-medium-dme-fast, /data0/xd/loom-medium-dme-fast; runtime source 5ce619e3596f5605b53e8956e90180e0003cb054.
+    # code_commit: 5ce619e; UE5a v5p-16/dmev2-g6-1209; startup median 0.611 step/s.
+    # precompiled_aot (v5p-16, s13500, AOT_READY): gs://newproject-1-llm_base_models_us-central1/log/compiled_trainsteps/5ce619e/jax081-i0ae3f58-c91425eb/v5p-16/s13500/LoomFormerMediumDMEv2U8N8G6Fast.pickle
+    # aot_state: /data0/xd/bam_diagnostics/loom-medium-dme-20261207/aot-state/5ce619e-eca70555.json
+    # expected v5p-16 speed: ~.615 [.585, .640] step/s (+7.5% faster than v1 G6Fused's .572 despite 2.5x sparse ROM).
+    model_name = 'LoomFormerMediumDMEv2U8N8G6Fast'
+    loom_dme_ngram_slots = 8
+    loom_dme_ngram_vocab_mult = 2
+    loom_dme_canonical_vocab_path = 'assets/gpt_neox_50432_canonical_ids.npy'
+    compare_runs = ['LoomFormerMediumDME16G6Fused', 'LoomFormerMediumDMEv2U8N8G3Fast', 'LoomFormerMedium']
+
+
+class LoomFormerMediumDME16G1Fast(LoomFormerMediumDME16G6Fast):
+    """G=1 (1 shared [50432,1200] ROM across all 18 layers, no segment-entry write gate).
+
+    +60,518,400 sparse parameters; +7,522,560 dense port parameters repaid by FFN_x 2394 / last 3787
+    (dense active +2,160 vs clean Loom; total 492,632,788).
+    """
+    # ledger only: xd/loom-medium-dme-fast, /data0/xd/loom-medium-dme-fast; runtime source 5ce619e3596f5605b53e8956e90180e0003cb054.
+    # precompiled_aot (v5p-16, s13500, AOT_READY): gs://newproject-1-llm_base_models_us-central1/log/compiled_trainsteps/5ce619e/jax081-i0ae3f58-c91425eb/v5p-16/s13500/LoomFormerMediumDME16G1Fast.pickle
+    # aot_state: /data0/xd/bam_diagnostics/loom-medium-dme-20261207/aot-state/5ce619e-7cf40edf.json
+    # expected v5p-16 speed: ~.675 [.655, .695] step/s (1/6 table scatter/ReduceScatter + 0 W_c gates).
+    model_name = 'LoomFormerMediumDME16G1Fast'
+    loom_dme_groups = 1
+    base_mlp_dim = 2394
+    loom_last_ffn_x_dim = 3787
+    compare_runs = ['LoomFormerMediumDME16G3Fused', 'LoomFormerMediumDME16G6Fused', 'LoomFormerMedium']
+
+
+class LoomFormerMediumDME16G3NoWriteGateFast(LoomFormerMediumDME16G3Fast):
+    """G=3 without segment-entry cosine write gate (pure dynamic per-layer read ports).
+
+    +181,555,200 sparse parameters; +7,522,560 dense port parameters repaid by FFN_x 2394 / last 3787
+    (dense active +2,160 vs clean Loom; total 613,669,588).
+    """
+    # ledger only: xd/loom-medium-dme-fast, /data0/xd/loom-medium-dme-fast; runtime source 5ce619e3596f5605b53e8956e90180e0003cb054.
+    # code_commit: 5ce619e; UE5a v5p-16/dmenwg-g3-1209; startup median 0.666 step/s.
+    # precompiled_aot (v5p-16, s13500, AOT_READY): gs://newproject-1-llm_base_models_us-central1/log/compiled_trainsteps/5ce619e/jax081-i0ae3f58-c91425eb/v5p-16/s13500/LoomFormerMediumDME16G3NoWriteGateFast.pickle
+    # aot_state: /data0/xd/bam_diagnostics/loom-medium-dme-20261207/aot-state/5ce619e-13da7013.json
+    # expected v5p-16 speed: ~.665 [.645, .685] step/s.
+    model_name = 'LoomFormerMediumDME16G3NoWriteGateFast'
+    loom_dme_write_gate = False
+    base_mlp_dim = 2394
+    loom_last_ffn_x_dim = 3787
+    compare_runs = ['LoomFormerMediumDME16G3Fused', 'LoomFormerMediumDME16G6Fused', 'LoomFormerMedium']
+
+
+class LoomFormerMediumDME16G6NoWriteGateFast(LoomFormerMediumDME16G6Fast):
+    """G=6 without segment-entry cosine write gate (pure dynamic per-layer read ports).
+
+    +363,110,400 sparse parameters; +7,522,560 dense port parameters repaid by FFN_x 2394 / last 3787
+    (dense active +2,160 vs clean Loom; total 795,224,788).
+    """
+    # ledger only: xd/loom-medium-dme-fast, /data0/xd/loom-medium-dme-fast; runtime source 5ce619e3596f5605b53e8956e90180e0003cb054.
+    # code_commit: 5ce619e; UE5a v5p-16/dmenwg-g6-1209; startup median 0.652 step/s.
+    # precompiled_aot (v5p-16, s13500, AOT_READY): gs://newproject-1-llm_base_models_us-central1/log/compiled_trainsteps/5ce619e/jax081-i0ae3f58-c91425eb/v5p-16/s13500/LoomFormerMediumDME16G6NoWriteGateFast.pickle
+    # aot_state: /data0/xd/bam_diagnostics/loom-medium-dme-20261207/aot-state/5ce619e-05c002d9.json
+    # expected v5p-16 speed: ~.650 [.630, .670] step/s.
+    model_name = 'LoomFormerMediumDME16G6NoWriteGateFast'
+    loom_dme_write_gate = False
+    base_mlp_dim = 2394
+    loom_last_ffn_x_dim = 3787
+    compare_runs = ['LoomFormerMediumDME16G6Fused', 'LoomFormerMedium']
+
+
+class LoomDMEProfileFastG3v2(TrainStepProfile, LoomFormerMediumDMEv2U8N8G3Fast):
+    """Ledger only: paired v5p-8 XPlane speed-profile arm for DME v2 (G=3, 8 Unigram + 8 Bigram/Trigram hash)."""
+    # ledger only: xd/loom-medium-dme-fast, /data0/xd/loom-medium-dme-fast.
+    # code_commit: 72f2a94; paired UC1a v5p-8 (t1v-n-68434a0f-w-0), .704 step/s (1378.18 ms).
+    model_name = 'LoomDMEProfileFastG3v2'
+    steps = 13500
+    learning_rate_schedule_steps = 13500
+    record_training_health_metrics = True
+    record_internal_nn_metrics = False
+    loom_replicate_rank_up = 'true'
+    eval_interval = 0
+    compare_runs = []
+
+
+class LoomFormerMediumMHAHeadGate(LoomFormerMedium):
+    """Query-dependent per-head sigmoid on context output, before the localO sum.
+
+    W_head_gate[D,N] is bias-free N(0,.006^2), so gates start near .5 with
+    token/head variation. The gated sum feeds both W_o and the attention M write.
+    +345,600 gate parameters are repaid exactly by ordinary MLP widths:
+    17*(2510-2505)*3*1200 + (3904-3893)*3*1200 = 345,600.
+    Small MLP width 1128, Pallas read/write, tuned Splash and full remat remain.
+    """
+    # code_commit: 51d1555; UC1a v5p-16 /311565; completed 13,500, P1; CP/cursor/TB/teardown verified.
+    # vs clean Loom: small early gain grew to ~-.0035 late; final5 gap -.003469,
+    # historical-MHA-reference gain 1.01994 (pre-run bet 1.02). Params matched exactly.
+    # Startup .7123 step/s, -.65% vs parent (unpaired); full remat/no QKNorm.
+    # Both Loom arms have FP32 CE. Historical-MHA gate interaction is confounded; see study.
+    model_name = 'LoomFormerMediumMHAHeadGate'
+    loom_mha_head_gate = True
+    base_mlp_dim = 2505
+    loom_last_ffn_x_dim = 3893
+    compare_runs = ['LoomFormerMedium']
+
+
+class LoomFormerMediumRoPEOverwrite(LoomFormerMedium):
+    """Keep 57 M-derived NoPE Q/K coordinates and overwrite the trailing 18 with vector RoPE."""
+    # code_commit: b7724d4; completed 13,500, v5p-16 /311564, UE5a -> UC1a -> UE5a, P8.
+    # vs clean Loom: gap slowly narrows (+.00823 at 2k -> +.00603 final five windows);
+    # MHA-reference gain multiplier .98013 -> .96538, retaining 96.5% of parent benefit.
+    # Params unchanged (432112228); Q/K 93 -> 75, K+V cache -10.7%; no QKNorm, full remat.
+    # Pallas read/write + tuned Splash; startup ~.7244 step/s, +1.0% vs parent (unpaired).
+    # Final CP/cursor/TB and both-region node/queue teardown verified. See loom_rope_overwrite_medium.md.
+    model_name = 'LoomFormerMediumRoPEOverwrite'
+    rope_overwrite = True
+    compare_runs = ['LoomFormerMedium']
+
+
+class LoomFormerLarge(LoomArchitecture, Llama2LargeProp):
+    """LoomFormer-Large (777,849,500 params; L=22, D=1536, n=16, d=96, T=4096) from Caiyun-AI/LoomFormer."""
+    model_name = 'LoomFormerLarge'
+    base_mlp_dim = 3317
+    loom_d_k = 32
+    loom_d_r = 256
+    loom_rope_dim = 24
+    loom_ffn_m_dim = 1539
+    loom_last_ffn_x_dim = 5083
+    loom_embed_write_divisor = 0.0016052833 * math.sqrt(1536 / 1200)
+    loom_pallas_vmem_mib = 48
+    learning_rate = 2.5e-4
+    per_device_batch_size = 8.0   # 16 chips (v5p-32): global batch 128 seqs = 524,288 tok/step
+    steps = 27000
+    learning_rate_schedule_steps = 27000
+    eval_interval = 27000
+
+
+class LoomFormerXL(LoomArchitecture, SplashTunedBlocks1024, TrainXL, Llama2XLProp):
+    """LoomFormer-XL (1,432,396,996 params; L=28, D=1920, n=20, d=96, T=4096) from Caiyun-AI/LoomFormer."""
+    model_name = 'LoomFormerXL'
+    DATASET_VARIANT = 'truepile4096'
+    base_mlp_dim = 4048
+    loom_d_k = 40
+    loom_d_r = 400
+    loom_rope_dim = 24
+    loom_ffn_m_dim = 1827
+    loom_last_ffn_x_dim = 6277
+    loom_embed_write_divisor = 0.0016052833 * math.sqrt(1920 / 1200)
+    loom_pallas_vmem_mib = 63
+    loom_pallas_read_tile = 256
+    loom_pallas_read_chunk = 16
+    per_device_batch_size = 8.0   # 16 chips (v5p-32): global batch 128 seqs = 524,288 tok/step
+
+
+class LoomFormerXLSiTU(LoomFormerXL):
+    """LoomFormer-XL with SiTU bounded gated FFN (beta1=4.0, beta2=7.0; 1,432,396,996 params)."""
+    model_name = 'LoomFormerXLSiTU'
+    loom_situ_beta1 = 4.0
+    loom_situ_beta2 = 7.0
+
+
+class LoomPythia2p8B(LoomArchitecture, Pythia2p8B):
+    """LoomPythia-2.8B (2,775,190,944 params; L=32, D=2560, n=32, d=80, T=2048) from Caiyun-AI/LoomFormer."""
+    model_name = 'LoomPythia2p8B'
+    decoder_block = 'loom_pythia'
+    loom_backbone = 'pythia'
+    init_method = 'pythia'
+    token_embedding_init_method = '006normal'
+    base_mlp_dim = 7808
+    loom_d_k = 64
+    loom_d_r = 640
+    loom_rope_dim = 20
+    loom_ffn_m_dim = 2944
+    loom_last_ffn_x_dim = 9984
+    loom_embed_write_divisor = 0.0020825863
+    loom_qk_scale_dim = 'qk_dim'
+    loom_write_eps = 1e-6
+    loom_pallas_vmem_mib = 63
+    loom_splash_residual_name = 'bam_splash_residual'
+    remat_policy = 'minimal_save_splash'
+    cast_logits_to_fp32 = True
+    logits_fp32_output_bf16_backward = True
+
+
+class OverheadLoomFormerMediumSpeedProfile(_OverheadSpeedProfile, LoomFormerMedium):
+    """100-step T=4096 speed-profile arm for clean LoomFormerMedium (full remat)."""
+    model_name = 'OverheadLoomFormerMediumSpeedProfile'
+    float32_logits = False
+    record_training_health_metrics = True
+
+
+class OverheadLoomFormerMediumRoPEOverwriteSpeedProfile(OverheadLoomFormerMediumSpeedProfile):
+    """Paired Medium T=4096 speed-profile arm with rope_overwrite=True (full remat)."""
+    model_name = 'OverheadLoomFormerMediumRoPEOverwriteSpeedProfile'
+    rope_overwrite = True
+
+
+class OverheadLoomFormerLargeSpeedProfile(_OverheadSpeedProfile, LoomFormerLarge):
+    """100-step T=4096 speed-profile arm for clean LoomFormerLarge (v5p-32, bs=8/chip, full remat)."""
+    model_name = 'OverheadLoomFormerLargeSpeedProfile'
+    float32_logits = False
+    record_training_health_metrics = True
+
+
+class OverheadLoomFormerLargeRoPEOverwriteSpeedProfile(OverheadLoomFormerLargeSpeedProfile):
+    """Paired Large T=4096 speed-profile arm with rope_overwrite=True (v5p-32, bs=8/chip, full remat)."""
+    model_name = 'OverheadLoomFormerLargeRoPEOverwriteSpeedProfile'
+    rope_overwrite = True
+
+
+class OverheadLoomFormerXLSpeedProfile(_OverheadSpeedProfile, LoomFormerXL):
+    """100-step T=4096 speed-profile arm for clean LoomFormerXL (v5p-32, bs=8/chip, full remat)."""
+    model_name = 'OverheadLoomFormerXLSpeedProfile'
+    float32_logits = False
+    record_training_health_metrics = True
+
+
+class OverheadLoomFormerXLRoPEOverwriteSpeedProfile(OverheadLoomFormerXLSpeedProfile):
+    """Paired XL T=4096 speed-profile arm with rope_overwrite=True (v5p-32, bs=8/chip, full remat)."""
+    model_name = 'OverheadLoomFormerXLRoPEOverwriteSpeedProfile'
+    rope_overwrite = True
+
+
+class OverheadLoomPythia2p8BMinimalSpeedProfile(_OverheadSpeedProfile, LoomPythia2p8B):
+    """Paired 2.8B T=2048 speed-profile arm on v5p-128 (bs=16/chip, plain minimal remat)."""
+    model_name = 'OverheadLoomPythia2p8BMinimalSpeedProfile'
+    remat_policy = 'minimal'
+    loom_splash_residual_name = ''
+    loss_chunk_size = 512
+    sharding_tolerance = 0.06
+
+
+class OverheadLoomPythia2p8BFullSpeedProfile(OverheadLoomPythia2p8BMinimalSpeedProfile):
+    """Paired 2.8B T=2048 speed-profile arm on v5p-128 (bs=16/chip, full remat)."""
+    model_name = 'OverheadLoomPythia2p8BFullSpeedProfile'
+    remat_policy = 'full'
+
+
+class OverheadLoomPythia2p8BMinimalRoPEOverwriteSpeedProfile(OverheadLoomPythia2p8BMinimalSpeedProfile):
+    """Paired 2.8B T=2048 speed-profile arm with rope_overwrite=True (minimal remat)."""
+    model_name = 'OverheadLoomPythia2p8BMinimalRoPEOverwriteSpeedProfile'
+    rope_overwrite = True
+
+
+class OverheadLoomPythia2p8BFullRoPEOverwriteSpeedProfile(OverheadLoomPythia2p8BFullSpeedProfile):
+    """Paired 2.8B T=2048 speed-profile arm with rope_overwrite=True (full remat)."""
+    model_name = 'OverheadLoomPythia2p8BFullRoPEOverwriteSpeedProfile'
+    rope_overwrite = True
+
+
+class OverheadLoomFormerMediumSaveResSpeedProfile(OverheadLoomFormerMediumSpeedProfile):
+    """Paired LoomFormerMedium arm saving Splash residual across remat (full_save_splash)."""
+    model_name = 'OverheadLoomFormerMediumSaveResSpeedProfile'
+    remat_policy = 'full_save_splash'
+    loom_splash_residual_name = 'bam_splash_residual'
+
+
+class LoomFormerMediumDC2G4R1(LoomFormerMedium):
+    """Method 1 (Direct Stacking): LoomFormerMedium + standalone grouped DC2 (G=4, R=1, qk_norm=False; 434,205,412 params)."""
+    # code_commit: ca9128f; UE5a v5p-16 /311561; completed 13,500, full remat throughout.
+    # vs matched clean Loom: late gap held near -.014; final five (12.6k-13.4k) -.01390,
+    # MHA-reference gain multiplier 1.07986; ~.511 step/s vs clean parent's ~.717 (-28.7%, unpaired).
+    # +2,093,184 parameters; MLP unchanged. CP/cursor/TB/regional teardown verified; no QKNorm.
+    # Paired K vs Mudd=.53978; Loom/Mudd leads over MHA retain .69044/.82595 after DC
+    # (mean final-five ratios, not ratios of incremental DC benefits). Recipes differ: G4/R1 vs G1/R2.
+    # Historical legacy-V5 comparison retained: gap -.00898, gain 1.05017, K=.50943.
+    model_name = 'LoomFormerMediumDC2G4R1'
+    qk_norm = False
+    loom_attention = 'dc_flash'
+    loom_dc_num_groups = 4
+    loom_dc_rank = 1
+    loom_dc_qk_norm = False
+    loom_dc_fuse_qknorm = False
+    loom_dc_share_xr = False
+    loom_dc_use_dd = True
+    dc_share_prepost_dw_hidden = True
+    use_dw_bias = True
+    use_dd_bias = False
+    compare_runs = ['LoomFormerMedium',
+                    'BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedReadScaleInitOneMPreNormQKScaleTruePile']
+
+
+class LoomFormerMediumFusedDC2G4R1(LoomFormerMedium):
+    """Method 2 (Fused & De-Redundant): LoomFormerMedium + fused grouped DC2 sharing xr & no dd (qk_norm=False; 432,408,292 params)."""
+    model_name = 'LoomFormerMediumFusedDC2G4R1'
+    loom_attention = 'dc_flash'
+    loom_dc_num_groups = 4
+    loom_dc_rank = 1
+    loom_dc_qk_norm = False
+    loom_dc_fuse_qknorm = True
+    loom_dc_share_xr = True
+    loom_dc_use_dd = False
+
+
+class OverheadLoomFormerMediumDC2G4R1SpeedProfile(_OverheadSpeedProfile, LoomFormerMediumDC2G4R1):
+    """100-step T=4096 speed-profile arm for Method 1 (LoomFormerMediumDC2G4R1, full remat)."""
+    model_name = 'OverheadLoomFormerMediumDC2G4R1SpeedProfile'
+    float32_logits = False
+    record_training_health_metrics = True
+
+
+class OverheadLoomFormerMediumDC2G4R1SaveResSpeedProfile(OverheadLoomFormerMediumDC2G4R1SpeedProfile):
+    """Paired Method 1 arm saving DC2 (O_bar, G_r, LSE) across remat (full_save_splash)."""
+    model_name = 'OverheadLoomFormerMediumDC2G4R1SaveResSpeedProfile'
+    remat_policy = 'full_save_splash'
+    loom_splash_residual_name = 'bam_splash_residual'
+
+
+class OverheadLoomFormerMediumFusedDC2G4R1SpeedProfile(_OverheadSpeedProfile, LoomFormerMediumFusedDC2G4R1):
+    """100-step T=4096 speed-profile arm for Method 2 (LoomFormerMediumFusedDC2G4R1, full remat)."""
+    model_name = 'OverheadLoomFormerMediumFusedDC2G4R1SpeedProfile'
+    float32_logits = False
+    record_training_health_metrics = True
+
+
+class OverheadLoomFormerMediumFusedDC2G4R1SaveResSpeedProfile(OverheadLoomFormerMediumFusedDC2G4R1SpeedProfile):
+    """Paired Method 2 arm saving DC2 (O_bar, G_r, LSE) across remat (full_save_splash)."""
+    model_name = 'OverheadLoomFormerMediumFusedDC2G4R1SaveResSpeedProfile'
+    remat_policy = 'full_save_splash'
+    loom_splash_residual_name = 'bam_splash_residual'

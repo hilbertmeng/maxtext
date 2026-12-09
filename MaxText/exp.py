@@ -23709,6 +23709,7 @@ class LoomFormerMediumDMEv2U8N8G3Fast(LoomFormerMediumDME16G3Fast):
     and leading forward FLOPs (+0.284%) as LoomFormerMediumDME16G3Fused; total 886,226,820.
     """
     # ledger only: xd/loom-medium-dme-fast, /data0/xd/loom-medium-dme-fast; runtime source 5ce619e3596f5605b53e8956e90180e0003cb054.
+    # code_commit: 5ce619e; UE5a v5p-16/dmev2-g3-1209; startup median 0.644 step/s.
     # precompiled_aot (v5p-16, s13500, AOT_READY): gs://newproject-1-llm_base_models_us-central1/log/compiled_trainsteps/5ce619e/jax081-i0ae3f58-c91425eb/v5p-16/s13500/LoomFormerMediumDMEv2U8N8G3Fast.pickle
     # aot_state: /data0/xd/bam_diagnostics/loom-medium-dme-20261207/aot-state/5ce619e-e3fe5250.json
     # expected v5p-16 speed: ~.640 [.615, .665] step/s (paired UC1a v5p-8 XPlane: .704 step/s, 1378.18 ms).
@@ -23727,6 +23728,7 @@ class LoomFormerMediumDMEv2U8N8G6Fast(LoomFormerMediumDME16G6Fast):
     total 1,340,576,868.
     """
     # ledger only: xd/loom-medium-dme-fast, /data0/xd/loom-medium-dme-fast; runtime source 5ce619e3596f5605b53e8956e90180e0003cb054.
+    # code_commit: 5ce619e; UE5a v5p-16/dmev2-g6-1209; startup median 0.611 step/s.
     # precompiled_aot (v5p-16, s13500, AOT_READY): gs://newproject-1-llm_base_models_us-central1/log/compiled_trainsteps/5ce619e/jax081-i0ae3f58-c91425eb/v5p-16/s13500/LoomFormerMediumDMEv2U8N8G6Fast.pickle
     # aot_state: /data0/xd/bam_diagnostics/loom-medium-dme-20261207/aot-state/5ce619e-eca70555.json
     # expected v5p-16 speed: ~.615 [.585, .640] step/s (+7.5% faster than v1 G6Fused's .572 despite 2.5x sparse ROM).
@@ -23761,6 +23763,7 @@ class LoomFormerMediumDME16G3NoWriteGateFast(LoomFormerMediumDME16G3Fast):
     (dense active +2,160 vs clean Loom; total 613,669,588).
     """
     # ledger only: xd/loom-medium-dme-fast, /data0/xd/loom-medium-dme-fast; runtime source 5ce619e3596f5605b53e8956e90180e0003cb054.
+    # code_commit: 5ce619e; UE5a v5p-16/dmenwg-g3-1209; startup median 0.666 step/s.
     # precompiled_aot (v5p-16, s13500, AOT_READY): gs://newproject-1-llm_base_models_us-central1/log/compiled_trainsteps/5ce619e/jax081-i0ae3f58-c91425eb/v5p-16/s13500/LoomFormerMediumDME16G3NoWriteGateFast.pickle
     # aot_state: /data0/xd/bam_diagnostics/loom-medium-dme-20261207/aot-state/5ce619e-13da7013.json
     # expected v5p-16 speed: ~.665 [.645, .685] step/s.
@@ -23778,6 +23781,7 @@ class LoomFormerMediumDME16G6NoWriteGateFast(LoomFormerMediumDME16G6Fast):
     (dense active +2,160 vs clean Loom; total 795,224,788).
     """
     # ledger only: xd/loom-medium-dme-fast, /data0/xd/loom-medium-dme-fast; runtime source 5ce619e3596f5605b53e8956e90180e0003cb054.
+    # code_commit: 5ce619e; UE5a v5p-16/dmenwg-g6-1209; startup median 0.652 step/s.
     # precompiled_aot (v5p-16, s13500, AOT_READY): gs://newproject-1-llm_base_models_us-central1/log/compiled_trainsteps/5ce619e/jax081-i0ae3f58-c91425eb/v5p-16/s13500/LoomFormerMediumDME16G6NoWriteGateFast.pickle
     # aot_state: /data0/xd/bam_diagnostics/loom-medium-dme-20261207/aot-state/5ce619e-05c002d9.json
     # expected v5p-16 speed: ~.650 [.630, .670] step/s.

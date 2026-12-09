@@ -23706,7 +23706,7 @@ class LoomFormerMediumDMEv2U8N8G3Fast(LoomFormerMediumDME16G3Fast):
     """DME v2 on G=3: 8 Unigram slots + 8 canonical Bigram+Trigram multi-hash slots (2x vocab prime tables/order).
 
     +454,112,400 sparse parameters; exact same dense active parameters (+2,192; FFN_x 2391 / last 3788)
-    and leading forward FLOPs (+0.244%) as LoomFormerMediumDME16G3Fused; total 886,226,820.
+    and leading forward FLOPs (+0.284%) as LoomFormerMediumDME16G3Fused; total 886,226,820.
     """
     # ledger only: xd/loom-medium-dme-fast, /data0/xd/loom-medium-dme-fast; runtime source 5ce619e3596f5605b53e8956e90180e0003cb054.
     # precompiled_aot (v5p-16, s13500, AOT_READY): gs://newproject-1-llm_base_models_us-central1/log/compiled_trainsteps/5ce619e/jax081-i0ae3f58-c91425eb/v5p-16/s13500/LoomFormerMediumDMEv2U8N8G3Fast.pickle

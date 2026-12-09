@@ -86,3 +86,26 @@ change was required.
 
 Task receipts, CPU gates, AOT checks, prequeues and launch controller:
 `/data0/xd/bam_diagnostics/loom-medium-dme-20261207/wave2-launch/`.
+
+
+## Verified launch
+
+All four workers loaded the sealed AOT and began at actual step0 in UE5a.
+Their first periodic checkpoints and Pile data cursors are committed and
+verified. Stable steps20-59 median throughput is .644 / .611 / .666 / .652
+step/s in the table's RUN order. Relative to the same-G historical v1
+Fused parents (.5905 / .572), changes are +9.1% / +6.8% / +12.8% / +14.0%.
+These are unpaired target-topology timings, with identical batch and health
+settings. Speed changes include the new fused kernel/table layout, so they
+are not pure estimates of the n-gram or gate-removal cost.
+
+The fast implementation uses separate physical vocabulary tables rather
+than the old Fused RUNs' one packed table. Mathematical equivalence was
+checked on matched parameters; from-scratch same-seed lookup initializations
+are not guaranteed elementwise identical across the different parameter
+trees. Existing v1 quality controls remain architecture-level controls.
+No unrequested additional formal control RUNs are launched.
+
+Receipts: `wave2-launch/startup-verification.json`, `first-checkpoints.json`,
+`registered-startup-state.json`, `aot-verification.json`, and CPU logs.
+Each group retains the fixed4k calendar and no-review policy.

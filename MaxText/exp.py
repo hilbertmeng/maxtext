@@ -23740,10 +23740,17 @@ class LoomFormerMediumDMEv2U8N8G3Fast(LoomFormerMediumDME16G3Fast):
     """DME v2 on G=3: 8 Unigram slots + 8 canonical Bigram+Trigram multi-hash slots (2x vocab prime tables/order).
 
     +454,112,400 sparse parameters; exact same dense active parameters (+2,192; FFN_x 2391 / last 3788)
-    and leading forward FLOPs (+0.244%) as LoomFormerMediumDME16G3Fused; total 886,226,820.
+    and leading forward FLOPs (+0.284%) as LoomFormerMediumDME16G3Fused; total 886,226,820.
     """
     # worktree: /data0/xd/loom-medium-dme-fast (branch xd/loom-medium-dme-fast)
     # Paired UC1a v5p-8 XPlane: .704 step/s (1378.2 ms vs 1576.3 ms ROMRead).
+    # Completed 13,500; runtime 5ce619e. v2 n-gram encoding plus 2.5x same-G sparse ROM.
+    # vs same-G v1: gap -0.031589 at 4k -> -0.030329 at 8k -> -0.028577 final;
+    # MHA-reference gain 1.14788 final; late benefit plateaus and exceeds the pre-run range.
+    # vs v1 G6: final gap -0.013253, MHA-reference gain 1.06354.
+    # vs clean Loom: final gap -0.047703, MHA-reference gain 1.27402.
+    # Startup 0.644 step/s on UE5a v5p-16; speed bet consistent, timings unpaired.
+    # CP/cursor/TB and UE5a/UC1a teardown verified; 2 preemptions / 3 READY leases.
     model_name = 'LoomFormerMediumDMEv2U8N8G3Fast'
     loom_dme_ngram_slots = 8
     loom_dme_ngram_vocab_mult = 2
@@ -23759,6 +23766,13 @@ class LoomFormerMediumDMEv2U8N8G6Fast(LoomFormerMediumDME16G6Fast):
     total 1,340,576,868.
     """
     # worktree: /data0/xd/loom-medium-dme-fast (branch xd/loom-medium-dme-fast)
+    # Completed 13,500; runtime 5ce619e. v2 n-gram encoding plus 2.5x same-G sparse ROM.
+    # vs same-G v1: gap -0.031716 at 4k -> -0.029775 at 8k -> -0.029182 final;
+    # MHA-reference gain 1.13991 final; late benefit plateaus and exceeds the pre-run range.
+    # vs v2 G3: final gap -0.015929, MHA-reference gain 1.07181.
+    # vs clean Loom: final gap -0.063632, MHA-reference gain 1.36550.
+    # Startup 0.611 step/s on UE5a v5p-16; speed bet consistent, timings unpaired.
+    # CP/cursor/TB and UE5a/UC1a teardown verified; 2 preemptions / 3 READY leases.
     model_name = 'LoomFormerMediumDMEv2U8N8G6Fast'
     loom_dme_ngram_slots = 8
     loom_dme_ngram_vocab_mult = 2

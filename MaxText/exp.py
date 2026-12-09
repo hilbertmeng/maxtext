@@ -23573,6 +23573,11 @@ class LoomFormerMediumDME16G3Fused(LoomFormerMediumDME16G6Fused):
     # ledger only: codex/loom-medium-dme; runtime source 6fb21a7 in the DME worktree.
     # code_commit: 6fb21a7; UC1a v5p-16/dme16g3-1209; startup median .5905 step/s.
     # +3.23% vs G6's .572 at matched batch/health settings (unpaired).
+    # Completed 13,500. vs G6: gap stabilized near +.015 after 3k; final five +.015324.
+    # ROM benefit retention .634 at 4k -> .576 at 8k -> .555 final, below the .85 bet.
+    # vs clean Loom: gap -.02722 at 4k -> -.019126 final; MHA-reference gain 1.10989.
+    # Half the sparse ROM budget (+181.56M); dense-active +2192; not a pure capacity-only ablation.
+    # Final CP/cursor/TB and UE5a/UC1a resource teardown verified; 9 preemptions / 10 READY leases.
     model_name = 'LoomFormerMediumDME16G3Fused'
     loom_dme_groups = 3
     base_mlp_dim = 2391

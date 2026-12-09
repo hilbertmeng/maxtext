@@ -23650,6 +23650,158 @@ class LoomDMEProfileROMRead(LoomDMEProfileDirect):
     loom_dme_pallas_read = True
 
 
+class LoomDMEProfileSingleKernel1Table(LoomDMEProfileROMRead):
+    """Ledger only: single-kernel RAM+ROM Pallas read + broadcast ROM, keeping 1 packed table."""
+    # ledger only: xd/loom-medium-dme-fast, /data0/xd/loom-medium-dme-fast.
+    # code_commit: 72f2a94; paired UC1a v5p-8 (t1v-n-68434a0f-w-0), .687 vs ROMRead .617 step/s (+11.35%).
+    # Five-step device median 1410.01 vs 1576.26 ms (-166.25 ms); steps 0-25 mean loss delta -7.3e-7 (max 6.4e-5).
+    model_name = 'LoomDMEProfileSingleKernel1Table'
+    loom_dme_fused_ram_rom = True
+    loom_dme_broadcast_rom = True
+
+
+class LoomDMEProfileFast6Table(LoomDMEProfileSingleKernel1Table):
+    """Ledger only: 3-in-1 fast DME (single-kernel RAM+ROM Pallas + broadcast ROM + 6 separate tables)."""
+    # ledger only: xd/loom-medium-dme-fast, /data0/xd/loom-medium-dme-fast.
+    # code_commit: 72f2a94; paired UC1a v5p-8 (t1v-n-68434a0f-w-0), .707 vs ROMRead .617 step/s (+14.59%; Control .804).
+    # Five-step device median 1371.10 vs 1576.26 ms (-205.16 ms); receipt: fast-profile-72f2a94/fast-profile-summary.json.
+    model_name = 'LoomDMEProfileFast6Table'
+    loom_dme_fuse_tables = False
+
+
+class LoomFormerMediumDME16G6Fast(LoomFormerMediumDME16G6):
+    """3-in-1 fast DME base on G=6 (single-kernel RAM+ROM Pallas + broadcast ROM + 6 physical tables).
+
+    +363,110,400 sparse parameters; FFN_x 2387 / last 3781 (dense active +2,240 vs clean Loom; total 795,224,868).
+    """
+    # ledger only: xd/loom-medium-dme-fast, /data0/xd/loom-medium-dme-fast; runtime source 5ce619e3596f5605b53e8956e90180e0003cb054.
+    # precompiled_aot (v5p-16, s13500, AOT_READY): gs://newproject-1-llm_base_models_us-central1/log/compiled_trainsteps/5ce619e/jax081-i0ae3f58-c91425eb/v5p-16/s13500/LoomFormerMediumDME16G6Fast.pickle
+    # aot_state: /data0/xd/bam_diagnostics/loom-medium-dme-20261207/aot-state/5ce619e-3ec043c6.json
+    # expected v5p-16 speed: ~.645 [.625, .665] step/s (+12.8% vs G6Fused's .572; paired v5p-8 .707 vs .617).
+    model_name = 'LoomFormerMediumDME16G6Fast'
+    loom_dme_fuse_projections = True
+    loom_dme_fuse_tables = False
+    loom_dme_fused_ram_rom = True
+    loom_dme_broadcast_rom = True
+    compare_runs = ['LoomFormerMediumDME16G6Fused', 'LoomFormerMedium']
+
+
+class LoomFormerMediumDME16G3Fast(LoomFormerMediumDME16G6Fast):
+    """3-in-1 fast DME base on G=3 (6 layers/segment), dense-matched to LoomFormerMediumDME16G3Fused.
+
+    +181,555,200 sparse parameters; FFN_x 2391 / last 3788 (dense active +2,192 vs clean Loom; total 613,669,620).
+    """
+    # ledger only: xd/loom-medium-dme-fast, /data0/xd/loom-medium-dme-fast; runtime source 5ce619e3596f5605b53e8956e90180e0003cb054.
+    # precompiled_aot (v5p-16, s13500, AOT_READY): gs://newproject-1-llm_base_models_us-central1/log/compiled_trainsteps/5ce619e/jax081-i0ae3f58-c91425eb/v5p-16/s13500/LoomFormerMediumDME16G3Fast.pickle
+    # aot_state: /data0/xd/bam_diagnostics/loom-medium-dme-20261207/aot-state/5ce619e-20a96bfe.json
+    # expected v5p-16 speed: ~.660 [.640, .680] step/s (+11.8% vs G3Fused's .5905).
+    model_name = 'LoomFormerMediumDME16G3Fast'
+    loom_dme_groups = 3
+    base_mlp_dim = 2391
+    loom_last_ffn_x_dim = 3788
+    compare_runs = ['LoomFormerMediumDME16G3Fused', 'LoomFormerMediumDME16G6Fused', 'LoomFormerMedium']
+
+
+class LoomFormerMediumDMEv2U8N8G3Fast(LoomFormerMediumDME16G3Fast):
+    """DME v2 on G=3: 8 Unigram slots + 8 canonical Bigram+Trigram multi-hash slots (2x vocab prime tables/order).
+
+    +454,112,400 sparse parameters; exact same dense active parameters (+2,192; FFN_x 2391 / last 3788)
+    and leading forward FLOPs (+0.244%) as LoomFormerMediumDME16G3Fused; total 886,226,820.
+    """
+    # ledger only: xd/loom-medium-dme-fast, /data0/xd/loom-medium-dme-fast; runtime source 5ce619e3596f5605b53e8956e90180e0003cb054.
+    # precompiled_aot (v5p-16, s13500, AOT_READY): gs://newproject-1-llm_base_models_us-central1/log/compiled_trainsteps/5ce619e/jax081-i0ae3f58-c91425eb/v5p-16/s13500/LoomFormerMediumDMEv2U8N8G3Fast.pickle
+    # aot_state: /data0/xd/bam_diagnostics/loom-medium-dme-20261207/aot-state/5ce619e-e3fe5250.json
+    # expected v5p-16 speed: ~.640 [.615, .665] step/s (paired UC1a v5p-8 XPlane: .704 step/s, 1378.18 ms).
+    model_name = 'LoomFormerMediumDMEv2U8N8G3Fast'
+    loom_dme_ngram_slots = 8
+    loom_dme_ngram_vocab_mult = 2
+    loom_dme_canonical_vocab_path = 'assets/gpt_neox_50432_canonical_ids.npy'
+    compare_runs = ['LoomFormerMediumDME16G3Fused', 'LoomFormerMediumDME16G6Fused', 'LoomFormerMedium']
+
+
+class LoomFormerMediumDMEv2U8N8G6Fast(LoomFormerMediumDME16G6Fast):
+    """DME v2 on G=6: 8 Unigram slots + 8 canonical Bigram+Trigram multi-hash slots (2x vocab prime tables/order).
+
+    +908,462,400 sparse parameters (~2.00x v2 G3Fast's 454.11M); exact same dense active parameters
+    (+2,240; FFN_x 2387 / last 3781) and leading forward FLOPs (+0.285%) as LoomFormerMediumDME16G6Fused;
+    total 1,340,576,868.
+    """
+    # ledger only: xd/loom-medium-dme-fast, /data0/xd/loom-medium-dme-fast; runtime source 5ce619e3596f5605b53e8956e90180e0003cb054.
+    # precompiled_aot (v5p-16, s13500, AOT_READY): gs://newproject-1-llm_base_models_us-central1/log/compiled_trainsteps/5ce619e/jax081-i0ae3f58-c91425eb/v5p-16/s13500/LoomFormerMediumDMEv2U8N8G6Fast.pickle
+    # aot_state: /data0/xd/bam_diagnostics/loom-medium-dme-20261207/aot-state/5ce619e-eca70555.json
+    # expected v5p-16 speed: ~.615 [.585, .640] step/s (+7.5% faster than v1 G6Fused's .572 despite 2.5x sparse ROM).
+    model_name = 'LoomFormerMediumDMEv2U8N8G6Fast'
+    loom_dme_ngram_slots = 8
+    loom_dme_ngram_vocab_mult = 2
+    loom_dme_canonical_vocab_path = 'assets/gpt_neox_50432_canonical_ids.npy'
+    compare_runs = ['LoomFormerMediumDME16G6Fused', 'LoomFormerMediumDMEv2U8N8G3Fast', 'LoomFormerMedium']
+
+
+class LoomFormerMediumDME16G1Fast(LoomFormerMediumDME16G6Fast):
+    """G=1 (1 shared [50432,1200] ROM across all 18 layers, no segment-entry write gate).
+
+    +60,518,400 sparse parameters; +7,522,560 dense port parameters repaid by FFN_x 2394 / last 3787
+    (dense active +2,160 vs clean Loom; total 492,632,788).
+    """
+    # ledger only: xd/loom-medium-dme-fast, /data0/xd/loom-medium-dme-fast; runtime source 5ce619e3596f5605b53e8956e90180e0003cb054.
+    # precompiled_aot (v5p-16, s13500, AOT_READY): gs://newproject-1-llm_base_models_us-central1/log/compiled_trainsteps/5ce619e/jax081-i0ae3f58-c91425eb/v5p-16/s13500/LoomFormerMediumDME16G1Fast.pickle
+    # aot_state: /data0/xd/bam_diagnostics/loom-medium-dme-20261207/aot-state/5ce619e-7cf40edf.json
+    # expected v5p-16 speed: ~.675 [.655, .695] step/s (1/6 table scatter/ReduceScatter + 0 W_c gates).
+    model_name = 'LoomFormerMediumDME16G1Fast'
+    loom_dme_groups = 1
+    base_mlp_dim = 2394
+    loom_last_ffn_x_dim = 3787
+    compare_runs = ['LoomFormerMediumDME16G3Fused', 'LoomFormerMediumDME16G6Fused', 'LoomFormerMedium']
+
+
+class LoomFormerMediumDME16G3NoWriteGateFast(LoomFormerMediumDME16G3Fast):
+    """G=3 without segment-entry cosine write gate (pure dynamic per-layer read ports).
+
+    +181,555,200 sparse parameters; +7,522,560 dense port parameters repaid by FFN_x 2394 / last 3787
+    (dense active +2,160 vs clean Loom; total 613,669,588).
+    """
+    # ledger only: xd/loom-medium-dme-fast, /data0/xd/loom-medium-dme-fast; runtime source 5ce619e3596f5605b53e8956e90180e0003cb054.
+    # precompiled_aot (v5p-16, s13500, AOT_READY): gs://newproject-1-llm_base_models_us-central1/log/compiled_trainsteps/5ce619e/jax081-i0ae3f58-c91425eb/v5p-16/s13500/LoomFormerMediumDME16G3NoWriteGateFast.pickle
+    # aot_state: /data0/xd/bam_diagnostics/loom-medium-dme-20261207/aot-state/5ce619e-13da7013.json
+    # expected v5p-16 speed: ~.665 [.645, .685] step/s.
+    model_name = 'LoomFormerMediumDME16G3NoWriteGateFast'
+    loom_dme_write_gate = False
+    base_mlp_dim = 2394
+    loom_last_ffn_x_dim = 3787
+    compare_runs = ['LoomFormerMediumDME16G3Fused', 'LoomFormerMediumDME16G6Fused', 'LoomFormerMedium']
+
+
+class LoomFormerMediumDME16G6NoWriteGateFast(LoomFormerMediumDME16G6Fast):
+    """G=6 without segment-entry cosine write gate (pure dynamic per-layer read ports).
+
+    +363,110,400 sparse parameters; +7,522,560 dense port parameters repaid by FFN_x 2394 / last 3787
+    (dense active +2,160 vs clean Loom; total 795,224,788).
+    """
+    # ledger only: xd/loom-medium-dme-fast, /data0/xd/loom-medium-dme-fast; runtime source 5ce619e3596f5605b53e8956e90180e0003cb054.
+    # precompiled_aot (v5p-16, s13500, AOT_READY): gs://newproject-1-llm_base_models_us-central1/log/compiled_trainsteps/5ce619e/jax081-i0ae3f58-c91425eb/v5p-16/s13500/LoomFormerMediumDME16G6NoWriteGateFast.pickle
+    # aot_state: /data0/xd/bam_diagnostics/loom-medium-dme-20261207/aot-state/5ce619e-05c002d9.json
+    # expected v5p-16 speed: ~.650 [.630, .670] step/s.
+    model_name = 'LoomFormerMediumDME16G6NoWriteGateFast'
+    loom_dme_write_gate = False
+    base_mlp_dim = 2394
+    loom_last_ffn_x_dim = 3787
+    compare_runs = ['LoomFormerMediumDME16G6Fused', 'LoomFormerMedium']
+
+
+class LoomDMEProfileFastG3v2(TrainStepProfile, LoomFormerMediumDMEv2U8N8G3Fast):
+    """Ledger only: paired v5p-8 XPlane speed-profile arm for DME v2 (G=3, 8 Unigram + 8 Bigram/Trigram hash)."""
+    # ledger only: xd/loom-medium-dme-fast, /data0/xd/loom-medium-dme-fast.
+    # code_commit: 72f2a94; paired UC1a v5p-8 (t1v-n-68434a0f-w-0), .704 step/s (1378.18 ms).
+    model_name = 'LoomDMEProfileFastG3v2'
+    steps = 13500
+    learning_rate_schedule_steps = 13500
+    record_training_health_metrics = True
+    record_internal_nn_metrics = False
+    loom_replicate_rank_up = 'true'
+    eval_interval = 0
+    compare_runs = []
+
+
 class LoomFormerMediumMHAHeadGate(LoomFormerMedium):
     """Query-dependent per-head sigmoid on context output, before the localO sum.
 

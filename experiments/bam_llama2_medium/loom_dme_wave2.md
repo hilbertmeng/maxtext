@@ -109,3 +109,38 @@ No unrequested additional formal control RUNs are launched.
 Receipts: `wave2-launch/startup-verification.json`, `first-checkpoints.json`,
 `registered-startup-state.json`, `aot-verification.json`, and CPU logs.
 Each group retains the fixed4k calendar and no-review policy.
+
+
+## Completed v1 entrance-gate ablation
+
+Both G3/G6 NoWriteGateFast RUNs completed 13,500 under immutable runtime 5ce619e.
+Only the ROM segment-entry filter was removed; per-layer ROM reader gates remain.
+The final five native windows are 12.6k–13.4k. Ordinary gains use the historical
+MHA reference (BF16 CE), while Loom/DME train loss uses FP32 CE.
+
+| RUN | Train loss | Gap vs same-G gated | Gain vs same-G gated | Gap vs clean Loom | Gain vs clean Loom |
+|---|---:|---:|---:|---:|---:|
+| `LoomFormerMediumDME16G3NoWriteGateFast` | 2.22235300 | -0.00722528 | 1.03739072 | -0.02635156 | 1.15137897 |
+| `LoomFormerMediumDME16G6NoWriteGateFast` | 2.20978520 | -0.00446912 | 1.02142816 | -0.03891936 | 1.22356189 |
+
+The absolute gate-removal benefits narrow slowly, but gain multipliers hold at
+about 1.037/1.021 in the late phase. Both terminal improvements exceed the
+−.005/−.002 point bets and remain inside their pre-run ranges. G3 benefits more
+than G6 within v1. This statement does not describe v2: early v2 shows the reverse
+ordering, whose mechanism remains unestablished. No explanation is inferred merely
+from the different six-layer/three-layer reuse lengths.
+
+G3 ungated still trails gated G6 by +.00809868 (gain .96116747). Gate removal
+therefore recovers only part of the G-setting difference; G3/G6 jointly change
+ROM capacity and bank reuse length. Startup .666/.652 step/s matches the
+.665/.650 bets. The original gated controls use older equivalent kernel paths,
+so their timing is not a paired estimate of the entrance gate's isolated cost.
+
+Both runs have final checkpoint 13500 with matching root cursors, seed 9876,
+global batch 128 and two infeed hosts; local TB sync and all eligible-region
+node/queue deletions are verified. Each has2 preemptions and3 native READY leases,
+with UE5a -> UC1a assignments. The 03:14 UTC UE5a reclaims are one correlated event.
+Full UTC lease histories: `wave2-launch/v1-ungated-final-leases.txt` under
+`/data0/xd/bam_diagnostics/loom-medium-dme-20261207/`. READY time includes
+preparation/restore and is not pure useful training time. Registry comparisons,
+figure provenance, delivery acknowledgement and teardown proof are colocated.

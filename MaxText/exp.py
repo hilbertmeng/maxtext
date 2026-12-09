@@ -23772,6 +23772,13 @@ class LoomFormerMediumDME16G3NoWriteGateFast(LoomFormerMediumDME16G3Fast):
     # precompiled_aot (v5p-16, s13500, AOT_READY): gs://newproject-1-llm_base_models_us-central1/log/compiled_trainsteps/5ce619e/jax081-i0ae3f58-c91425eb/v5p-16/s13500/LoomFormerMediumDME16G3NoWriteGateFast.pickle
     # aot_state: /data0/xd/bam_diagnostics/loom-medium-dme-20261207/aot-state/5ce619e-13da7013.json
     # expected v5p-16 speed: ~.665 [.645, .685] step/s.
+    # Completed 13,500; runtime 5ce619e. v1 entrance gate removed; per-layer reader gates retained.
+    # vs same-G gated parent: gap -0.009008 at 4k -> -0.008128 at 8k -> -0.007225 final;
+    # MHA-reference gain 1.03739 final: absolute benefit narrows, multiplier holds after mid-training.
+    # vs clean Loom: final gap -0.026352, MHA-reference gain 1.15138.
+    # vs gated G6: final gap +0.008099, MHA-reference gain 0.96117; G3 remains worse.
+    # Startup 0.666 step/s on UE5a v5p-16; terminal loss gain exceeds pre-run bet.
+    # CP/cursor/TB and UE5a/UC1a teardown verified; 2 preemptions / 3 READY leases.
     model_name = 'LoomFormerMediumDME16G3NoWriteGateFast'
     loom_dme_write_gate = False
     base_mlp_dim = 2394
@@ -23790,6 +23797,12 @@ class LoomFormerMediumDME16G6NoWriteGateFast(LoomFormerMediumDME16G6Fast):
     # precompiled_aot (v5p-16, s13500, AOT_READY): gs://newproject-1-llm_base_models_us-central1/log/compiled_trainsteps/5ce619e/jax081-i0ae3f58-c91425eb/v5p-16/s13500/LoomFormerMediumDME16G6NoWriteGateFast.pickle
     # aot_state: /data0/xd/bam_diagnostics/loom-medium-dme-20261207/aot-state/5ce619e-05c002d9.json
     # expected v5p-16 speed: ~.650 [.630, .670] step/s.
+    # Completed 13,500; runtime 5ce619e. v1 entrance gate removed; per-layer reader gates retained.
+    # vs same-G gated parent: gap -0.006647 at 4k -> -0.005169 at 8k -> -0.004469 final;
+    # MHA-reference gain 1.02143 final: absolute benefit narrows, multiplier holds after mid-training.
+    # vs clean Loom: final gap -0.038919, MHA-reference gain 1.22356.
+    # Startup 0.652 step/s on UE5a v5p-16; terminal loss gain exceeds pre-run bet.
+    # CP/cursor/TB and UE5a/UC1a teardown verified; 2 preemptions / 3 READY leases.
     model_name = 'LoomFormerMediumDME16G6NoWriteGateFast'
     loom_dme_write_gate = False
     base_mlp_dim = 2394

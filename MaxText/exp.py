@@ -23748,6 +23748,40 @@ class LoomFormerMediumDMEv2U8N8G6Fast(LoomFormerMediumDME16G6Fast):
     compare_runs = ['LoomFormerMediumDME16G6Fused', 'LoomFormerMediumDMEv2U8N8G3Fast', 'LoomFormerMedium']
 
 
+class LoomFormerMediumDMEv2U8N8G3NoWriteGateFast(LoomFormerMediumDMEv2U8N8G3Fast):
+    """DME v2 G3 without the segment-entry context filter; per-layer read gates remain.
+
+    Sparse ROM 454,112,400; ordinary MLP 2394 / last 3787, small MLP 1128.
+    Total 886,226,788; dense-active residual +2160 versus clean Loom.
+    """
+    # worktree: /home/xd/.codex/worktrees/loom-medium-dme/maxtext (codex/loom-medium-dme)
+    # Pre-run terminal gap vs v2 G3 parent: -.006 [-.012, +.002].
+    # Expected v5p-16 speed .650 [.630, .675] step/s versus parent startup .644.
+    model_name = 'LoomFormerMediumDMEv2U8N8G3NoWriteGateFast'
+    loom_dme_write_gate = False
+    base_mlp_dim = 2394
+    loom_last_ffn_x_dim = 3787
+    compare_runs = ['LoomFormerMediumDMEv2U8N8G3Fast',
+                    'LoomFormerMediumDME16G3NoWriteGateFast', 'LoomFormerMedium']
+
+
+class LoomFormerMediumDMEv2U8N8G6NoWriteGateFast(LoomFormerMediumDMEv2U8N8G6Fast):
+    """DME v2 G6 without the segment-entry context filter; per-layer read gates remain.
+
+    Sparse ROM 908,462,400; ordinary MLP 2394 / last 3787, small MLP 1128.
+    Total 1,340,576,788; dense-active residual +2160 versus clean Loom.
+    """
+    # worktree: /home/xd/.codex/worktrees/loom-medium-dme/maxtext (codex/loom-medium-dme)
+    # Pre-run terminal gap vs v2 G6 parent: -.004 [-.010, +.003].
+    # Expected v5p-16 speed .620 [.600, .645] step/s versus parent startup .611.
+    model_name = 'LoomFormerMediumDMEv2U8N8G6NoWriteGateFast'
+    loom_dme_write_gate = False
+    base_mlp_dim = 2394
+    loom_last_ffn_x_dim = 3787
+    compare_runs = ['LoomFormerMediumDMEv2U8N8G6Fast',
+                    'LoomFormerMediumDME16G6NoWriteGateFast', 'LoomFormerMedium']
+
+
 class LoomDMEProfileFastG3v2(TrainStepProfile, LoomFormerMediumDMEv2U8N8G3Fast):
     """Paired v5p-8 XPlane speed-profile arm for DME v2 (G=3, 8 Unigram + 8 Bigram/Trigram hash)."""
     model_name = 'LoomDMEProfileFastG3v2'

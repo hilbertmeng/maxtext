@@ -130,6 +130,13 @@ class DMEFastAndV2Test(unittest.TestCase):
 
   def test_dme_v2_canonical_normalization_segment_isolation_and_pallas_grads(self):
     """Verify DME v2 canonical N-gram hashing, strict doc-boundary isolation, and single-kernel Pallas parity."""
+    self._check_v2_causality_and_gradients(write_gate=True)
+
+  def test_dme_v2_without_write_gate_causality_and_pallas_grads(self):
+    """Exercise the combined n-gram/no-entry-gate path through scan and both Pallas kernels."""
+    self._check_v2_causality_and_gradients(write_gate=False)
+
+  def _check_v2_causality_and_gradients(self, write_gate):
     orig_read, orig_write = lp.read, lp.write
     # Toy 64-token canonical table collapsing token 10 == token 20 and token 11 == token 21
     canon = np.arange(64, dtype=np.uint16)
@@ -145,6 +152,7 @@ class DMEFastAndV2Test(unittest.TestCase):
         "loom_dme_ngram_vocab_mult=2",
         f"loom_dme_canonical_vocab_path={canon_path}",
         "loom_dme_groups=2",
+        f"loom_dme_write_gate={write_gate}",
         "dtype=float32",
     ]
     ref_cfg = self.cfg(*args)
@@ -186,6 +194,9 @@ class DMEFastAndV2Test(unittest.TestCase):
 
       # 3. Full-model pure-JAX vs Single-Kernel Pallas interpret=True parity & non-zero N-gram table grads
       p_ref = max_utils.unbox_logicallypartioned(v_ref["params"])
+      if not write_gate:
+        flat_params = flatten_dict(p_ref)
+        self.assertFalse(any(p[-1] == "b_w" or "W_c" in p for p in flat_params))
       def loss_fn(mdl, p):
         return jnp.mean(mdl.apply({"params": p}, tok, pos, tok, jnp.ones_like(tok), seg, enable_dropout=False)[0])
       l_ref, g_ref = jax.jit(jax.value_and_grad(lambda p: loss_fn(ref_mdl, p)))(p_ref)
@@ -216,6 +227,8 @@ class DMEFastAndV2Test(unittest.TestCase):
         ("LoomFormerMediumDME16G6NoWriteGateFast", budget(groups=6, ordinary_width=2394, last_width=3787, write_gate=False), 0),
         ("LoomFormerMediumDMEv2U8N8G3Fast", budget(groups=3, ordinary_width=2391, last_width=3788, write_gate=True, ngram_slots=8, ngram_mult=2), 2),
         ("LoomFormerMediumDMEv2U8N8G6Fast", budget(groups=6, ordinary_width=2387, last_width=3781, write_gate=True, ngram_slots=8, ngram_mult=2), 5),
+        ("LoomFormerMediumDMEv2U8N8G3NoWriteGateFast", budget(groups=3, ordinary_width=2394, last_width=3787, write_gate=False, ngram_slots=8, ngram_mult=2), 0),
+        ("LoomFormerMediumDMEv2U8N8G6NoWriteGateFast", budget(groups=6, ordinary_width=2394, last_width=3787, write_gate=False, ngram_slots=8, ngram_mult=2), 0),
     ]
     tok = jnp.ones((1, 128), jnp.int32)
     for exp_name, b_expected, expected_bw in cases:

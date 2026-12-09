@@ -144,3 +144,41 @@ Full UTC lease histories: `wave2-launch/v1-ungated-final-leases.txt` under
 `/data0/xd/bam_diagnostics/loom-medium-dme-20261207/`. READY time includes
 preparation/restore and is not pure useful training time. Registry comparisons,
 figure provenance, delivery acknowledgement and teardown proof are colocated.
+
+
+## Completed v2 gated comparison
+
+Both v2 G3/G6 RUNs completed 13,500 under immutable runtime 5ce619e.
+Final values average native windows 12.6k–13.4k; normal gain multipliers
+use the historical MHA reference.
+
+| RUN | Train loss | Gap vs same-G v1 | Gain vs same-G v1 | Gap vs clean Loom | Gain vs clean Loom |
+|---|---:|---:|---:|---:|---:|
+| `LoomFormerMediumDMEv2U8N8G3Fast` | 2.20100112 | -0.02857716 | 1.14788072 | -0.04770344 | 1.27401723 |
+| `LoomFormerMediumDMEv2U8N8G6Fast` | 2.18507236 | -0.02918196 | 1.13990909 | -0.06363220 | 1.36550084 |
+
+Both absolute improvements settle near .029, while their gain multipliers
+rise early and plateau around 1.14–1.15. The pre-run -.012/-.010 point bets,
+including the -.025 lower range endpoints, underestimated the improvements.
+G6 remains ahead of G3 by .01592876, close to the original v1 gap .01532396.
+v2 therefore does not close the G-setting difference. v2 G3 is ahead of
+v1 G6 by .01325320, but uses 25.1% more sparse storage than that comparator.
+
+This establishes the benefit of the whole v2 intervention, which combines
+n-gram encoding and 2.5x same-G sparse parameters. It is not an iso-storage
+causal estimate of n-gram encoding alone. Dense-active budgets remain at
++2192/+2240 versus clean Loom. Startup .644/.611 step/s matches the
+.640/.615 speed bets; historical parent timing is not a same-lease pairing.
+The G3 leading forward FLOP overhead is .284%; the inherited runtime doc's
+.244% was an arithmetic typo, corrected in the ledger without changing runtime.
+
+Final checkpoint 13500/root cursors, seed 9876, B128 and two infeed hosts,
+local TB sync and eligible-region node/queue teardown are verified.
+Each RUN has two preemptions and three fully timestamped READY leases;
+assignments move UE5a -> UC1a. The 03:14 UTC reclaim is correlated with
+other DME RUNs. Full UTC leases: `wave2-launch/v2-final-leases.txt` under
+the task diagnostic root. READY time includes installation/restore overhead.
+The completed v2 G3 resources were released independently before G6 finished;
+no worker was retained and the two live v2 ungated RUNs were untouched.
+Final native JSON, figure provenance, delivery receipts and closeout proofs
+are under `/data0/xd/bam_diagnostics/loom-medium-dme-20261207/wave2-launch/`.

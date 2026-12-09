@@ -23718,6 +23718,13 @@ class LoomFormerMediumDMEv2U8N8G3Fast(LoomFormerMediumDME16G3Fast):
     # precompiled_aot (v5p-16, s13500, AOT_READY): gs://newproject-1-llm_base_models_us-central1/log/compiled_trainsteps/5ce619e/jax081-i0ae3f58-c91425eb/v5p-16/s13500/LoomFormerMediumDMEv2U8N8G3Fast.pickle
     # aot_state: /data0/xd/bam_diagnostics/loom-medium-dme-20261207/aot-state/5ce619e-e3fe5250.json
     # expected v5p-16 speed: ~.640 [.615, .665] step/s (paired UC1a v5p-8 XPlane: .704 step/s, 1378.18 ms).
+    # Completed 13,500; runtime 5ce619e. v2 n-gram encoding plus 2.5x same-G sparse ROM.
+    # vs same-G v1: gap -0.031589 at 4k -> -0.030329 at 8k -> -0.028577 final;
+    # MHA-reference gain 1.14788 final; late benefit plateaus and exceeds the pre-run range.
+    # vs v1 G6: final gap -0.013253, MHA-reference gain 1.06354.
+    # vs clean Loom: final gap -0.047703, MHA-reference gain 1.27402.
+    # Startup 0.644 step/s on UE5a v5p-16; speed bet consistent, timings unpaired.
+    # CP/cursor/TB and UE5a/UC1a teardown verified; 2 preemptions / 3 READY leases.
     model_name = 'LoomFormerMediumDMEv2U8N8G3Fast'
     loom_dme_ngram_slots = 8
     loom_dme_ngram_vocab_mult = 2
@@ -23737,6 +23744,13 @@ class LoomFormerMediumDMEv2U8N8G6Fast(LoomFormerMediumDME16G6Fast):
     # precompiled_aot (v5p-16, s13500, AOT_READY): gs://newproject-1-llm_base_models_us-central1/log/compiled_trainsteps/5ce619e/jax081-i0ae3f58-c91425eb/v5p-16/s13500/LoomFormerMediumDMEv2U8N8G6Fast.pickle
     # aot_state: /data0/xd/bam_diagnostics/loom-medium-dme-20261207/aot-state/5ce619e-eca70555.json
     # expected v5p-16 speed: ~.615 [.585, .640] step/s (+7.5% faster than v1 G6Fused's .572 despite 2.5x sparse ROM).
+    # Completed 13,500; runtime 5ce619e. v2 n-gram encoding plus 2.5x same-G sparse ROM.
+    # vs same-G v1: gap -0.031716 at 4k -> -0.029775 at 8k -> -0.029182 final;
+    # MHA-reference gain 1.13991 final; late benefit plateaus and exceeds the pre-run range.
+    # vs v2 G3: final gap -0.015929, MHA-reference gain 1.07181.
+    # vs clean Loom: final gap -0.063632, MHA-reference gain 1.36550.
+    # Startup 0.611 step/s on UE5a v5p-16; speed bet consistent, timings unpaired.
+    # CP/cursor/TB and UE5a/UC1a teardown verified; 2 preemptions / 3 READY leases.
     model_name = 'LoomFormerMediumDMEv2U8N8G6Fast'
     loom_dme_ngram_slots = 8
     loom_dme_ngram_vocab_mult = 2

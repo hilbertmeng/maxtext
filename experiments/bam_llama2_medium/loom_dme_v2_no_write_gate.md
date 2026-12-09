@@ -55,6 +55,10 @@ health ON/internal OFF, TB rotation500 and eval0.
 Compile v5p-16/s13500 on the user's idle retained FLEX
 `llm-jax-v6e-1-0` in EW4a; preserve it. Queue the formal training resources
 concurrently with CPU/AOT preparation, UE5a primary and UC1a backup.
+The user subsequently authorized EW4b as a temporary additional backup for
+these two RUNs only. The original UE5a/UC1a queue identities and creation
+times were verified unchanged; neither the five existing live RUNs nor
+the global defaults were changed. See `ew4b-policy-before/after.json`.
 RUN budgets remain13500, batch128, T4096, seed9876. Group reporting every4k,
 no early stop, shared wakeups with the five existing live RUNs.
 

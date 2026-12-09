@@ -31,6 +31,14 @@ active leases are censored, and manual migration releases are not preemptions.
 
 | RUN | TPU | Zone | Start UTC | End UTC | End reason | Passive candidates |
 |---|---|---|---|---|---|---|
+| `LoomFormerMediumDME16G3Fused` | v5p-16 (`xd-v5p-16-dme16g3-1209-maxtext`) | `us-east5-a` | 2026-12-08 15:34:04 | 2026-12-08 16:08:11 | resource_switch | UE5a primary; UC1a backup; standby 50 steps plus committed CP, cap 600s |
+| `LoomFormerMediumDME16G3Fused` | v5p-16 (`xd-v5p-16-dme16g3-1209-maxtext`) | `us-central1-a` | 2026-12-08 16:08:11 | 2026-12-08 20:44:19 | resource_switch | UE5a primary; UC1a backup; standby 50 steps plus committed CP, cap 600s |
+| `LoomFormerMediumDME16G3Fused` | v5p-16 (`xd-v5p-16-dme16g3-1209-maxtext`) | `us-east5-a` | 2026-12-08 20:44:19 | 2026-12-08 22:12:12 | resource_switch | UE5a primary; UC1a backup; standby 50 steps plus committed CP, cap 600s |
+| `LoomFormerMediumDME16G3Fused` | v5p-16 (`xd-v5p-16-dme16g3-1209-maxtext`) | `us-central1-a` | 2026-12-08 22:12:12 | 2026-12-09 01:07:17 | resource_switch | UE5a primary; UC1a backup; standby 50 steps plus committed CP, cap 600s |
+| `LoomFormerMediumDME16G3Fused` | v5p-16 (`xd-v5p-16-dme16g3-1209-maxtext`) | `us-east5-a` | 2026-12-09 01:07:17 | 2026-12-09 01:26:38 | resource_switch | UE5a primary; UC1a backup; standby 50 steps plus committed CP, cap 600s |
+| `LoomFormerMediumDME16G3Fused` | v5p-16 (`xd-v5p-16-dme16g3-1209-maxtext`) | `us-central1-a` | 2026-12-09 01:26:38 | 2026-12-09 01:40:14 | resource_switch | UE5a primary; UC1a backup; standby 50 steps plus committed CP, cap 600s |
+| `LoomFormerMediumDME16G3Fused` | v5p-16 (`xd-v5p-16-dme16g3-1209-maxtext`) | `us-east5-a` | 2026-12-09 01:40:14 | 2026-12-09 03:38:29 | resource_switch | UE5a primary; UC1a backup; standby 50 steps plus committed CP, cap 600s |
+| `LoomFormerMediumDME16G3Fused` | v5p-16 (`xd-v5p-16-dme16g3-1209-maxtext`) | `us-central1-a` | 2026-12-09 03:38:29 | 2026-12-09 10:24:20 | completed 13,500; CP/cursor/TB/teardown verified; P9 | UE5a primary; UC1a backup; standby 50 steps plus committed CP, cap 600s |
 | `LoomFormerMediumDME16G6Fused` | v5p-16 (`xd-v5p-16-311567-maxtext`) | `us-central1-a` | 2026-12-07 16:44:07 | 2026-12-07 21:32:44 | resource_switch | UE5a primary; UC1a/EW4b scoped backups; standby50 steps plus committed CP, cap600s |
 | `LoomFormerMediumDME16G6Fused` | v5p-16 (`xd-v5p-16-311567-maxtext`) | `europe-west4-b` | 2026-12-07 21:32:44 | 2026-12-08 06:08:57 | resource_switch | UE5a primary; UC1a/EW4b scoped backups; standby50 steps plus committed CP, cap600s |
 | `LoomFormerMediumDME16G6Fused` | v5p-16 (`xd-v5p-16-311567-maxtext`) | `us-central1-a` | 2026-12-08 06:08:57 | 2026-12-08 13:11:50 | resource_switch | UE5a primary; UC1a/EW4b scoped backups; standby50 steps plus committed CP, cap600s |
@@ -2324,128 +2332,25 @@ active leases are censored, and manual migration releases are not preemptions.
 | `BamMediumPropMShiftReadG050CrossReadAttnR384DirectThirdsTruePile` | 4 | `us-east5-a` | 2026-10-14 08:22:06 | 2026-10-14 08:47:05 | 0h24m59s | user-confirmed review stop5157; node/queue absent, TB SYNC_OK |
 | `BamMediumPropMShiftReadG050CrossReadAttnR384ConservativeThirdsTruePile` | 2 | `us-east5-a` | 2026-10-14 05:12:57 | 2026-10-14 09:52:05 | 4h39m08s | user-authorized stop7538; resources absent |
 | `BamMediumPropMShiftReadG050CrossTripleR512DirectThirdsTruePile` | 2 | `us-east5-a` | 2026-10-14 05:12:21 | 2026-10-14 09:52:08 | 4h39m47s | user-authorized stop7713; resources absent |
-| `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedFinalLocalOLastMLPWriteTruePile` | 1 | `us-east5-a` | 2026-10-31 09:02:29 | 2026-10-31 09:10:31 | 8m02s | configuration correction174/P0; hot-switch, not preemption; CP174/TB SYNC_OK; shared TPU retained for corrected RUN |
-| `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedFinalLocalOLastWritesTruePile` | 1 | `us-east5-a` | 2026-10-31 09:11:58 | 2026-10-31 12:38:34 | 3h26m36s | manual8k review stop8141/P0; CP verified, resources absent |
-| `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedFinalLocalOTruePile` | 1 | `us-east5-a` | 2026-10-31 09:02:02 | 2026-10-31 13:23:06 | 4h21m04s | additional10k review stop10455/P0; CP/TB secured, resources independently absent |
-| `BamXLPropV5EveryThirdMLPWriteRawMemoryOnly` | 1 | us-central1-a | 2026-11-17 00:55:03 | 2026-11-17 01:32:29 | 0h37m26s | preempted |
-| `BamXLPropV5EveryThirdMLPWriteRawMemoryOnly` | 2 | us-central1-a | 2026-11-17 02:34:30 | 2026-11-17 03:15:19 | 0h40m49s | preempted |
-| `BamXLPropV5EveryThirdMLPWriteRawMemoryOnly` | 3 | us-central1-a | 2026-11-17 10:04:47 | 2026-11-18 00:07:56 | 14h03m09s | preempted |
-| `BamXLPropV5EveryThirdMLPWriteRawMemoryOnly` | 4 | us-east5-a | 2026-11-18 00:18:06 | 2026-11-18 01:28:41 | 1h10m35s | preempted |
-| `BamXLPropV5EveryThirdMLPWriteRawMemoryOnly` | 5 | us-central1-a | 2026-11-18 01:41:25 | 2026-11-18 02:50:48 | 1h09m23s | preempted |
-| `BamXLPropV5EveryThirdMLPWriteRawMemoryOnly` | 6 | us-east5-a | 2026-11-18 02:59:41 | 2026-11-18 03:03:58 | 0h04m17s | preempted |
-| `BamXLPropV5EveryThirdMLPWriteRawMemoryOnly` | 7 | us-central1-a | 2026-11-18 03:27:48 | 2026-11-18 04:56:34 | 1h28m46s | preempted |
-| `BamXLPropV5EveryThirdMLPWriteRawMemoryOnly` | 8 | us-central1-a | 2026-11-18 05:16:24 | 2026-11-18 05:20:20 | 0h03m56s | preempted |
-| `BamXLPropV5EveryThirdMLPWriteRawMemoryOnly` | 9 | us-central1-a | 2026-11-18 07:06:13 | 2026-11-18 13:01:04 | 5h54m51s | preempted |
-| `BamMediumPropV5L18TotalBudgetAttentionMLP1to2SwiGLUTruePile` | 1 | us-central1-a | 2026-11-18 08:52:36 | 2026-11-18 14:07:10 | 5h14m34s | completed 13500 |
-| `BamXLPropV5EveryThirdMLPWriteRawMemoryOnly` | 10 | us-east5-a | 2026-11-18 13:10:12 | 2026-11-18 14:51:51 | 1h41m39s | completed 50000 |
-| `BamMediumPropV5L24TotalBudgetAttentionMLP1to2SwiGLUTruePile` | 1 | us-central1-a | 2026-11-18 08:52:37 | 2026-11-18 15:17:35 | 6h24m58s | completed 13500 |
-| `BamMediumPropV5AblationNoAddressNormTruePile` | 1 | `us-east5-a` | 2026-11-19 16:04:02 | 2026-11-19 19:27:48 | 3h23m46s | preempted |
-| `BamMediumPropV5AblationStaticReadsWritesTruePile` | 1 | `us-east5-a` | 2026-11-19 16:11:09 | 2026-11-19 19:35:09 | 3h24m00s | preempted |
-| `BamMediumPropV5AblationStaticReadsTruePile` | 1 | `us-east5-a` | 2026-11-19 16:11:07 | 2026-11-19 22:16:03 | 6h04m56s | clean completion 13,500; verified teardown |
-| `BamMediumPropV5AblationNoDynamicGatesTruePile` | 1 | `us-east5-a` | 2026-11-19 16:07:10 | 2026-11-19 22:18:47 | 6h11m37s | clean completion 13,500; verified teardown |
-| `BamMediumPropV5AblationStaticMLPWriteTruePile` | 1 | `us-east5-a` | 2026-11-19 16:06:25 | 2026-11-19 22:27:15 | 6h20m50s | clean completion 13,500; verified teardown |
-| `BamMediumPropV5AblationStaticReadsWritesTruePile` | 2 | `us-east5-a` | 2026-11-19 19:42:07 | 2026-11-19 22:29:36 | 2h47m29s | clean completion 13,500; verified teardown |
-| `BamMediumPropV5AblationNoAddressNormTruePile` | 2 | `us-east5-a` | 2026-11-19 19:36:18 | 2026-11-19 22:29:51 | 2h53m33s | preempted |
-| `BamMediumPropV5AblationNoDynamicGatesAddressNormTruePile` | 1 | `us-east5-a` | 2026-11-19 16:06:30 | 2026-11-19 22:30:00 | 6h23m30s | preempted |
-| `BamMediumPropV5AblationStaticAttentionWriteTruePile` | 1 | `us-east5-a` | 2026-11-19 16:06:21 | 2026-11-19 22:30:25 | 6h24m04s | clean completion 13,500; verified teardown |
-| `BamMediumPropV5AblationStaticAllWritesTruePile` | 1 | `us-east5-a` | 2026-11-19 16:06:38 | 2026-11-19 22:30:35 | 6h23m57s | clean completion 13,500; verified teardown |
-| `BamMediumPropV5AblationNoDynamicGatesAddressNormTruePile` | 2 | `us-central1-a` | 2026-11-19 22:43:11 | 2026-11-19 22:48:34 | 5m23s | preempted |
-| `BamMediumPropV5AblationNoAddressNormTruePile` | 3 | `us-central1-a` | 2026-11-19 22:41:58 | 2026-11-19 22:48:39 | 6m41s | preempted |
-| `BamMediumPropV5AblationNoAddressNormTruePile` | 4 | `us-east5-a` | 2026-11-19 22:56:16 | 2026-11-19 23:01:12 | 4m56s | preempted |
-| `BamMediumPropV5AblationNoAddressNormTruePile` | 5 | `us-central1-a` | 2026-11-19 23:14:07 | 2026-11-19 23:47:21 | 33m14s | preempted |
-| `BamMediumPropV5AblationNoDynamicGatesAddressNormTruePile` | 3 | `us-central1-a` | 2026-11-19 22:53:42 | 2026-11-19 23:47:24 | 53m42s | preempted |
-| `BamMediumPropV5AblationNoAddressNormTruePile` | 6 | `us-east5-a` | 2026-11-19 23:54:27 | 2026-11-20 00:47:35 | 53m08s | preempted |
-| `BamMediumPropV5AblationNoDynamicGatesAddressNormTruePile` | 4 | `us-east5-a` | 2026-11-19 23:54:10 | 2026-11-20 00:51:42 | 57m32s | completed13500; native end is manual closeout boundary after controller GCS hang; node non-READY by00:47:43 UTC, exact READY end unknown |
-| `BamMediumPropV5AblationNoAddressNormTruePile` | 7 | `us-central1-a` | 2026-11-20 01:19:54 | 2026-11-20 01:53:11 | 33m17s | clean completion 13,500; verified teardown |
-| `BamMediumPropV5AblationStaticMLPWriteNoGateTruePile` | 1 | `us-east5-a` | 2026-11-20 02:06:13 | 2026-11-20 02:19:52 | 13m39s | preempted |
-| `BamMediumPropV5AblationStaticMLPWriteNoGateTruePile` | 2 | `us-east5-a` | 2026-11-20 02:26:56 | 2026-11-20 03:48:53 | 1h21m57s | preempted |
-| `BamMediumPropV5AblationStaticAttentionWriteNoGateTruePile` | 1 | `us-east5-a` | 2026-11-20 02:14:16 | 2026-11-20 03:48:57 | 1h34m41s | preempted |
-| `BamMediumPropV5AblationMReadQKPartialRoPETruePile` | 1 | `us-east5-a` | 2026-11-20 01:59:10 | 2026-11-20 03:49:01 | 1h49m51s | preempted |
-| `BamMediumPropV5AblationNoLocalOTruePile` | 1 | `us-east5-a` | 2026-11-20 01:58:55 | 2026-11-20 03:49:06 | 1h50m11s | preempted |
-| `BamMediumPropV5AblationStaticReadsWritesNoGateNoMShiftTruePile` | 1 | `us-east5-a` | 2026-11-20 03:00:35 | 2026-11-20 03:49:07 | 48m32s | preempted |
-| `BamMediumPropV5AblationNoMShiftTruePile` | 1 | `us-east5-a` | 2026-11-20 02:01:48 | 2026-11-20 03:49:08 | 1h47m20s | preempted |
-| `BamMediumPropV5AblationStaticReadsWritesNoGateTruePile` | 1 | `us-east5-a` | 2026-11-20 02:50:30 | 2026-11-20 03:49:18 | 58m48s | preempted |
-| `BamMediumPropV5AblationNoMemoryMLPTruePile` | 1 | `us-east5-a` | 2026-11-20 02:00:51 | 2026-11-20 03:49:35 | 1h48m44s | preempted |
-| `BamMediumPropV5AblationNoAttentionWriteContentNormTruePile` | 1 | `us-east5-a` | 2026-11-20 01:59:17 | 2026-11-20 03:49:44 | 1h50m27s | preempted |
-| `BamMediumPropV5AblationNoMShiftTruePile` | 2 | `us-east5-a` | 2026-11-20 03:57:00 | 2026-11-20 05:04:49 | 1h07m49s | preempted |
-| `BamMediumPropV5AblationNoLocalOTruePile` | 2 | `us-east5-a` | 2026-11-20 03:57:49 | 2026-11-20 05:04:59 | 1h07m10s | preempted |
-| `BamMediumPropV5AblationStaticReadsWritesNoGateTruePile` | 2 | `us-east5-a` | 2026-11-20 03:57:15 | 2026-11-20 05:05:04 | 1h07m49s | preempted |
-| `BamMediumPropV5AblationStaticReadsWritesNoGateNoMShiftTruePile` | 2 | `us-east5-a` | 2026-11-20 03:57:01 | 2026-11-20 05:05:08 | 1h08m07s | preempted |
-| `BamMediumPropV5AblationStaticAttentionWriteNoGateTruePile` | 2 | `us-east5-a` | 2026-11-20 03:57:42 | 2026-11-20 05:05:09 | 1h07m27s | preempted |
-| `BamMediumPropV5AblationNoAttentionWriteContentNormTruePile` | 2 | `us-east5-a` | 2026-11-20 03:57:43 | 2026-11-20 05:05:13 | 1h07m30s | preempted |
-| `BamMediumPropV5AblationStaticMLPWriteNoGateTruePile` | 3 | `us-east5-a` | 2026-11-20 03:57:20 | 2026-11-20 05:05:14 | 1h07m54s | preempted |
-| `BamMediumPropV5AblationNoMemoryMLPTruePile` | 2 | `us-east5-a` | 2026-11-20 03:56:58 | 2026-11-20 05:05:17 | 1h08m19s | preempted |
-| `BamMediumPropV5AblationMReadQKPartialRoPETruePile` | 2 | `us-east5-a` | 2026-11-20 03:57:44 | 2026-11-20 05:05:22 | 1h07m38s | preempted |
-| `BamMediumPropV5AblationStaticAttentionWriteNoGateTruePile` | 3 | `us-central1-a` | 2026-11-20 05:19:37 | 2026-11-20 05:28:17 | 8m40s | preempted |
-| `BamMediumPropV5AblationNoLocalOTruePile` | 3 | `us-central1-a` | 2026-11-20 05:20:21 | 2026-11-20 06:23:41 | 1h03m20s | preempted |
-| `BamMediumPropV5AblationStaticAttentionWriteNoGateTruePile` | 4 | `us-central1-a` | 2026-11-20 05:40:18 | 2026-11-20 06:23:50 | 43m32s | preempted |
-| `BamMediumPropV5AblationNoMShiftTruePile` | 3 | `us-central1-a` | 2026-11-20 05:30:31 | 2026-11-20 06:26:53 | 56m22s | preempted |
-| `BamMediumPropV5AblationStaticReadsWritesNoGateNoMShiftTruePile` | 3 | `us-central1-a` | 2026-11-20 05:20:52 | 2026-11-20 06:29:26 | 1h08m34s | preempted |
-| `BamMediumPropV5AblationStaticReadsWritesNoGateTruePile` | 3 | `us-central1-a` | 2026-11-20 05:21:12 | 2026-11-20 06:29:32 | 1h08m20s | preempted |
-| `BamMediumPropV5AblationStaticMLPWriteNoGateTruePile` | 4 | `us-central1-a` | 2026-11-20 05:20:10 | 2026-11-20 06:29:33 | 1h09m23s | preempted |
-| `BamMediumPropV5AblationMReadQKPartialRoPETruePile` | 3 | `us-central1-a` | 2026-11-20 05:20:54 | 2026-11-20 06:29:36 | 1h08m42s | preempted |
-| `BamMediumPropV5AblationNoAttentionWriteContentNormTruePile` | 3 | `us-central1-a` | 2026-11-20 05:20:00 | 2026-11-20 06:29:42 | 1h09m42s | preempted |
-| `BamMediumPropV5AblationNoMemoryMLPTruePile` | 3 | `us-central1-a` | 2026-11-20 05:30:52 | 2026-11-20 06:29:47 | 58m55s | preempted |
-| `BamMediumPropV5AblationNoMShiftTruePile` | 4 | `us-central1-a` | 2026-11-20 07:03:17 | 2026-11-20 07:07:45 | 4m28s | preempted |
-| `BamMediumPropV5AblationStaticAttentionWriteNoGateTruePile` | 5 | `us-central1-a` | 2026-11-20 07:09:11 | 2026-11-20 07:13:44 | 4m33s | preempted |
-| `BamMediumPropV5AblationStaticReadsWritesNoGateTruePile` | 4 | `us-central1-a` | 2026-11-20 08:05:40 | 2026-11-20 08:22:15 | 16m35s | preempted |
-| `BamMediumPropV5AblationStaticAttentionWriteNoGateTruePile` | 6 | `us-central1-a` | 2026-11-20 08:11:47 | 2026-11-20 08:22:16 | 10m29s | preempted |
-| `BamMediumPropV5AblationNoLocalOTruePile` | 4 | `us-central1-a` | 2026-11-20 08:06:40 | 2026-11-20 08:22:21 | 15m41s | preempted |
-| `BamMediumPropV5AblationMReadQKPartialRoPETruePile` | 4 | `us-central1-a` | 2026-11-20 08:10:42 | 2026-11-20 08:22:35 | 11m53s | preempted |
-| `BamMediumPropV5AblationNoMShiftTruePile` | 5 | `us-central1-a` | 2026-11-20 08:05:40 | 2026-11-20 08:22:35 | 16m55s | preempted |
-| `BamMediumPropV5AblationStaticReadsWritesNoGateNoMShiftTruePile` | 4 | `us-central1-a` | 2026-11-20 08:06:27 | 2026-11-20 08:22:35 | 16m08s | preempted |
-| `BamMediumPropV5AblationNoMemoryMLPTruePile` | 4 | `us-central1-a` | 2026-11-20 08:09:37 | 2026-11-20 08:22:39 | 13m02s | preempted |
-| `BamMediumPropV5AblationStaticMLPWriteNoGateTruePile` | 5 | `us-central1-a` | 2026-11-20 08:05:52 | 2026-11-20 08:22:48 | 16m56s | preempted |
-| `BamMediumPropV5AblationNoAttentionWriteContentNormTruePile` | 4 | `us-central1-a` | 2026-11-20 08:06:31 | 2026-11-20 08:22:50 | 16m19s | preempted |
-| `BamMediumPropV5AblationNoMemoryMLPTruePile` | 5 | `us-central1-a` | 2026-11-20 08:35:12 | 2026-11-20 10:46:46 | 2h11m34s | clean completion 13,500; verified teardown |
-| `BamMediumPropV5AblationNoLocalOTruePile` | 5 | `us-central1-a` | 2026-11-20 08:35:29 | 2026-11-20 10:50:05 | 2h14m36s | clean completion 13,500; verified teardown |
-| `BamMediumPropV5AblationNoMShiftTruePile` | 6 | `us-central1-a` | 2026-11-20 08:36:05 | 2026-11-20 10:51:11 | 2h15m06s | clean completion 13,500; verified teardown |
-| `BamMediumPropV5AblationNoAttentionWriteContentNormTruePile` | 5 | `us-central1-a` | 2026-11-20 08:35:31 | 2026-11-20 10:51:14 | 2h15m43s | clean completion 13,500; verified teardown |
-| `BamMediumPropV5AblationMReadQKPartialRoPETruePile` | 5 | `us-central1-a` | 2026-11-20 08:35:06 | 2026-11-20 11:01:40 | 2h26m34s | clean completion 13,500; verified teardown |
-| `BamMediumPropV5AblationStaticMLPWriteNoGateTruePile` | 6 | `us-central1-a` | 2026-11-20 08:35:22 | 2026-11-20 11:04:26 | 2h29m04s | clean completion 13,500; verified teardown |
-| `BamMediumPropV5AblationStaticReadsWritesNoGateNoMShiftTruePile` | 5 | `us-central1-a` | 2026-11-20 08:34:52 | 2026-11-20 11:10:06 | 2h35m14s | clean completion 13,500; verified teardown |
-| `BamMediumPropV5AblationStaticReadsWritesNoGateTruePile` | 5 | `us-central1-a` | 2026-11-20 08:35:13 | 2026-11-20 11:16:13 | 2h41m00s | clean completion 13,500; verified teardown |
-| `BamMediumPropV5AblationStaticAttentionWriteNoGateTruePile` | 7 | `us-central1-a` | 2026-11-20 08:35:15 | 2026-11-20 11:28:12 | 2h52m57s | clean completion 13,500; verified teardown |
-| `BamMediumPropV5AblationStaticAllWritesNoGateTruePile` | 1 | `us-central1-a` | 2026-11-20 12:50:43 | 2026-11-20 14:51:20 | 2:00:37 | preempted |
-| `BamMediumPropV5AblationStaticAllWritesNoGateTruePile` | 2 | `us-central1-a` | 2026-11-20 15:29:09 | 2026-11-20 16:13:22 | 0:44:13 | preempted |
-| `BamMediumPropV5AblationStaticAllWritesNoGateTruePile` | 3 | `us-east5-a` | 2026-11-21 01:18:44 | 2026-11-21 01:27:27 | 0:08:43 | preempted |
-| `BamMediumPropV5AblationStaticAllWritesNoGateTruePile` | 4 | `us-east5-a` | 2026-11-21 01:57:50 | 2026-11-21 03:13:14 | 1:15:24 | preempted |
-| `BamMediumPropV5AblationStaticAllWritesNoGateTruePile` | 5 | `us-east5-a` | 2026-11-21 03:39:43 | 2026-11-21 04:14:18 | 0:34:35 | preempted |
-| `BamMediumPropV5AblationStaticAllWritesNoGateTruePile` | 6 | `us-east5-a` | 2026-11-21 04:21:49 | 2026-11-21 04:25:59 | 0:04:10 | preempted |
-| `BamMediumPropV5AblationStaticAllWritesNoGateTruePile` | 7 | `us-central1-a` | 2026-11-21 04:56:31 | 2026-11-21 05:29:39 | 0:33:08 | preempted |
-| `BamMediumPropV5AblationStaticAllWritesNoGateTruePile` | 8 | `us-east5-a` | 2026-11-21 05:37:54 | 2026-11-21 05:42:25 | 0:04:31 | preempted |
-| `BamMediumPropV5AblationStaticAllWritesNoGateTruePile` | 9 | `us-central1-a` | 2026-11-21 05:56:46 | 2026-11-21 07:11:04 | 1:14:18 | clean completion13,500; verified teardown |
-
 | `BamMediumPropMShiftReadG050CrossReadAttnR384ConservativeBlockTruePile` | 1 | `us-east5-a` | 2026-10-14 04:48:58 | 2026-10-14 10:45:22 | 5h56m24s | user stop9248; node/queue absent, TB SYNC_OK |
-
 | `BamXLPropMShiftReadG050ReadAttentionSharedR384TruePile` | 1 | `us-east5-a` | 2026-10-14 09:16:00 | 2026-10-14 10:49:31 | 1h33m31s | preempted |
-
 | `BamMediumPropMShiftReadG050SharedR384ReuseActivationMLPWriteTruePile` | 1 | `us-east5-a` | 2026-10-14 09:25:07 | 2026-10-14 11:22:16 | 1h57m09s | hot-switch boundary; TPU retained by new RUN; TB SYNC_OK |
-
 | `BamMHAMediumPropC256QKNormTruePile` | 1 | `us-east5-a` | 2026-10-14 11:24:55 | 2026-10-14 12:48:14 | 1h23m19s | preempted |
-
 | `BamMediumPropMShiftReadG050SharedR256ReuseActivationMLPWriteTruePile` | 1 | `us-east5-a` | 2026-10-14 09:25:07 | 2026-10-14 13:54:24 | 4h29m17s | user stop7719; node/queue absent, TB SYNC_OK |
-
 | `BamMHAMediumPropC256QKNormTruePile` | 2 | `us-east5-a` | 2026-10-14 12:57:01 | 2026-10-14 17:08:36 | 4h11m35s | complete13500; CP13500; resources absent; TB SYNC_OK |
 | `BamXLPropSharedR400GeneralReadMShiftReadG050TruePile` | 1 | `us-east5-a` | 2026-10-13 17:17:15 | 2026-10-14 18:28:28 | 25h11m13s | user stop33009; CP33009; resources absent; TB SYNC_OK |
 | `BamMediumPropMShiftReadG050FullQKNormTruePile` | 1 | `us-east5-a` | 2026-10-14 11:23:03 | 2026-10-14 19:24:54 | 8h01m51s | complete13500; CP13500; resources absent; TB SYNC_OK |
-
 | `PythiaMediumPropT2048` | 1 | `us-east5-a` | 2026-10-14 16:42:18 | 2026-10-14 21:54:18 | 5h12m00s | complete13500; CP13500; resources absent; TB SYNC_OK |
 | `MuddPythiaMediumPropT2048` | 1 | `us-east5-a` | 2026-10-14 16:41:57 | 2026-10-14 23:10:14 | 6h28m17s | complete13500; CP13500; resources absent; TB SYNC_OK |
-
 | `BamPythiaMediumPropT2048MShiftReadG050ReadAttentionSharedR256` | 1 | `us-east5-a` | 2026-10-14 16:43:51 | 2026-10-15 00:03:48 | 7h19m57s | complete13500; CP13500; resources absent; TB SYNC_OK |
-
 | `BamXLPropMShiftReadG050ReadAttentionSharedR384TruePile` | 2 | `us-east5-a` | 2026-10-14 10:55:54 | 2026-10-15 01:22:30 | 14h26m36s | user stop22295; CP committed, resources absent, TB SYNC_OK |
-
 | `Llama2XLPropTruePileMHAQKNorm` | 1 | `us-east5-a` | 2026-10-14 11:31:06 | 2026-10-15 01:47:29 | 14h16m23s | user stop26843; CP committed, resources absent, TB SYNC_OK |
 | `BamPythiaMediumPropT2048MShiftReadG050ReadAttentionSharedR256SerialMLP` | 1 | `us-east5-a` | 2026-10-15 01:01:09 | 2026-10-15 03:59:57 | 2h58m48s | preempted |
 | `MuddPythiaMediumPropT2048SerialMLP` | 1 | `us-east5-a` | 2026-10-15 01:49:05 | 2026-10-15 04:14:22 | 2h25m17s | preempted |
-
 | `BamXLPropMShiftReadG050ReadAttentionSharedR400TruePile` | 1 | `us-east5-a` | 2026-10-15 01:30:47 | 2026-10-15 04:22:55 | 2h52m08s | preempted |
 | `BamXLPropMShiftReadG050FullQKNormTruePile` | 1 | `us-east5-a` | 2026-10-15 01:58:04 | 2026-10-15 04:25:32 | 2h27m28s | preempted |
 | `BamXLPropMShiftReadG050ReadAttentionSharedR400TruePile` | 2 | `us-east5-a` | 2026-10-15 04:28:37 | 2026-10-15 06:18:36 | 1h49m59s | user stop6407; CP committed; resources absent; TB SYNC_OK |
 | `PythiaMediumPropT2048SerialMLP` | 1 | `us-east5-a` | 2026-10-15 01:00:47 | 2026-10-15 06:32:41 | 5h31m54s | complete13500; CP13500; resources absent; TB SYNC_OK; P0 |
-
 | `BamMediumPropMShiftReadG050PostResidualWriteControlsTruePile` | 1 | `us-east5-a` | 2026-10-15 06:03:45 | 2026-10-15 06:36:28 | 32m43s | preempted |
 | `BamPythiaMediumPropT2048MShiftReadG050ReadAttentionSharedR256SwiGLU` | 1 | `us-east5-a` | 2026-10-15 06:23:51 | 2026-10-15 08:06:10 | 1h42m19s | user pause3174; P0; CP committed; READY TPU retained for hot switch; provisional |
 | `MuddPythiaMediumPropT2048SwiGLU` | 1 | `us-east5-a` | 2026-10-15 06:21:52 | 2026-10-15 08:06:11 | 1h44m19s | user pause3603; P0; CP committed; READY TPU retained for hot switch; provisional |
@@ -2455,7 +2360,6 @@ active leases are censored, and manual migration releases are not preemptions.
 | `BamMediumPropMShiftReadG050ReadAttentionSharedR256T2048` | 1 | `us-east5-a` | 2026-10-15 03:48:42 | 2026-10-15 09:00:37 | 5h11m55s | user stop10160; P0; CP10160 committed; node/queue absent; TB SYNC_OK |
 | `BamXLPropMShiftReadG050FullQKNormTruePile` | 2 | `us-east5-a` | 2026-10-15 04:31:39 | 2026-10-15 09:45:21 | 5h13m42s | user pause10272; CP committed; resources absent; TB SYNC_OK; provisional |
 | `BamMediumPropMShiftReadG050PostResidualWriteControlsTruePile` | 2 | `us-east5-a` | 2026-10-15 06:44:38 | 2026-10-15 09:52:23 | 3h07m45s | user stop6167; CP committed; resources absent; TB SYNC_OK |
-
 | `BamMediumPropMShiftReadG050PostMLPWriteControlsTruePile` | 1 | `us-east5-a` | 2026-10-15 08:32:30 | 2026-10-15 09:52:26 | 1h19m56s | user stop2231; CP committed; resources absent; TB SYNC_OK |
 | `BamMediumPropMShiftReadG050MLPReadWriteLayersTruePile` | 1 | `us-east5-a` | 2026-10-15 09:35:09 | 2026-10-15 10:48:22 | 1h13m13s | user hot-replace2008; CP committed; TB SYNC_OK; TPU retained/reassigned |
 | `BamMediumPropMShiftReadG050MLPReadAllLayersNoReadGatesTruePile` | 1 | `us-east5-a` | 2026-10-15 10:49:26 | 2026-10-15 10:59:16 | 9m50s | user static-init correction; CP228/TB SYNC_OK; TPU retained/reassigned |
@@ -2472,49 +2376,19 @@ active leases are censored, and manual migration releases are not preemptions.
 | `BamMediumPropPostAttentionWriteSharedR256AttentionNormTruePile` | 3 | `us-east5-a` | 2026-10-15 13:31:52 | 2026-10-15 13:50:10 | 0h18m18s | user stop4673; CP committed, resources absent, TB SYNC_OK |
 | `BamMediumPropPostAttentionWriteSharedR256MLPNormTruePile` | 2 | `us-east5-a` | 2026-10-15 13:34:59 | 2026-10-15 14:04:56 | 0h29m57s | user stop5354; CP committed, resources absent, TB SYNC_OK |
 | `BamMediumPropMShiftReadG050MLPReadAllLayersNoReadGatesStaticZeroTruePile` | 1 | `us-east5-a` | 2026-10-15 11:00:10 | 2026-10-15 14:06:30 | 3h06m20s | user stop5117; CP committed, resources absent, TB SYNC_OK |
-| `Llama2MediumPropL27AttentionMLP1to2TruePile` | 1 | `us-east5-a` | 2026-11-14 05:45:27 | 2026-11-14 05:53:25 | 07m58s | preempted; same-RUN automatic recovery |
-| `Llama2MediumPropL27AttentionMLP1to2TruePile` | 2 | `us-east5-a` | 2026-11-14 05:59:41 | 2026-11-14 08:41:01 | 2h41m20s | preempted; same-RUN automatic recovery |
-| `MuddLlama2MediumPropL27AttentionMLP1to2TruePile` | 1 | `us-east5-a` | 2026-11-14 05:49:22 | 2026-11-14 08:53:56 | 3h04m34s | preempted; same-RUN automatic recovery |
-| `Llama2MediumPropL27AttentionMLP1to2TruePile` | 3 | `us-east5-a` | 2026-11-14 08:48:18 | 2026-11-14 08:54:07 | 05m49s | preempted; same-RUN automatic recovery |
-| `BamMediumPropV5SiTU47L27AttentionMLP1to2TruePile` | 1 | `us-east5-a` | 2026-11-14 06:13:17 | 2026-11-14 08:54:14 | 2h40m57s | preempted; same-RUN automatic recovery |
-| `MuddLlama2MediumPropL27AttentionMLP1to2TruePile` | 2 | `us-east5-a` | 2026-11-14 09:04:00 | 2026-11-14 11:22:48 | 2h18m48s | user stop10038/P1; final CP/cursor/TB and all regional resources verified |
-| `Llama2MediumPropL27AttentionMLP1to2TruePile` | 4 | `us-east5-a` | 2026-11-14 09:03:35 | 2026-11-14 12:13:10 | 3h09m35s | scheduled completion13500/P3; final CP/cursor/TB and all regional resources verified |
-| `BamMediumPropV5SiTU47L27AttentionMLP1to2TruePile` | 2 | `us-east5-a` | 2026-11-14 09:04:36 | 2026-11-14 13:56:03 | 4h51m27s | scheduled completion13500/P1; final CP/cursor/TB and all regional resources verified |
-| `MuddLlama2MediumPropL12AttentionMLP1to2PrePostNormTruePile` | 1 | `us-east5-a` | 2026-11-14 12:14:54 | 2026-11-14 16:22:18 | 4h07m24s | user pause13071/P0; resumable CP/cursor/TB and all regional resources verified |
-| `MuddLlama2MediumPropPrePostNormTruePile` | 1 | `us-east5-a` | 2026-11-14 11:49:35 | 2026-11-14 16:22:21 | 4h32m46s | user pause11019/P0; resumable CP/cursor/TB and all regional resources verified |
-| `Llama2MediumPropL24TotalBudgetTruePile` | 1 | `us-central1-a` | 2026-11-14 17:27:01 | 2026-11-14 18:50:27 | 1h23m26s | preempted; automatic same-runtime/AOT recovery |
-| `MuddLlama2MediumPropL24TotalBudgetRouterFixedPrePostNormTruePile` | 1 | `us-central1-a` | 2026-11-14 17:14:00 | 2026-11-14 21:01:39 | 3h47m39s | preempted; correlated UC1a maintenance20:59:12 UTC |
-| `BamMediumPropV5SiTU47L24TotalBudgetTruePile` | 1 | `us-central1-a` | 2026-11-14 17:14:56 | 2026-11-14 21:01:57 | 3h47m01s | preempted; correlated UC1a maintenance20:59:12 UTC |
-| `Llama2MediumPropL12TotalBudgetTruePile` | 1 | `us-central1-a` | 2026-11-14 17:14:08 | 2026-11-14 21:01:58 | 3h47m50s | preempted; correlated UC1a maintenance20:59:12 UTC |
-| `BamMediumPropV5SiTU47L12TotalBudgetTruePile` | 1 | `us-central1-a` | 2026-11-14 17:14:46 | 2026-11-14 21:02:06 | 3h47m20s | preempted; correlated UC1a maintenance20:59:12 UTC |
-| `MuddLlama2MediumPropRouterFixedTruePile` | 1 | `us-central1-a` | 2026-11-14 17:21:04 | 2026-11-14 21:03:13 | 3h42m09s | preempted; correlated UC1a maintenance20:59:12 UTC |
-| `Llama2MediumPropL12TotalBudgetTruePile` | 2 | `us-east5-a` | 2026-11-14 21:09:50 | 2026-11-14 21:21:40 | 0h11m50s | completed13500; final CP/cursor/TB and all regional resources verified |
-| `MuddLlama2MediumPropL12TotalBudgetRouterFixedTruePile` | 1 | `us-east5-a` | 2026-11-14 17:09:00 | 2026-11-14 21:24:07 | 4h15m07s | completed13500; final CP/cursor/TB and all regional resources verified |
-| `BamMediumPropV5SiTU47L12TotalBudgetTruePile` | 2 | `us-east5-a` | 2026-11-14 21:10:29 | 2026-11-14 22:03:58 | 0h53m29s | completed13500; final CP/cursor/TB and all regional resources verified |
-| `MuddLlama2MediumPropRouterFixedTruePile` | 2 | `us-east5-a` | 2026-11-14 21:11:09 | 2026-11-14 23:10:09 | 1h59m00s | completed13500; final CP/cursor/TB and all regional resources verified |
-| `Llama2MediumPropL24TotalBudgetTruePile` | 2 | `us-east5-a` | 2026-11-14 18:58:14 | 2026-11-14 23:25:51 | 4h27m37s | completed13500; final CP/cursor/TB and all regional resources verified |
-| `MuddLlama2MediumPropL24TotalBudgetRouterFixedPrePostNormTruePile` | 2 | `us-east5-a` | 2026-11-14 21:09:01 | 2026-11-15 00:16:56 | 3h07m55s | preempted; automatic same-runtime/AOT recovery |
-| `BamMediumPropV5SiTU47L24TotalBudgetTruePile` | 2 | `us-east5-a` | 2026-11-14 21:10:46 | 2026-11-15 00:31:19 | 3h20m33s | completed13500; final CP/cursor/TB and all regional resources verified |
-| `MuddLlama2MediumPropL24TotalBudgetRouterFixedPrePostNormTruePile` | 3 | `us-east5-a` | 2026-11-15 00:22:45 | 2026-11-15 00:35:11 | 0h12m26s | completed13500; final CP/cursor/TB and all regional resources verified |
-| `Llama2XLPropTruePileMHA` | 1 | `us-east5-a` | 2026-09-28 09:44:22 | by 2026-09-29 00:16:16 | ≤14h31m54s | paused for distinct-data extension; TPU/queue verified absent, no preemption |
-
 | `BamMediumPropMShiftReadG050MLPReadNonWriteLayersNoReadGatesStaticZeroTruePile` | 3 | `us-east5-a` | 2026-10-15 13:35:09 | 2026-10-15 14:20:41 | 0h45m32s | user stop3149; CP committed, resources absent, TB SYNC_OK |
 | `BamPythiaMediumPropT2048SerialMLPBamInitFix` | 1 | `us-east5-a` | 2026-10-15 08:18:55 | 2026-10-15 15:40:23 | 7h21m28s | complete13500; P0; CP committed, resources absent, TB SYNC_OK |
 | `BamPythiaMediumPropT2048SerialMLPOriginalInit` | 3 | `us-east5-a` | 2026-10-15 13:35:04 | 2026-10-15 16:02:18 | 2h27m14s | complete13500; CP committed, resources absent, TB SYNC_OK |
-
 | `BamMediumPropMShiftReadG050PostAttentionWriteControlsTruePile` | 1 | `us-east5-a` | 2026-10-15 08:32:34 | 2026-10-15 16:25:52 | 7h53m18s | complete13500; P0; CP committed, resources absent, TB SYNC_OK |
 | `BamPythiaMediumPropT2048SerialMLPPythiaEmbeddingScaledWrite` | 1 | `us-east5-a` | 2026-10-15 16:47:47 | 2026-10-15 20:00:09 | 3h12m22s | preempted |
 | `BamMediumPropMShiftReadG050PostAttentionWriteMLPNormTruePile` | 2 | `us-east5-a` | 2026-10-15 13:34:42 | 2026-10-15 20:50:40 | 7h15m58s | complete13500; CP13500 committed, resources absent, TB SYNC_OK |
 | `BamPythiaMediumPropT2048SerialMLPPythiaEmbeddingScaledWrite` | 2 | `us-east5-a` | 2026-10-15 20:07:17 | 2026-10-15 23:37:24 | 3h30m07s | preempted |
 | `BamPythiaMediumPropT2048SerialMLPPythiaEmbeddingScaledWrite` | 3 | `us-east5-a` | 2026-10-15 23:43:12 | 2026-10-16 00:35:27 | 52m15s | complete13500; CP13500 committed, resources absent, TB SYNC_OK |
-
 | `BamXLPropMShiftReadG050PostAttentionWriteMLPNormTruePile` | 1 | `us-east5-a` | 2026-10-15 16:47:51 | 2026-10-16 03:43:03 | 10h55m12s | user stop15157; CP15157 committed, resources absent, TB SYNC_OK |
-
 | `PythiaMediumPropT2048SerialMLPSmallEmbedding` | 1 | `us-east5-a` | 2026-10-16 01:47:27 | 2026-10-16 06:26:41 | 4h39m14s | preempted; committed12048, same runtime restored and CP12200 verified |
 | `PythiaMediumPropT2048SerialMLPSmallEmbedding` | 2 | `us-east5-a` | 2026-10-16 06:36:23 | 2026-10-16 07:15:48 | 39m25s | complete13500; CP13500 committed, resources absent, TB SYNC_OK |
 | `MuddPythiaMediumPropT2048SerialMLPSmallEmbedding` | 1 | `us-east5-a` | 2026-10-16 01:48:00 | 2026-10-16 08:23:42 | 6h35m42s | complete13500; CP13500 committed, resources absent, TB SYNC_OK |
 | `BamPythia2p8BSotaIndependentR768Pallas` | 1 | `us-east5-a` | 2026-10-20 09:15:30 | 2026-10-21 03:32:13 | 18h16m43s | user pause37042; P0; CP committed, node/queue absent, TB SYNC_OK; provisional |
-
 | `BamMediumPropMShiftReadG050StandardQKNormTruePile` | 1 | `us-east5-a` | 2026-10-21 06:33:20 | 2026-10-21 13:05:36 | 6h32m16s | preempted; forcedCP12283 committed; same-zone resume12284 |
 | `BamMediumPropMShiftReadG050FullQKNormNoQKStaticGateTruePile` | 1 | `us-east5-a` | 2026-10-21 11:39:16 | 2026-10-21 13:09:13 | 1h29m57s | preempted; same-zone recovery |
 | `BamMediumPropMShiftReadG050StandardQKNormTruePile` | 2 | `us-east5-a` | 2026-10-21 13:12:03 | 2026-10-21 13:55:59 | 43m56s | complete13500; CP13500 committed, node/queue absent, TB SYNC_OK |
@@ -2545,41 +2419,51 @@ active leases are censored, and manual migration releases are not preemptions.
 | `BamMediumPropMShiftReadG050MuddVMDualValueSharedRouterLastBlockTruePile` | 1 | `us-east5-a` | 2026-10-22 13:52:49 | 2026-10-22 14:19:54 | 27m05s | preempted; same-zone recovery |
 | `BamMediumPropMShiftReadG050MuddVMSharedRouterLastTwoLayersTruePile` | 1 | `us-east5-a` | 2026-10-22 12:52:51 | 2026-10-22 15:21:20 | 2h28m29s | user hot-replace5977; P0; CP committed, TB SYNC_OK; physical310291 transferred, no deletion |
 | `BamMediumPropMShiftReadG050MuddVMSharedRouterLastBlockL2AnchorTruePile` | 1 | `us-east5-a` | 2026-10-22 13:14:22 | 2026-10-22 16:08:53 | 2h54m31s | preempted; same-zone recovery from committed7029 |
-
 | `BamMediumPropMShiftReadG050MuddVMDualValueSharedRouterLastBlockTruePile` | 2 | `us-east5-a` | 2026-10-22 14:25:42 | 2026-10-22 16:36:53 | 2h11m11s | post-2800 review stop6343; CP committed, node/queue absent16:39:45, TB SYNC_OK |
 | `BamMediumPropMShiftReadG050MuddVMQKVMSharedRouterLastTwoLayersL2AnchorTruePile` | 1 | `us-east5-a` | 2026-10-22 15:22:24 | 2026-10-22 17:03:12 | 1h40m48s | post-2800 review hot-replace4066; P0; CP committed/TB SYNC_OK, physical310291 retained and transferred to L2 QKVM dual V |
 | `BamMediumPropMShiftReadG050MuddQKVMSharedRouterLastBlockL2AnchorTruePile` | 1 | `us-east5-a` | 2026-10-22 12:09:43 | 2026-10-22 17:33:22 | 5h23m39s | complete13500; P0; CP13500 committed, node/queue absent, TB SYNC_OK |
 | `BamMediumPropMShiftReadG050MuddQKVMSharedRouterLastBlockL2AnchorMLPWriteTruePile` | 1 | `us-east5-a` | 2026-10-22 15:46:57 | 2026-10-22 17:53:55 | 2h06m58s | 5k review stop5207; P0; CP5207 committed, node/queue absent, TB SYNC_OK |
+
 | `BamMediumPropMShiftReadG050MuddQKVMDualValueSharedRouterLastBlockL2AnchorTruePile` | 1 | `us-east5-a` | 2026-10-22 17:04:18 | 2026-10-22 18:08:17 | 1h03m59s | checkpoint infrastructure pause1964; P0; retained same physical310291, no deletion or zone change |
+
 | `BamMediumPropMShiftReadG050MuddVMDualValueSharedRouterLastBlockL2AnchorTruePile` | 1 | `us-east5-a` | 2026-10-22 17:05:08 | 2026-10-22 18:20:03 | 1h14m55s | 2800 review stop2977; P0; CP2977 committed, node/queue absent, TB SYNC_OK |
+
 | `BamMediumPropMShiftReadG050MuddQKVMDualValueSharedRouterLastBlockL2AnchorTruePile` | 2 | `us-east5-a` | 2026-10-22 18:10:43 | 2026-10-22 18:36:03 | 25m20s | resumed same retained TPU after checkpoint repair; 2800 review stop2946; P0, CP2946 committed, node/queue absent, TB SYNC_OK |
+
 | `BamMediumPropMShiftReadG050MuddVMSharedRouterLastBlockL2L5AnchorTruePile` | 1 | `us-east5-a` | 2026-10-22 16:41:39 | 2026-10-22 18:47:33 | 2h05m54s | 5000 review stop5112; P0; CP5112 committed, node/queue absent, TB SYNC_OK |
+
 | `BamMediumPropMShiftReadG050MuddVMSharedRouterLastBlockL2AnchorTruePile` | 2 | `us-east5-a` | 2026-10-22 16:15:27 | 2026-10-22 18:56:10 | 2h40m43s | complete13500 after same-zone recovery; CP13500 committed, node/queue absent, TB SYNC_OK |
+
 | `BamMediumPropMShiftReadG050MuddQKVMDualValueSharedRouterLastBlockTruePile` | 1 | `us-east5-a` | 2026-10-22 13:50:08 | 2026-10-22 19:14:54 | 5h24m46s | complete13500; P0; CP13500 committed, node/queue absent, TB SYNC_OK; inherited trainer |
 | `BamMediumPropMShiftReadG050MuddVMSharedRouterLastBlockTruePile` | 1 | `us-east5-a` | 2026-10-22 14:46:09 | 2026-10-22 20:12:28 | 5h26m19s | complete13500; P0; CP13500 committed, node/queue absent, TB SYNC_OK |
 | `BamMediumPropMShiftReadG050MuddQKVMSharedRouterLastBlockMLPWriteTruePile` | 1 | `us-east5-a` | 2026-10-22 14:48:55 | 2026-10-22 20:13:49 | 5h24m54s | complete13500; P0; CP13500 committed, node/queue absent, TB SYNC_OK |
+
 | `BamMediumPropMShiftReadG050MuddVMSharedRouterLastTwoBlocksL2AnchorTruePile` | 1 | `us-east5-a` | 2026-10-23 01:30:29 | 2026-10-23 03:42:00 | 2h11m31s | 5k review stop5157; P0; first prequeue READY observation; registry subinterval01:30:39–03:42:00=2h11m21s; CP committed, node/queue absent, TB SYNC_OK |
 | `BamMediumPropMShiftReadG050MuddVMSharedRouterL15L17L2AnchorTruePile` | 1 | `us-east5-a` | 2026-10-23 01:48:10 | 2026-10-23 03:58:44 | 2h10m34s | 5k review stop5172; P0; first prequeue READY; registry subinterval01:48:21–03:58:44=2h10m23s; CP committed, node/queue absent, TB SYNC_OK |
+
 | `BamMediumPropMShiftReadG050MuddVMQKVMSharedRouterL15L17L2AnchorTruePile` | 1 | `us-east5-a` | 2026-10-23 01:48:13 | 2026-10-23 03:58:46 | 2h10m33s | 5k review stop5192; P0; first prequeue READY; registry subinterval01:49:40–03:58:46=2h09m06s; CP committed, node/queue absent, TB SYNC_OK |
+
 | `BamMediumPropMShiftReadG050MuddQKVMSharedRouterL15L17L2AnchorTruePile` | 1 | `us-east5-a` | 2026-10-23 02:04:38 | 2026-10-23 04:11:16 | 2h06m38s | 5k review stop5122; P0; first prequeue READY; registry subinterval02:04:48–04:11:16=2h06m28s; CP committed, node/queue absent, TB SYNC_OK |
+
 | `BamMediumPropMShiftReadG050MuddVMQKVMSharedRouterLastTwoBlocksL2AnchorTruePile` | 1 | `us-east5-a` | 2026-10-23 01:30:10 | 2026-10-23 04:55:38 | 3h25m28s | preempted; first prequeue READY; registry subinterval01:30:18–04:55:38=3h25m20s |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPMHAWidthTruePile` | 1 | `us-east5-a` | 2026-10-23 05:28:56 | 2026-10-23 06:31:51 | 1h02m55s | preempted; first prequeue READY |
 | `BamMediumPropMShiftReadG050SharedHiddenMemoryMLPTruePile` | 1 | `us-east5-a` | 2026-10-23 06:12:03 | 2026-10-23 06:31:53 | 19m50s | preempted; first prequeue READY |
+
 | `BamMediumPropMShiftReadG050MuddVMQKVMSharedRouterLastTwoBlocksL2AnchorTruePile` | 2 | `us-east5-a` | 2026-10-23 05:01:22 | 2026-10-23 07:19:09 | 2h17m47s | clean completion13500 and automatic release; CP committed, node/queue absent, TB SYNC_OK |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio3to1TruePile` | 1 | `us-east5-a` | 2026-10-23 06:27:44 | 2026-10-23 08:28:16 | 2h00m32s | preempted; first prequeue READY |
 | `BamMediumPropMShiftReadG050HalfMemoryMLPTruePile` | 1 | `us-east5-a` | 2026-10-23 07:13:43 | 2026-10-23 08:29:47 | 1h16m04s | review stop2998; first prequeue READY; registry subinterval07:13:54–08:29:47=1h15m53s; CP committed, resources absent, TB SYNC_OK |
-
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPMHAWidthTruePile` | 2 | `us-east5-a` | 2026-10-23 06:37:36 | 2026-10-23 08:54:47 | 2h17m11s | user stop7849; CP committed, resources absent, TB SYNC_OK |
+
 | `BamMediumPropMShiftReadG050SharedHiddenMemoryMLPTruePile` | 2 | `us-east5-a` | 2026-10-23 06:37:29 | 2026-10-23 08:56:44 | 2h19m15s | user stop6264; CP committed, resources absent, TB SYNC_OK |
 | `BamMediumPropMShiftReadG050SharedHiddenRank8WriteTruePile` | 1 | `us-east5-a` | 2026-10-23 07:59:32 | 2026-10-23 09:13:44 | 1h14m12s | review stop3005; first prequeue READY; CP committed, resources absent, TB SYNC_OK |
 | `BamMediumPropMShiftReadG050SharedHiddenRank8InputControlsTruePile` | 1 | `us-east5-a` | 2026-10-23 07:59:37 | 2026-10-23 09:13:48 | 1h14m11s | review stop2983; first prequeue READY; CP committed, resources absent, TB SYNC_OK |
-
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio3to1TruePile` | 2 | `us-east5-a` | 2026-10-23 08:35:31 | 2026-10-23 09:52:46 | 1h17m15s | review stop7795; CP committed, resources absent, TB SYNC_OK |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1TruePile` | 1 | `us-east5-a` | 2026-10-23 05:28:35 | 2026-10-23 11:02:11 | 5h33m36s | planned completion13500; first prequeue READY, registry begins74s later; resources absent/TB SYNC_OK |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRank8R128H768TruePile` | 1 | `us-east5-a` | 2026-10-23 10:39:31 | 2026-10-23 12:11:54 | 1h32m23s | preempted; same-zone recovered from CP3682; first prequeue READY11s before registry |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRank8R128H768TruePile` | 2 | `us-east5-a` | 2026-10-23 12:19:26 | 2026-10-23 14:03:54 | 1h44m28s | user hot-replace8001; committed; trainer transferred, no deletion; TB SYNC_OK |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1MuddQKVML2TruePile` | 1 | `us-east5-a` | 2026-10-23 11:34:38 | 2026-10-23 14:11:08 | 2h36m30s | user stop6166; committed, resources absent/TB SYNC_OK; prequeue READY83s before registry |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1MuddVML2TruePile` | 1 | `us-east5-a` | 2026-10-23 11:34:43 | 2026-10-23 14:54:59 | 3h20m16s | user stop7904; CP committed, resources absent/TB SYNC_OK; first prequeue READY9s before registry |
+
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1MuddL14VML17QKVML2TruePile` | 1 | `us-east5-a` | 2026-10-23 11:34:18 | 2026-10-23 15:53:45 | 4h19m27s | user stop9806; CP committed, resources absent, TB SYNC_OK; runtime82e5a73; P0; first prequeue READY; registry starts11:40:21 |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1MuddL14VML17VML1L2TruePile` | 1 | `us-east5-a` | 2026-10-23 14:23:55 | 2026-10-23 16:06:17 | 1h42m22s | user no-L1 hot-replace3670; CP committed, trainer transferred, TB SYNC_OK; runtimeafb2ee9; P0; first prequeue READY; registry starts14:26:47 |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1MuddL14VML17VML1L2NoL14MemoryMLPTruePile` | 1 | `us-east5-a` | 2026-10-23 14:51:06 | 2026-10-23 16:06:18 | 1h15m12s | user no-L1 hot-replace2720; CP committed, trainer transferred, TB SYNC_OK; runtime42f04a2; P0; first prequeue READY; registry starts14:51:19 |
@@ -2591,41 +2475,27 @@ active leases are censored, and manual migration releases are not preemptions.
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPMHAWidthTruePile` | 3 | `us-east5-a` | 2026-10-24 02:18:22 | 2026-10-24 04:43:01 | 2h24m39s | complete13500; continuationP0/cumulativeP1; CP13500 committed, node/queue independently absent, TB SYNC_OK; retained original schedule/state |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio3to1TruePile` | 3 | `us-east5-a` | 2026-10-24 02:18:23 | 2026-10-24 04:43:49 | 2h25m26s | complete13500; continuationP0/cumulativeP1; CP13500 committed, node/queue independently absent, TB SYNC_OK; retained original schedule/state |
 | `BamPythia2p8BSotaIndependentR768PallasShortTrainMemoryMLPRatio2to1` | 1 | `us-east5-a` | 2026-10-23 16:37:37 | 2026-10-24 08:38:55 | 16h01m18s | user stop18481; P0; first prequeue READY observation; registry subinterval16:44:49–08:38:55=15h54m06s; Mudd comparisons capped17578; CP committed, node/queue independently absent, TB SYNC_OK |
-
-
 | `BamPythia2p8BSotaIndependentR768PallasShortTrainMemoryMLPRatio3to1` | 1 | `us-east5-a` | 2026-10-24 04:11:04 | 2026-10-24 09:14:18 | 5h03m14s | user stop5720; P0; registry READY after retained hot handoff (assignment starts04:11:01); CP committed, node/queue independently absent, TB SYNC_OK |
-
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio3to1SharedWritePreAttentionOrdinaryRefundTruePile` | 1 | `us-east5-a` | 2026-10-24 07:56:11 | 2026-10-24 09:28:13 | 1h32m02s | user stop3483; P0; first prequeue READY; registry subinterval08:00:37–09:28:13=1h27m36s; CP3483 committed, node/queue independently absent09:32:02, TB SYNC_OK |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SharedWritePreAttentionMemoryRefundTruePile` | 1 | `us-east5-a` | 2026-10-24 07:55:57 | 2026-10-24 09:51:58 | 1h56m01s | user hot-replace4377; P0; first prequeue READY; registry subinterval08:02:28-09:51:58=1h49m30s; CP4377 committed, TB SYNC_OK; physical310345 retained/transferred, no release |
-
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SharedWritePreAttentionOrdinaryRefundTruePile` | 1 | `us-east5-a` | 2026-10-24 07:56:01 | 2026-10-24 10:14:29 | 2h18m28s | user stop5419; P0; first prequeue READY; registry subinterval08:00:36-10:14:29=2h13m53s; CP committed, node/queue independently absent10:17:29, TB SYNC_OK |
-
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio3to1SharedWritePreAttentionMemoryRefundTruePile` | 1 | `us-east5-a` | 2026-10-24 07:56:14 | 2026-10-24 10:14:34 | 2h18m20s | user stop5341; P0; first prequeue READY; registry subinterval08:00:34-10:14:34=2h14m00s; CP committed, node/queue independently absent10:17:29, TB SYNC_OK |
 | `BamPythia2p8BSotaIndependentR768PallasShortTrain` | 2 | `us-east5-a` | 2026-10-24 09:50:15 | 2026-10-24 12:18:59 | 2h28m44s | resumed18941 -> user pause21751; P0 cumulative; target21726 polling/signal+25; fixed2k..20k/CP21751 committed, node/queue independently absent, TB SYNC_OK |
 | `MuddPythia3BSerialMLPShortTrain` | 2 | `us-east5-a` | 2026-10-24 09:50:17 | 2026-10-24 13:46:00 | 3h55m43s | resumed17578 -> user hot-resume boundary21666; P0 cumulative; fixed2k..20k/CP21666 committed, all workers gone, TB SYNC_OK; physical trainer retained/transferred to2:1, no deletion |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1MHAWriterEvery3DropMemoryTruePile` | 1 | `us-east5-a` | 2026-10-24 13:09:44 | 2026-10-24 13:47:29 | 0h37m45s | service preemption; committed1414 -> recovered1415; nextCP1600 committed; same-zone recovery; no lost committed progress |
-
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SharedWritePostAttentionOrdinaryRefundTruePile` | 1 | `us-east5-a` | 2026-10-24 09:52:58 | 2026-10-24 14:06:19 | 4h13m21s | user stop10413; P0; CP10413 committed, node/queue independently absent, TB SYNC_OK; assignment09:52:54, ownership handoff09:51:58; release complete14:08:56 |
-
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1MHAWriterEvery4DropMemoryTruePile` | 1 | `us-east5-a` | 2026-10-24 13:06:55 | 2026-10-24 15:01:47 | 1h54m52s | hot_switch_run_boundary; user stop4847; P0; CP committed, zero lost tail, TB SYNC_OK; runtimead12938; retained/transferred to new plain-V RUN after FIRST_STEP |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1MHAWriterEvery4KeepMemoryTruePile` | 1 | `us-east5-a` | 2026-10-24 13:12:43 | 2026-10-24 15:01:47 | 1h49m04s | hot_switch_run_boundary; user stop4464; P0; CP committed, zero lost tail, TB SYNC_OK; runtimead12938; retained/transferred to new plain-V RUN after FIRST_STEP |
-
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1MHAWriterEvery3KeepMemoryTruePile` | 1 | `us-east5-a` | 2026-10-24 13:06:13 | 2026-10-24 15:06:43 | 2h00m30s | run_stop; user stop5027; P0; CP committed, zero lost tail, TB SYNC_OK; runtimead12938; node/queue independently absent |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1MHAWriterEvery3DropMemoryTruePile` | 2 | `us-east5-a` | 2026-10-24 13:52:37 | 2026-10-24 15:06:47 | 1h14m10s | run_stop; user stop4505; P1; CP committed, zero lost tail, TB SYNC_OK; runtimead12938; node/queue independently absent |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1StandardVEvery3DropMemoryTruePile` | 1 | `us-east5-a` | 2026-10-24 15:02:49 | 2026-10-24 15:58:54 | 0h56m05s | service preemption; CP2139 -> first2140; nextCP2200 committed; same-zone recovery |
-
 | `BamPythia2p8BSotaIndependentR768PallasShortTrainMemoryMLPRatio2to1` | 2 | `us-east5-a` | 2026-10-24 13:47:28 | 2026-10-24 16:28:37 | 2h41m09s | user pause21545; resumed18481 on retained Mudd trainer, assignment13:47:23; P0 cumulative; CP/fixed2k..20k committed, node/queue independently absent, TB SYNC_OK; LR28k unchanged |
-
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1StandardVEvery3KeepMemoryTruePile` | 1 | `us-east5-a` | 2026-10-24 15:02:53 | 2026-10-24 20:39:50 | 5h36m57s | clean completion13500; CP13500 committed, node/queue absent, TB SYNC_OK |
-
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1StandardVEvery3DropMemoryTruePile` | 2 | `us-east5-a` | 2026-10-24 16:05:39 | 2026-10-24 20:44:50 | 4h39m11s | clean completion13500; CP13500 committed, node/queue absent, TB SYNC_OK |
-
+| `HybridV4 KeepLocalO two-layer scan timing (a978db2)` | 1 | `us-east5-a` | 2026-10-25 05:08:49 (first observed READY) | 2026-10-25 05:20:00 (verified absent) | ≤11m11s | complete20-99 timing, manual release; P0; both worker processes gone, timing/logs secured, exact diagnostic node/queue absent; formal trainers and FLEX unchanged |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio3to1HybridV4KeepLocalOTruePile` | 1 | `us-east5-a` | 2026-10-25 06:30:48 | 2026-10-25 08:22:14 | 1h51m26s | user stop4391; P0; CP4391 committed, node/queue independently absent, TB SYNC_OK; first prequeue READY06:30:27 |
-
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio3to1HybridV4DropLocalOTruePile` | 1 | `us-east5-a` | 2026-10-25 06:30:26 | 2026-10-25 08:22:17 | 1h51m51s | user stop4374; P0; CP4374 committed, node/queue independently absent, TB SYNC_OK; first prequeue READY06:30:09 |
-
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1HybridV4KeepLocalOTruePile` | 1 | `us-east5-a` | 2026-10-25 04:44:24 | 2026-10-25 10:21:49 | 5h37m25s | automatic clean completion13500; P0; CP13500 committed, node/queue independently absent, TB SYNC_OK; first prequeue READY04:32:28 |
-
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1HybridV4DropLocalOTruePile` | 1 | `us-east5-a` | 2026-10-25 04:44:28 | 2026-10-25 10:23:03 | 5h38m35s | automatic clean completion13500; P0; CP13500 committed, node/queue independently absent, TB SYNC_OK; first prequeue READY04:32:24 |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1HybridV4KeepLocalOSeparateVOKeysTruePile` | 1 | `us-east5-a` | 2026-10-25 08:53:19 | 2026-10-25 12:09:42 | 3h16m23s | user stop7677; P0; CP7677 committed, node/queue independently absent by12:12:03, TB SYNC_OK; first prequeue READY08:52:49 |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysTruePile` | 1 | `us-east5-a` | 2026-10-25 08:10:41 | 2026-10-25 13:43:15 | 5h32m34s | automatic clean completion13500; P0; CP13500 committed, node/queue independently absent, TB SYNC_OK; first prequeue READY08:05:24 |
@@ -2634,20 +2504,25 @@ active leases are censored, and manual migration releases are not preemptions.
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1HybridV4DropLocalOSeparateVOKeysTruePile` | 1 | `us-east5-a` | 2026-10-25 08:52:24 | 2026-10-25 14:39:09 | 5h46m45s | automatic clean completion13500; P0; CP13500 committed, node/queue independently absent, TB SYNC_OK; first prequeue READY08:52:11 |
 | `BamPythia2p8BSotaIndependentR768PallasShortTrainMemoryMLPRatio2to1AllR640` | 1 | `us-east5-a` | 2026-10-25 02:39:13 | 2026-10-25 21:05:42 | 18h26m29s | common-horizon pause21551; P0; CP committed, node/queue absent, TB synced; registry READY interval, earlier prequeue READY recorded above |
 | `BamPythia2p8BSotaIndependentR768PallasShortTrainMemoryMLPRatio2to1AllR640HybridV8DropLocalOSeparateVOKeys` | 1 | `us-east5-a` | 2026-10-25 14:33:10 | 2026-10-26 01:06:29 | 10h33m19s | user stop11550; P0; CP committed, all workers gone, node/queue independently absent01:09:16; TB SYNC_OK |
+| `Llama2XLPropTruePileMHA` | 1 | `us-east5-a` | 2026-09-28 09:44:22 | by 2026-09-29 00:16:16 | ≤14h31m54s | paused for distinct-data extension; TPU/queue verified absent, no preemption |
+
 | `BamPythia2p8BSotaIndependentR768PallasShortTrainMemoryMLPRatio2to1AllR640SeparateVOKeys` | 1 | `us-east5-a` | 2026-10-25 14:23:32 | 2026-10-26 09:26:09 | 19h02m37s | common-horizon pause21554; P0; CP committed, all workers stopped, guard release plus independent node/queue absence checks, TB synced |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysQK75TruePile` | 1 | `us-east5-a` | 2026-10-26 04:32:51 | 2026-10-26 10:21:16 | 5h48m25s | complete13500; P0; committed CP13500, TB synced, node+QR absent; kernel switch retained same lease |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysGeneralWriteTruePile` | 1 | `us-east5-a` | 2026-10-26 08:16:52 | 2026-10-26 10:23:10 | 2h06m18s | preemption; CP4487 committed, same-zone recovered; backend9c->2b atCP2800 retained same lease |
+
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysAlphaDiagZeroTruePile` | 1 | `us-east5-a` | 2026-10-26 10:49:48 | 2026-10-26 13:04:08 | 2h14m20s | 5k selection stop5209; P0; CP committed, TB SYNC_OK, TPU+QR independently absent13:06:42 |
-| `HybridV4 KeepLocalO two-layer scan timing (a978db2)` | 1 | `us-east5-a` | 2026-10-25 05:08:49 (first observed READY) | 2026-10-25 05:20:00 (verified absent) | ≤11m11s | complete20-99 timing, manual release; P0; both worker processes gone, timing/logs secured, exact diagnostic node/queue absent; formal trainers and FLEX unchanged |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysGeneralWriteTruePile` | 2 | `us-east5-a` | 2026-10-26 10:30:21 | 2026-10-26 14:18:09 | 3h47m48s | complete13500; CP/TB secured, READY TPU hot-transferred to pre-negative/fullNoPE combo; no deletion |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeTruePile` | 1 | `us-east5-a` | 2026-10-26 10:49:48 | 2026-10-26 16:27:00 | 5h37m12s | complete13500/P0; CP13500 committed16:24:07, TB SYNC_OK, TPU+QR independently absent |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio1to1SeparateVOKeysLogitDiagNegativeQK75TruePile` | 1 | `us-east5-a` | 2026-10-26 16:59:44 | 2026-10-26 19:10:06 | 2h10m22s | 5k selection stop5122/P0; CP5122 committed19:10:41, TB SYNC_OK, TPU+QR independently absent |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75TruePile` | 1 | `us-east5-a` | 2026-10-26 14:18:30 | 2026-10-26 19:54:35 | 5h36m05s | complete13500/P0; CP13500 committed19:52:18, TB SYNC_OK, TPU+QR independently absent; inherited READY TPU |
+
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1LogitDiagNegativeTruePile` | 1 | `us-east5-a` | 2026-10-26 16:36:08 | 2026-10-26 22:11:09 | 5h35m01s | complete13500/P0;CP13500 committed22:07:40,TB SYNC_OK,TPU+QR independently absent;registered lease start,prequeue READY observed16:35:53 |
+
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75LocalODropHeadP040TruePile` | 1 | `us-east5-a` | 2026-10-27 01:30:26 | 2026-10-27 02:47:19 | 1h16m53s | 2800 review stop2957/P0; CP/TB secured,node+QR absent02:50:23; prequeue READY01:30:06; end is stop-request boundary |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75V48TruePile` | 1 | `us-east5-a` | 2026-10-26 21:00:15 | 2026-10-27 02:54:32 | 5h54m17s | complete13500/P0; CP13500/TB secured,node+QR absent; prequeue READY21:00:01; no zone switch |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75LocalODropHeadP020TruePile` | 1 | `us-east5-a` | 2026-10-27 01:30:43 | 2026-10-27 03:42:09 | 2h11m26s | 5k review stop5115/P0; CP5115/TB secured,node+QR absent03:44:41; prequeue READY01:30:27; end is stop-request boundary |
 | `BamPythia2p8BSotaIndependentR768PallasShortTrainMemoryMLPRatio2to1AllR640SeparateVOKeysQK80` | 1 | `us-east5-a` | 2026-10-26 09:56:26 | 2026-10-27 05:01:53 | 19h05m27s | common-horizon pause21543/P0; CP/fixed2k+20k committed, node+QR independently absent, TB synced; end is pause boundary, followed by release |
+
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75LocalOScale100TruePile` | 1 | `us-east5-a` | 2026-10-27 05:12:59 | 2026-10-27 05:33:17 | 20m18s | preempted |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75LocalOScale050TruePile` | 1 | `us-east5-a` | 2026-10-27 05:12:51 | 2026-10-27 05:33:18 | 20m27s | preempted |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75LocalODynamicNormScaleTruePile` | 1 | `us-east5-a` | 2026-10-27 06:29:10 | 2026-10-27 06:34:12 | 5m02s | preempted |
@@ -2659,7 +2534,6 @@ active leases are censored, and manual migration releases are not preemptions.
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75LocalODynamicNormScale050TruePile` | 3 | `us-east5-a` | 2026-10-27 07:10:53 | 2026-10-27 07:26:47 | 15m54s | preempted; complete13500/P3, CP/TB secured, node+QR absent |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75LocalOScale100TruePile` | 3 | `us-east5-a` | 2026-10-27 07:33:46 | 2026-10-27 08:13:26 | 39m40s | preempted |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75LocalOReadWeightDropoutP020TruePile` | 2 | `us-east5-a` | 2026-10-27 07:33:58 | 2026-10-27 08:14:14 | 40m16s | preempted |
-
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75LocalOReadWeightDropoutP020TruePile` | 3 | `us-east5-a` | 2026-10-27 08:22:48 | 2026-10-27 08:30:15 | 7m27s | run_stop |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75LocalOScale050TruePile` | 3 | `us-east5-a` | 2026-10-27 07:34:03 | 2026-10-27 08:30:18 | 56m15s | run_stop |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75LocalOScale100TruePile` | 4 | `us-east5-a` | 2026-10-27 08:18:48 | 2026-10-27 08:30:21 | 11m33s | run_stop |
@@ -2675,70 +2549,60 @@ active leases are censored, and manual migration releases are not preemptions.
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75MuddL14L17VML2TruePile` | 1 | `us-east5-a` | 2026-10-27 11:29:47 | 2026-10-27 15:12:41 | 3h42m54s | run_stop |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75MuddL14L17VML2RestoreSelfTruePile` | 2 | `us-east5-a` | 2026-10-27 12:29:15 | 2026-10-27 15:12:44 | 2h43m29s | run_stop |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75MuddL15L16L17VML2RestoreSelfTruePile` | 3 | `us-east5-a` | 2026-10-27 14:18:04 | 2026-10-27 15:12:48 | 54m44s | run_stop |
-
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75LocalODynamicNormScale010TruePile` | 1 | `us-east5-a` | 2026-10-27 10:25:18 | 2026-10-27 16:01:54 | 5h36m36s | run_stop |
-
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75MLPInputMixG099WriteControlHTruePile` | 1 | `us-east5-a` | 2026-10-27 16:16:22 | 2026-10-27 18:32:15 | 2h15m53s | run_stop |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75MLPInputMixG099WriteControlMixTruePile` | 1 | `us-east5-a` | 2026-10-27 16:17:19 | 2026-10-27 18:32:17 | 2h14m58s | run_stop |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75MLPInputMixG100Scale2WriteControlHTruePile` | 1 | `us-east5-a` | 2026-10-27 16:19:07 | 2026-10-27 18:32:20 | 2h13m13s | run_stop |
-| `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75MLPInputMixG100Scale2WriteControlMixTruePile` | 1 | `us-east5-a` | 2026-10-27 16:16:24 | 2026-10-27 18:32:23 | 2h15m59s | run_stop |
 
+| `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75MLPInputMixG100Scale2WriteControlMixTruePile` | 1 | `us-east5-a` | 2026-10-27 16:16:24 | 2026-10-27 18:32:23 | 2h15m59s | run_stop |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75SharedWritePostAttentionGeneralWriteTruePile` | 1 | `us-east5-a` | 2026-10-27 15:12:16 | 2026-10-27 18:46:41 | 3h34m25s | preempted |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75SharedWritePostAttentionGeneralWriteTruePile` | 2 | `us-east5-a` | 2026-10-27 18:53:24 | 2026-10-27 21:05:36 | 2h12m12s | run_stop |
-
 | `BamPythia2p8BComboKeepPreMaskResume500` | 1 | `us-east5-a` | 2026-10-28 02:30:04 | 2026-10-28 03:13:57 | 43m53s | user stop22321/28000,P0; CP committed, TB SYNC_OK, node+QR independently absent03:18; end is stop-request boundary |
-
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75MLPInputMixG099OrdinaryOnlyTruePile` | 1 | `us-east5-a` | 2026-10-28 02:41:43 | 2026-10-28 03:20:50 | 0h39m07s | preempted |
 | `BamPythia2p8BComboUnmaskResume500` | 1 | `us-east5-a` | 2026-10-28 02:30:07 | 2026-10-28 04:14:02 | 1h43m55s | user hot-switch boundary23453/28000,P0; CP committed, no observed lost steps; retained TPU transferred after new FIRST_STEP |
-
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75MLPInputMixG099OrdinaryOnlyTruePile` | 2 | `us-east5-a` | 2026-10-28 03:26:45 | 2026-10-28 05:06:49 | 1h40m04s | run_stop |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75MLPInputMixG099MemoryOnlyWriteControlMixTruePile` | 1 | `us-east5-a` | 2026-10-28 02:41:01 | 2026-10-28 07:08:06 | 4h27m05s | run_stop |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75MLPInputMixComplementaryOrdinaryOnlyTruePile` | 1 | `us-east5-a` | 2026-10-28 05:17:09 | 2026-10-28 07:31:46 | 2h14m37s | run_stop |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75MLPInputMixComplementaryMemoryOnlyWriteControlMixTruePile` | 1 | `us-east5-a` | 2026-10-28 05:17:18 | 2026-10-28 07:31:49 | 2h14m31s | run_stop |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75LocalODynamicNormScale050DualWriteGatesTruePile` | 1 | `us-east5-a` | 2026-10-28 10:10:59 | 2026-10-28 13:47:19 | 3h36m20s | run_stop after8k review; CP8126 committed, TB SYNC_OK, node+QR independently absent; kernel hot switch retained same lease |
-
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75LocalODynamicNormScale050WriteContentNormScaleTruePile` | 1 | `us-east5-a` | 2026-10-28 15:22:51 | 2026-10-28 15:52:53 | 30m02s | preempted; same-zone automatic recovery |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75LocalODynamicNormScale050NoPEEvery3RefundOrdinaryTruePile` | 1 | `us-east5-a` | 2026-10-28 14:40:02 | 2026-10-28 17:01:00 | 2h20m58s | run_stop after5k review; CP5503/TB secured, node+QR independently absent; P0 |
-
 | `BamPythia2p8BSotaIndependentR768PallasShortTrainMemoryMLPRatio2to1AllR640SeparateVOKeysLogitDiagNegativeQK80LocalODynamicNormScale020` | 1 | `us-east5-a` | 2026-10-28 04:15:03 | 2026-10-28 18:31:01 | 14h15m58s | user16k pause atCP16040/28000,P0; CP16000+16040/cursor secured, TB SYNC_OK; node+QR independently absent; end is pause boundary |
-
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75LocalODynamicNormScale050WriteContentNormScaleTruePile` | 2 | `us-east5-a` | 2026-10-28 15:58:50 | 2026-10-28 20:16:15 | 4h17m25s | manual stop11143 after delayedreview; CP/TB secured,node+QR independently absent |
-
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75LocalODynamicNormScale050NoPEEvery3RefundRatio2to1TruePile` | 1 | `us-east5-a` | 2026-10-28 14:40:04 | 2026-10-28 20:27:35 | 5h47m31s | clean completion13500; CP committed,node+QR independently absent; P0 |
-
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75WriteAddressNormScaleTruePile` | 1 | `us-east5-a` | 2026-10-29 02:54:10 | 2026-10-29 04:09:44 | 1h15m34s | preempted |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75WriteAddressNormScalePerHeadTruePile` | 1 | `us-east5-a` | 2026-10-29 02:53:47 | 2026-10-29 04:10:00 | 1h16m13s | preempted |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75WriteAddressNormScaleTruePile` | 2 | `us-east5-a` | 2026-10-29 04:15:02 | 2026-10-29 04:32:08 | 0h17m06s | preempted |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75WriteAddressNormScalePerHeadTruePile` | 2 | `us-east5-a` | 2026-10-29 04:15:12 | 2026-10-29 04:32:42 | 0h17m30s | preempted |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75WriteAddressNormScaleTruePile` | 3 | `us-east5-a` | 2026-10-29 04:36:35 | 2026-10-29 05:25:04 | 0h48m29s | run_stop; review stop5200; node+QR absent, TB SYNC_OK |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75WriteAddressNormScalePerHeadTruePile` | 3 | `us-east5-a` | 2026-10-29 04:38:38 | 2026-10-29 05:25:07 | 0h46m29s | run_stop; review stop5146; node+QR absent, TB SYNC_OK |
+
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75AttentionWriteScaleRawWriteTruePile` | 1 | `us-east5-a` | 2026-10-29 05:20:59 | 2026-10-29 05:49:23 | 0h28m24s | run_stop; numerical-failure stop1047; first backwardNaN130/lossNaN131; savedCPinvalid; node+QR absent, TB SYNC_OK |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleRawWriteTruePile` | 1 | `us-east5-a` | 2026-10-29 05:03:44 | 2026-10-29 07:19:00 | 2h15m16s | run_stop; review stop5288; node+QR absent, TB SYNC_OK |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleRawAttentionWriteTruePile` | 1 | `us-east5-a` | 2026-10-29 05:04:02 | 2026-10-29 07:19:02 | 2h15m00s | run_stop; review stop5241; node+QR absent, TB SYNC_OK |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75LocalODynamicNormScale050PerHeadTruePile` | 1 | `us-east5-a` | 2026-10-29 01:46:33 | 2026-10-29 07:25:09 | 5h38m36s | run_stop; clean completion13500; node+QR absent, TB SYNC_OK |
+
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75RawMLPWriteNoReadScaleTruePile` | 1 | `us-east5-a` | 2026-10-29 07:43:47 | 2026-10-29 10:01:40 | 2h17m53s | run_stop; review stop5514; node+QR absent, TB SYNC_OK |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleRawMLPWriteTruePile` | 1 | `us-east5-a` | 2026-10-29 05:06:18 | 2026-10-29 10:49:31 | 5h43m13s | run_stop; clean completion13500; node+QR absent, TB SYNC_OK |
-
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleOnlyTruePile` | 1 | `us-east5-a` | 2026-10-29 07:55:58 | 2026-10-29 11:24:08 | 3h28m10s | preempted |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleOnlyTruePile` | 2 | `us-east5-a` | 2026-10-29 11:29:45 | 2026-10-29 13:48:47 | 2h19m02s | clean completion13500; retained TPU transferred I, no deletion |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleGlobalMLPContentNormTruePile` | 1 | `us-east5-a` | 2026-10-29 12:19:05 | 2026-10-29 13:54:08 | 1h35m03s | slot-reuse stop3569; retained TPU transferred H; later resumes on310419 |
-
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingUnscaledTruePile` | 1 | `us-east5-a` | 2026-10-29 13:58:44 | 2026-10-29 14:47:36 | 0h48m52s | preempted |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleRawMLPWriteEmbeddingNormTruePile` | 1 | `us-east5-a` | 2026-10-29 11:30:12 | 2026-10-29 14:56:29 | 3h26m17s | preempted |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingUnscaledTruePile` | 2 | `us-east5-a` | 2026-10-29 14:53:24 | 2026-10-29 15:05:03 | 0h11m39s | preempted |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleGlobalMLPContentNormTruePile` | 2 | `us-east5-a` | 2026-10-29 14:23:22 | 2026-10-29 15:56:49 | 1h33m27s | user replacement; CP/TB secured, retained TPU transferred after new FIRST, no deletion |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingUnscaledTruePile` | 3 | `us-east5-a` | 2026-10-29 15:11:34 | 2026-10-29 15:56:53 | 0h45m19s | user replacement; CP/TB secured, retained TPU transferred after new FIRST, no deletion |
-
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleRawMLPWriteEmbeddingNormTruePile` | 2 | `us-east5-a` | 2026-10-29 15:02:58 | 2026-10-29 17:28:31 | 2h25m33s | complete13500; stop/completion boundary, CP secured, resources verified absent |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentTruePile` | 1 | `us-east5-a` | 2026-10-29 12:16:01 | 2026-10-29 18:02:17 | 5h46m16s | complete13500; stop/completion boundary, CP secured, resources verified absent |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedLocalODynamicNormScale050TruePile` | 1 | `us-east5-a` | 2026-10-29 15:57:37 | 2026-10-29 18:14:06 | 2h16m29s | 5k review stop5350; stop/completion boundary, CP secured, resources verified absent |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedAllMReadScaleTruePile` | 1 | `us-east5-a` | 2026-10-29 15:58:00 | 2026-10-29 18:14:09 | 2h16m09s | 5k review stop5223; stop/completion boundary, CP secured, resources verified absent |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedAllMReadScaleLocalODynamicNormScale050TruePile` | 1 | `us-east5-a` | 2026-10-29 15:55:44 | 2026-10-29 18:14:12 | 2h18m28s | 5k review stop5255; stop/completion boundary, CP secured, resources verified absent |
-
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedTruePile` | 1 | `us-east5-a` | 2026-10-29 13:54:53 | 2026-10-29 19:05:13 | 5h10m20s | preempted |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedTruePile` | 2 | `us-east5-a` | 2026-10-29 19:14:18 | 2026-10-29 19:58:38 | 0h44m20s | complete13500/P1; CP/TB secured, node+queue independently absent |
 
+
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedIndependentQKReadScaleTruePile` | 1 | `us-east5-a` | 2026-10-30 01:03:24 | 2026-10-30 01:03:46 | 0h00m22s | usercancel beforefirstvalidation; no checkpoint expected; resources absent |
+
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedAllMReadScaleTruePile` | 2 | `us-east5-a` | 2026-10-29 23:57:48 | 2026-10-30 01:21:25 | 1h23m37s | 8k review stop8366/P0; CP/TB secured, resources absent |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedAllMReadScaleLocalODynamicNormScale050TruePile` | 2 | `us-east5-a` | 2026-10-29 23:57:26 | 2026-10-30 01:21:29 | 1h24m03s | 8k review stop8434/P0; CP/TB secured, resources absent |
 
@@ -2747,76 +2611,65 @@ active leases are censored, and manual migration releases are not preemptions.
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedReadScaleInitOneTruePile` | 1 | `us-east5-a` | 2026-10-30 00:15:23 | 2026-10-30 04:11:56 | 3h56m33s | user pause CP9341/13500/P0; checkpoint/TB secured, resources absent |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedReadScaleInitOneLocalODynamicNormScale050TruePile` | 1 | `us-east5-a` | 2026-10-30 00:23:38 | 2026-10-30 04:11:59 | 3h48m21s | user pause CP8976/13500/P0; checkpoint/TB secured, resources absent |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedNoReadScaleTruePile` | 1 | `us-east5-a` | 2026-10-30 00:42:40 | 2026-10-30 04:12:01 | 3h29m21s | user pause CP8483/13500/P0; checkpoint/TB secured, resources absent |
-
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75DynamicVONormScaleDepth1RawMLPEmbeddingFixedTruePile` | 1 | `us-east5-a` | 2026-10-30 04:34:20 | 2026-10-30 07:52:44 | 3h18m24s | stopped7943/P0; hot_switch_run boundary; checkpoint/TB secured, retained TPU transferred split-output RUN |
 
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75DynamicVONormScaleDepth2RawMLPEmbeddingFixedTruePile` | 1 | `us-east5-a` | 2026-10-30 04:34:40 | 2026-10-30 08:55:35 | 4h20m55s | user stop10519/P0; CP10519/TB secured, node+QR verified absent |
 
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedSeparateContextLocalOutputTruePile` | 1 | `us-east5-a` | 2026-10-30 07:53:44 | 2026-10-30 09:20:14 | 1h26m30s | user stop3322/P0; CP3322/TB secured,node+QR verified absent |
-
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75LocalOReadScalePerHead050TruePile` | 1 | `us-east5-a` | 2026-10-30 08:17:46 | 2026-10-30 11:09:38 | 2h51m52s | user hot-replace6845/P0; CP6845/TB SYNC_OK; physical310432 retained/transferred after new FIRST_STEP, no deletion |
 
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedSeparateContextLocalOutputBalancedMLPTruePile` | 1 | `us-east5-a` | 2026-10-30 09:07:54 | 2026-10-30 11:27:35 | 2h19m41s | user stop5377/P0; CP5377/TB SYNC_OK, node+QR independently verified absent |
-
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75IndependentVOReadScaleRawMLPEmbeddingFixedTruePile` | 1 | `us-east5-a` | 2026-10-30 07:43:37 | 2026-10-30 12:14:27 | 4h30m50s | user hot-replace10771/P0; CP10771/TB SYNC_OK, physical310429 retained/transferred after new FIRST_STEP |
-
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75IndependentVOReadScalePerHeadRawMLPEmbeddingFixedTruePile` | 1 | `us-east5-a` | 2026-10-30 07:43:53 | 2026-10-30 13:27:59 | 5h44m06s | complete13500/P0; CP13500/TB SYNC_OK, node+QR independently verified absent |
 
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75LocalODynamicNormScale050LocalVDynamicNormScale100TruePile` | 1 | `us-east5-a` | 2026-10-30 11:10:37 | 2026-10-30 13:44:50 | 2h34m13s | user stop5792/P0; CP5792/TB SYNC_OK, node+QR independently verified absent |
+
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedNoMLPWriteGateTruePile` | 1 | `us-east5-a` | 2026-10-30 11:55:54 | 2026-10-30 15:26:49 | 3h30m55s | manual8k stop reversed; CP8285, resource released; sameRUN resumed (not preemption) |
+
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedContextLocalOComplementSelfAttentionTruePile` | 1 | `us-east5-a` | 2026-10-30 12:15:19 | 2026-10-30 15:46:02 | 3h30m43s | 8k review stop8347/P0; CP/TB SYNC_OK, node+QR independently absent |
+
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedContextLocalOComplementLocalODynamicNormScale050TruePile` | 1 | `us-east5-a` | 2026-10-30 13:23:13 | 2026-10-30 17:02:59 | 3h39m46s | 8k review stop8546/P0; CP/TB SYNC_OK, node+QR independently absent |
+
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedNoMLPWriteGateTruePile` | 2 | `us-east5-a` | 2026-10-30 15:35:31 | 2026-10-30 17:52:51 | 2h17m20s | complete13500/P0 after CP8285 resume; CP/TB SYNC_OK, node+QR independently absent |
+
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedContextLocalOComplementTruePile` | 1 | `us-east5-a` | 2026-10-30 12:09:09 | 2026-10-30 17:53:23 | 5h44m14s | complete13500/P0; CP/TB SYNC_OK, node+QR independently absent |
+
 | `BamPythia2p8BShortTrainSeparateVOKeysLogitDiagNegativeQK80CommonReadScaleUnscaledMLPContentEmbeddingFixedLocalODynamicNormScale020` | 1 | `us-east5-a` | 2026-10-30 15:36:06 | 2026-10-31 00:45:11 | 9h09m05s | user stop10248/P0; CP/TB secured, resources absent |
-
 | `BamPythia2p8BShortTrainSeparateVOKeysLogitDiagNegativeQK80CommonReadScaleUnscaledMLPContentEmbeddingFixedContextLocalOComplement` | 1 | `us-east5-a` | 2026-10-30 16:00:52 | 2026-10-31 03:40:34 | 11h39m42s | user stop12947/P0; CP/TB secured, node+QR independently absent |
-
 | `BamPythia2p8BShortTrainSeparateVOKeysLogitDiagNegativeQK80CommonReadScaleUnscaledMLPContentEmbeddingFixed` | 1 | `us-east5-a` | 2026-10-30 15:36:02 | 2026-10-31 08:56:18 | 17h20m16s | user hot-replace18331/P0; CP/TB SYNC_OK; TPU transferred to new bias RUN |
-
+| `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedFinalLocalOLastMLPWriteTruePile` | 1 | `us-east5-a` | 2026-10-31 09:02:29 | 2026-10-31 09:10:31 | 8m02s | configuration correction174/P0; hot-switch, not preemption; CP174/TB SYNC_OK; shared TPU retained for corrected RUN |
+| `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedFinalLocalOLastWritesTruePile` | 1 | `us-east5-a` | 2026-10-31 09:11:58 | 2026-10-31 12:38:34 | 3h26m36s | manual8k review stop8141/P0; CP verified, resources absent |
+| `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedFinalLocalOTruePile` | 1 | `us-east5-a` | 2026-10-31 09:02:02 | 2026-10-31 13:23:06 | 4h21m04s | additional10k review stop10455/P0; CP/TB secured, resources independently absent |
 | `BamPythia2p8BShortTrainSeparateVOKeysLogitDiagNegativeQK80CommonReadScaleUnscaledMLPContentEmbeddingFixedMemoryMLPBias` | 1 | `us-east5-a` | 2026-10-31 08:58:03 | 2026-10-31 14:30:35 | 5h32m32s | user stop6126/P0; CP6126/TB SYNC_OK, node+QR independently absent |
-
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedStaticQKLast4TruePile` | 1 | `us-east5-a` | 2026-10-31 14:39:40 | 2026-10-31 16:03:07 | 1h23m27s | early3.2k review stop3259/P0; CP/TB secured, node+QR independently absent; user-endorsed manual stop |
-
 | `BamPythia2p8BShortTrainSeparateVOKeysLogitDiagNegativeQK80CommonReadScaleUnscaledMLPContentEmbeddingFixedReadScaleInitOneLocalODynamicNormScale020` | 1 | `us-east5-a` | 2026-10-31 06:02:50 | 2026-10-31 16:16:26 | 10h13m36s | user stop11375/P0; CP/TB secured, node+QR independently absent |
-
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedStaticKLast4TruePile` | 1 | `us-east5-a` | 2026-10-31 14:38:50 | 2026-10-31 18:02:46 | 3h23m56s | 8k review stop8117/P0; CP/TB SYNC_OK, node+QR independently absent; manual stop |
-
 | `BamPythia2p8BShortTrainSeparateVOKeysLogitDiagNegativeQK80CommonReadScaleUnscaledMLPContentEmbeddingFixedReadScaleInitOne` | 1 | `us-east5-a` | 2026-10-31 06:06:34 | 2026-10-31 20:26:42 | 14h20m08s | user16k endpoint stop16047/P0; CP/TB secured, node+QR independently absent |
 | `BamPythia2p8BShortTrainSeparateVOKeysLogitDiagNegativeQK80CommonReadScaleUnscaledMLPContentEmbeddingFixedReadScaleInitOne` | 2 | `us-east5-a` | 2026-10-31 21:21:15 | 2026-11-01 02:19:42 | 4h58m27s | user21.5k endpoint stop21549/P0; CP/TB secured, node+QR independently absent |
-
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedFinalLocalORelocatedLastWritesTruePile` | 1 | `us-east5-a` | 2026-11-01 03:15:00 | 2026-11-01 05:09:20 | 1h54m20s | user-confirmed4k stop4473/P0; CP/TB secured, node+QR independently absent; manual stop |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedFinalLocalORelocatedLastWritesShiftSelfAttentionTruePile` | 1 | `us-east5-a` | 2026-11-01 03:17:44 | 2026-11-01 05:09:22 | 1h51m38s | user-confirmed4k stop4391/P0; CP/TB secured, node+QR independently absent; manual stop |
-
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedFinalLocalORelocatedLastWritesShiftTruePile` | 1 | `us-east5-a` | 2026-11-01 03:19:48 | 2026-11-01 06:09:53 | 2h50m05s | user stop6676/P0; CP/TB SYNC_OK, node+QR independently absent; manual stop |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedFinalLocalORelocatedLastWritesSelfAttentionTruePile` | 1 | `us-east5-a` | 2026-11-01 03:14:59 | 2026-11-01 06:09:55 | 2h54m56s | user stop6970/P0; CP/TB SYNC_OK, node+QR independently absent; manual stop |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedSplitLastOutputProjectionsTruePile` | 1 | `us-east5-a` | 2026-11-01 03:15:43 | 2026-11-01 06:09:58 | 2h54m15s | user stop7026/P0; CP/TB SYNC_OK, node+QR independently absent; manual stop |
-
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedIndependentOMShiftTruePile` | 1 | `us-east5-a` | 2026-11-01 04:02:59 | 2026-11-01 07:52:56 | 3h49m57s | user-confirmed8k stop8960/P0; CP/TB SYNC_OK, node+QR independently absent; manual stop |
-
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedMLPInputMixComplementaryMemoryOnlyWriteControlMixTruePile` | 1 | `us-east5-a` | 2026-11-01 10:55:21 | 2026-11-01 13:04:41 | 2h09m20s | user-confirmed stop5075/P0; CP/TB SYNC_OK, node+QR independently absent; manual stop |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedReadScaleInitOneMLPInputMixComplementaryMemoryOnlyWriteControlMixTruePile` | 1 | `us-east5-a` | 2026-11-01 10:55:12 | 2026-11-01 13:04:43 | 2h09m31s | user-confirmed stop5077/P0; CP/TB SYNC_OK, node+QR independently absent; manual stop |
 | `BamPythia2p8BShortTrainSeparateVOKeysLogitDiagNegativeQK80CommonReadScaleUnscaledMLPContentEmbeddingFixedReadScaleInitOneCommonQKScale` | 1 | `us-east5-a` | 2026-11-01 08:59:02 | 2026-11-01 13:08:31 | 4h 09m 29s | user stop at 4633; P0; checkpoint committed, TB SYNC_OK; node and queue independently absent |
-
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedReadScaleInitOneMLPInputMixG099MemoryOnlyWriteControlMixTruePile` | 1 | `us-east5-a` | 2026-11-01 10:56:09 | 2026-11-01 14:57:35 | 4h01m26s | user-confirmed stop9389/P0; CP/TB SYNC_OK, node+QR independently absent; manual stop |
-
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedMLPInputMixG099MemoryOnlyWriteControlMixTruePile` | 1 | `us-east5-a` | 2026-11-01 10:58:05 | 2026-11-01 16:43:08 | 5h45m03s | complete13500/P0; CP/TB SYNC_OK, node+QR independently absent; clean completion |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedReadScaleInitOneContentWriteVAdapterR16TruePile` | 1 | `us-east5-a` | 2026-11-02 03:06:36 | 2026-11-02 05:06:41 | 2h00m05s | manual hot replacement; same physical TPU retained, not a preemption; P0 |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedReadScaleInitOneContentWriteAdapterR16TruePile` | 1 | `us-east5-a` | 2026-11-02 03:14:55 | 2026-11-02 05:15:47 | 2h00m52s | user-confirmed4k stop; CP/TB secured, node+QR independently absent; P0 |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedReadScaleInitOneContentWriteOAdapterFullTruePile` | 1 | `us-east5-a` | 2026-11-02 03:09:25 | 2026-11-02 05:15:50 | 2h06m25s | user-confirmed4k stop; CP/TB secured, node+QR independently absent; P0 |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedReadScaleInitOneContentWriteVOAdapterR16TruePile` | 1 | `us-east5-a` | 2026-11-02 03:13:03 | 2026-11-02 05:36:09 | 2h23m06s | preempted; same-zone recovery at05:43:50, exact runtime preserved |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedReadScaleInitOneContentWriteVOAdapterR16TruePile` | 2 | `us-east5-a` | 2026-11-02 05:43:50 | 2026-11-02 06:19:10 | 0h35m20s | user stop5857/P1; CP/TB secured, node+QR independently absent |
-
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedReadScaleInitOneContentWriteOAdapterR16GeluTruePile` | 1 | `us-east5-a` | 2026-11-02 05:07:51 | 2026-11-02 07:56:27 | 2h48m36s | user stop6406/P0; CP/TB SYNC_OK; physical310514 retained/transferred to resumed UnitH |
-
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedReadScaleInitOneContentWriteAdapterFullSharedHeadsTruePile` | 1 | `us-east5-a` | 2026-11-02 05:59:07 | 2026-11-02 08:48:51 | 2h49m44s | user stop6611/P0; CP/TB SYNC_OK, node+QR independently absent |
-
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedReadScaleInitOneContentWriteAdapterFullTruePile` | 1 | `us-east5-a` | 2026-11-02 03:11:04 | 2026-11-02 09:17:44 | 6h06m40s | complete13500/P0; CP/TB SYNC_OK, node+QR independently absent |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedReadScaleInitOneContentWriteOAdapterR16TruePile` | 1 | `us-east5-a` | 2026-11-02 03:09:15 | 2026-11-02 09:21:48 | 6h12m33s | complete13500/P0; CP/TB SYNC_OK, node+QR independently absent |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedReadScaleInitOneTruePile` | 2 | `us-east5-a` | 2026-11-02 07:58:26 | 2026-11-02 09:47:10 | 1h48m44s | complete13500/P0; CP/TB SYNC_OK, node+QR independently absent |
+
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedReadScaleInitOneContentWriteOAdapterR16PreRmsTruePile` | 1 | `us-east5-a` | 2026-11-02 07:33:31 | 2026-11-02 09:58:30 | 2h24m59s | user stop5498/P0; CP/TB SYNC_OK, node+QR independently absent |
 | `BamPythia2p8BHUnit300B` | 1 | `us-east5-a` | 2026-11-01 14:16:06 | 2026-11-02 12:03:03 | 21h 46m 57s | user resumable pause at CP44221; P0; checkpoint/cursor and TB secured; node and queue independently absent |
-
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedReadScaleInitOneContentWriteAdapterFullPreRmsTruePile` | 1 | `us-east5-a` | 2026-11-02 07:33:00 | 2026-11-02 13:14:40 | 5h41m40s | complete13500/P0; CP/TB SYNC_OK, node+QR independently absent |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedReadScaleInitOneMPreNormTruePile` | 1 | `us-east5-a` | 2026-11-02 15:10:40 | 2026-11-02 16:43:51 | 1h33m11s | service preemption; same-zone recovery |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedReadScaleInitOneMPreNormTruePile` | 2 | `us-east5-a` | 2026-11-02 16:49:51 | 2026-11-02 18:15:46 | 1h25m55s | service preemption; same-zone recovery |
@@ -2827,31 +2680,40 @@ active leases are censored, and manual migration releases are not preemptions.
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedReadScaleInitOneRawWritesTruePile` | 1 | `us-east5-a` | 2026-11-03 05:22:27 | 2026-11-03 07:18:37 | 1h56m10s | user stop4578/P0; CP4578/TB SYNC_OK, node+QR independently absent; stop-request boundary, deletion verified07:21:20 |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedReadScaleInitOneRawWritesEmbeddingFixedTruePile` | 1 | `us-east5-a` | 2026-11-03 05:23:36 | 2026-11-03 08:38:53 | 3h15m17s | user stop7813/P0; CP/TB SYNC_OK, node+QR independently absent; stop-request boundary, deletion verified08:41:41 |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedReadScaleInitOneRawWritesEmbeddingSmall20TruePile` | 1 | `us-east5-a` | 2026-11-03 05:22:22 | 2026-11-03 08:38:55 | 3h16m33s | user stop7951/P0; CP/TB SYNC_OK, node+QR independently absent; stop-request boundary, deletion verified08:41:41 |
-
 | `BamPythia2p8BHUnit300BFastKernelMPreNormQKScale` | 1 | `us-east5-a` | 2026-11-03 04:09:26 | 2026-11-03 17:35:55 | 13h 26m 29s | preempted |
 | `BamPythia2p8BHUnit300BFastKernelMPreNormQKScale` | 2 | `us-east5-a` | 2026-11-03 17:41:53 | 2026-11-03 20:53:48 | 3h 11m 55s | preempted |
 | `BamPythia2p8BHUnit300BFastKernelMPreNormQKScale` | 3 | `us-central1-a` | 2026-11-04 09:09:29 | 2026-11-04 14:41:00 | 5h 31m 31s | preempted |
+
 | `BamPythia2p8BHUnit300BFastKernelMPreNormQKScale` | 4 | `us-east5-a` | 2026-11-04 14:55:34 | 2026-11-04 15:11:32 | 0h 15m 58s | preempted |
+
 | `BamPythia2p8BHUnit300BFastKernelMPreNormQKScale` | 5 | `us-east5-a` | 2026-11-05 09:55:10 | 2026-11-05 10:43:50 | 0h 48m 40s | preempted |
 | `BamPythia2p8BHUnit300BFastKernelMPreNormQKScale` | 6 | `us-central1-a` | 2026-11-05 11:10:53 | 2026-11-05 15:52:02 | 4h 41m 09s | preempted |
 | `BamPythia2p8BHUnit300BFastKernelMPreNormQKScale` | 7 | `us-central1-a` | 2026-11-05 16:23:58 | 2026-11-05 16:45:44 | 0h 21m 46s | preempted |
 | `BamPythia2p8BHUnit300BFastKernelMPreNormQKScale` | 8 | `us-east5-a` | 2026-11-05 18:57:33 | 2026-11-05 19:08:52 | 0h 11m 19s | preempted |
+
 | `BamPythia2p8BHUnit300BFastKernelMPreNormQKScale` | 9 | `us-east5-a` | 2026-11-05 19:47:14 | 2026-11-05 19:51:05 | 0h 03m 51s | preempted |
 | `BamPythia2p8BHUnit300BFastKernelMPreNormQKScale` | 10 | `us-east5-a` | 2026-11-05 19:57:22 | 2026-11-05 20:19:36 | 0h 22m 14s | preempted |
+
 | `BamPythia2p8BHUnit300BFastKernelMPreNormQKScale` | 11 | `us-central1-a` | 2026-11-06 00:52:18 | 2026-11-06 22:40:51 | 21h 48m 33s | preempted |
+
 | `BamPythia2p8BHUnit300BFastKernelMPreNormQKScale` | 12 | `us-east5-a` | 2026-11-07 01:12:59 | 2026-11-07 01:30:49 | 0h 17m 50s | preempted |
 | `BamPythia2p8BHUnit300BFastKernelMPreNormQKScale` | 13 | `us-central1-a` | 2026-11-07 03:39:52 | 2026-11-07 03:49:45 | 0h 09m 53s | preempted |
+
 | `BamPythia2p8BHUnit300BFastKernelMPreNormQKScale` | 14 | `us-central1-a` | 2026-11-07 11:50:19 | 2026-11-07 15:41:47 | 3h 51m 28s | preempted |
 | `BamPythia2p8BHUnit300BFastKernelMPreNormQKScale` | 15 | `us-central1-a` | 2026-11-07 20:48:38 | 2026-11-07 20:49:50 | 0h 01m 12s | preempted; failed preparation, no training step |
 | `BamPythia2p8BHUnit300BFastKernelMPreNormQKScale` | 16 | `us-central1-a` | 2026-11-08 02:14:44 | 2026-11-08 02:15:56 | 0h 01m 12s | preempted; failed preparation, no training step |
 | `BamXLPropV5` | 1 | `us-east5-a` | 2026-11-08 06:18:37 | 2026-11-08 07:11:57 | 53m20s | preempted; recovered in UC1a |
 | `BamPythia2p8BHUnit300BFastKernelMPreNormQKScale` | 17 | `us-east5-a` | 2026-11-08 06:25:27 | 2026-11-08 07:12:06 | 0h 46m 39s | preempted |
+
 | `BamPythia2p8BHUnit300BFastKernelMPreNormQKScale` | 18 | `us-central1-a` | 2026-11-08 07:15:20 | 2026-11-08 07:23:52 | 0h 08m 32s | manual_handoff_CP111530; supplemented from handoff/event evidence |
 | `BamXLPropV5` | 2 | `us-central1-a` | 2026-11-08 07:24:52 | 2026-11-08 07:39:06 | 14m14s | preempted; same-zone recovery |
+
 | `BamXLPropV5` | 3 | `us-central1-a` | 2026-11-08 07:49:33 | 2026-11-08 13:54:09 | 6h04m36s | user stop13007/P2 for gradient-spike investigation; CP/TB secured, node+QR verified absent13:57:00 |
 
 | `BamPythia2p8BHUnit300BFastKernelMPreNormQKScale` | 19 | `us-central1-a` | 2026-11-08 07:23:55 | 2026-11-08 18:25:05 | 11h 01m 10s | preempted |
+
 | `BamPythia2p8BHUnit300BFastKernelMPreNormQKScale` | 20 | `us-central1-a` | 2026-11-08 18:35:50 | 2026-11-08 18:43:00 | 0h 07m 10s | service_preemption_CP135074; supplemented from handoff/event evidence |
+
 | `BamXLPropV5FastKernelFullRemat` | 1 | `us-central1-a` | 2026-11-08 14:12:51 | 2026-11-08 20:30:05 | 6h17m14s | preempted |
 | `BamPythia2p8BHUnit300BFastKernelMPreNormQKScale` | 21 | `us-east5-a` | 2026-11-08 18:45:18 | 2026-11-08 20:42:01 | 1h 56m 43s | preempted |
 | `BamPythia2p8BHUnit300BFastKernelMPreNormQKScale` | 22 | `us-east5-a` | 2026-11-08 20:51:14 | 2026-11-08 20:59:58 | 0h 08m 44s | manual_handoff_CP139300; supplemented from handoff/event evidence |
@@ -2864,35 +2726,50 @@ active leases are censored, and manual migration releases are not preemptions.
 | `BamXLPropV5FastKernelFullRematSiTU47` | 4 | `us-east5-a` | 2026-11-09 21:42:14 | 2026-11-09 21:51:25 | 09m11s | preempted; native same-RUN recovery |
 | `BamXLPropV5FastKernelFullRematSiTU47` | 5 | `us-central1-a` | 2026-11-10 07:00:26 | 2026-11-10 10:16:28 | 3h16m02s | preempted; native same-RUN recovery |
 | `BamXLPropV5FastKernelFullRematSiTU47` | 6 | `us-central1-a` | 2026-11-10 10:22:25 | 2026-11-10 10:33:49 | 11m24s | preempted; native same-RUN recovery |
+
 | `BamLargePropV5Train27k` | 1 | `us-central1-a` | 2026-11-10 11:52:23 | 2026-11-10 16:07:03 | 4h14m40s | preempted; same-zone recovery |
 | `Llama2LargeProp27k` | 1 | `us-central1-a` | 2026-11-10 11:51:40 | 2026-11-10 19:25:28 | 7h33m48s | scheduled completion 27000; node/queue absent |
 | `MuddLlama2LargeProp27k` | 1 | `us-central1-a` | 2026-11-10 11:51:41 | 2026-11-10 20:39:54 | 8h48m13s | scheduled completion 27000; node/queue absent |
+
 | `BamLargePropV5Train27k` | 2 | `us-central1-a` | 2026-11-10 16:13:45 | 2026-11-10 21:24:01 | 5h10m16s | scheduled completion 27000; node/queue absent |
 | `BamXLPropV5FastKernelFullRematSiTU47` | 7 | `us-central1-a` | 2026-11-10 10:53:00 | 2026-11-10 21:43:43 | 10h50m43s | preempted; native same-RUN recovery |
 | `BamXLPropV5FastKernelFullRematSiTU47` | 8 | `us-central1-a` | 2026-11-10 22:12:24 | 2026-11-10 22:26:55 | 14m31s | preempted; native same-RUN recovery |
 | `BamXLPropV5FastKernelFullRematSiTU47` | 9 | `us-central1-a` | 2026-11-11 00:43:13 | 2026-11-11 00:53:53 | 10m40s | preempted; native same-RUN recovery |
 | `BamXLPropV5FastKernelFullRematSiTU47` | 10 | `us-central1-a` | 2026-11-11 01:44:40 | 2026-11-11 01:50:39 | 05m59s | preempted; native same-RUN recovery |
+
 | `BamXLPropV5FastKernelFullRematSiTU47` | 11 | `us-east5-a` | 2026-11-11 10:01:39 | 2026-11-11 15:15:44 | 5h14m05s | preempted; native same-RUN recovery |
 | `BamXLPropV5FastKernelFullRematSiTU47` | 12 | `us-east5-a` | 2026-11-11 15:26:57 | 2026-11-11 16:18:05 | 51m08s | preempted; native same-RUN recovery |
 | `BamXLPropV5FastKernelFullRematSiTU47` | 13 | `us-east5-a` | 2026-11-11 16:32:55 | 2026-11-11 16:39:13 | 06m18s | preempted; native same-RUN recovery |
 | `BamXLPropV5FastKernelFullRematSiTU47` | 14 | `us-east5-a` | 2026-11-11 21:01:57 | 2026-11-11 21:05:51 | 03m54s | preempted; native same-RUN recovery |
 | `BamXLPropV5FastKernelFullRematSiTU47` | 15 | `us-east5-a` | 2026-11-11 21:55:28 | 2026-11-11 22:10:00 | 14m32s | preempted; native same-RUN recovery |
+
 | `BamXLPropV5FastKernelFullRematSiTU47` | 16 | `us-east5-a` | 2026-11-11 22:41:33 | 2026-11-12 00:09:10 | 1h27m37s | preempted; native same-RUN recovery |
 | `BamMediumPropV5SiTU47` | 1 | `us-central1-a` | 2026-11-12 04:44:00 | 2026-11-12 05:59:14 | 1h15m14s | preempted; resumed committed 2957 |
+
 | `BamMediumPropV5SiTU47` | 2 | `us-central1-a` | 2026-11-12 07:24:39 | 2026-11-12 07:35:45 | 11m06s | preempted; resumed committed 3175 |
 | `BamXLPropV5FastKernelFullRematSiTU47` | 17 | `us-central1-a` | 2026-11-12 10:58:51 | 2026-11-12 11:17:11 | 18m20s | scheduled completion 50000; CP/cursor/TB verified; all regional resources absent |
 | `BamMediumPropV5SiTU47` | 3 | `us-central1-a` | 2026-11-12 10:57:35 | 2026-11-12 15:19:29 | 4h21m54s | scheduled completion 13500; final CP/cursor/TB verified; all regional resources absent |
+
 | `BamMediumPropV5SiTU47L27` | 1 | `europe-west4-b` | 2026-11-12 16:07:45 | 2026-11-12 16:12:19 | 4m34s | preempted; native same-RUN recovery |
+
 | `BamMHAMediumPropL12TruePile` | 1 | `europe-west4-b` | 2026-11-12 16:08:30 | 2026-11-12 16:12:21 | 3m51s | preempted; native same-RUN recovery |
 | `BamMHAMediumPropL12TruePile` | 2 | `europe-west4-b` | 2026-11-12 19:54:33 | 2026-11-12 19:58:21 | 3m48s | preempted; native same-RUN recovery |
 | `BamMediumPropV5SiTU47L12` | 1 | `europe-west4-b` | 2026-11-12 19:54:34 | 2026-11-12 19:58:21 | 3m47s | preempted; native same-RUN recovery |
+
 | `BamMediumPropV5SiTU47L27` | 2 | `europe-west4-b` | 2026-11-12 19:54:19 | 2026-11-12 19:58:41 | 4m22s | preempted; native same-RUN recovery |
+
 | `BamMHAMediumPropL12TruePile` | supplemental | `europe-west4-b` | 2026-11-12 20:19:28 | 2026-11-12 20:22:04 | 2m36s | controller-observed READY interval; no verified FIRST_STEP; omitted by native lease counter |
+
 | `BamMediumPropV5SiTU47L27` | 3 | `europe-west4-b` | 2026-11-12 20:31:58 | 2026-11-12 20:36:37 | 4m39s | preempted; native same-RUN recovery |
+
 | `BamMediumPropV5SiTU47L12` | 2 | `europe-west4-b` | 2026-11-12 20:32:01 | 2026-11-12 20:36:56 | 4m55s | preempted; native same-RUN recovery |
+
 | `BamMHAMediumPropL12TruePile` | 3 | `europe-west4-b` | 2026-11-12 21:02:39 | 2026-11-12 21:11:01 | 8m22s | preempted; native same-RUN recovery |
+
 | `BamMHAMediumPropL12TruePile` | 4 | `europe-west4-b` | 2026-11-12 21:23:22 | 2026-11-12 21:28:39 | 5m17s | preempted; native same-RUN recovery |
+
 | `BamMediumPropV5SiTU47L27` | supplemental | `us-central1-a` | 2026-11-12 22:20:55 | 2026-11-12 22:21:56 | 1m01s | controller-observed READY preparation interval; no verified FIRST_STEP; omitted by native lease counter |
+
 | `BamMHAMediumPropL12TruePile` | 5 | `us-central1-a` | 2026-11-12 23:24:40 | 2026-11-12 23:46:26 | 21m46s | preempted; resumed from committed 810 |
 | `BamMediumPropV5SiTU47L27` | 4 | `us-central1-a` | 2026-11-12 23:25:07 | 2026-11-12 23:46:39 | 21m32s | preempted; resumed from committed 206 |
 | `BamMediumPropV5SiTU47L12` | 3 | `us-central1-a` | 2026-11-12 23:25:06 | 2026-11-12 23:46:41 | 21m35s | preempted; resumed from committed 202 |
@@ -2900,9 +2777,13 @@ active leases are censored, and manual migration releases are not preemptions.
 | `BamMediumPropV5SiTU47L12` | 4 | `us-central1-a` | 2026-11-13 00:48:44 | 2026-11-13 01:00:27 | 11m43s | preempted; resumed from committed 1136 |
 | `BamMHAMediumPropL12TruePile` | 6 | `us-central1-a` | 2026-11-13 00:47:57 | 2026-11-13 01:00:31 | 12m34s | preempted; resumed from committed 1917 |
 | `BamMHAMediumPropL12TruePile` | 7 | `us-central1-a` | 2026-11-13 01:11:57 | 2026-11-13 04:31:18 | 3h19m21s | scheduled completion 13500; native run_stop marks ownership close, not a service preemption; final CP/cursor/TB and all regional resources verified |
+
 | `BamMediumPropV5SiTU47L12` | 5 | `us-central1-a` | 2026-11-13 01:11:39 | 2026-11-13 05:16:19 | 4h04m40s | scheduled completion 13500; final CP/cursor/TB and all regional resources verified |
+
 | `BamMediumPropV5SiTU47L27` | 6 | `us-central1-a` | 2026-11-13 01:12:15 | 2026-11-13 05:45:59 | 4h33m44s | preempted; resumed from committed 1050 |
+
 | `BamMediumPropV5SiTU47L27` | 7 | `us-central1-a` | 2026-11-13 06:08:28 | 2026-11-13 08:21:35 | 2h13m07s | preempted; resumed from committed 9398; saved 13392 |
+
 | `BamMediumPropV5SiTU47L27` | 8 | `us-central1-a` | 2026-11-13 08:33:57 | 2026-11-13 08:43:32 | 9m35s | scheduled completion 13500; resumed from committed 13392 for final 108 updates; CP/cursor/TB and all regional resources verified |
 
 | `MuddLlama2MediumPropL12TruePile` | 1 | `us-east5-a` | 2026-11-13 09:47:14 | 2026-11-13 14:19:38 | 4h32m24s | clean completion13500/P0; earliest prequeue READY observation includes preparation; native observer09:57:10 onward is a subset of this same uninterrupted lease; CP/cursor/TB and regional teardown verified |
@@ -2910,23 +2791,53 @@ active leases are censored, and manual migration releases are not preemptions.
 | `MuddLlama2MediumPropL27TruePile` | 1 | `us-east5-a` | ? (READY observed2026-11-13 09:52:02) | 2026-11-13 17:30:09 | >=7h38m07s | clean completion13500/P0; prequeue ADOPT already READY, exact start unknown; native09:57:13 observer is a subset; CP/cursor/TB and all regional resources verified |
 
 | `BamMediumPropV5SiTU47M16R128` | 1 | `us-east5-a` | 2026-11-13 13:37:09 | 2026-11-13 19:05:06 | 5h27m57s | scheduled completion13500/P0; includes prequeue/install preparation; native13:43:10 observer is a subset; CP/cursor/TB and all regional resources verified |
-
 | `BamMediumPropV5SiTU47M48R384` | 1 | `us-east5-a` | 2026-11-13 13:36:49 | 2026-11-13 19:43:31 | 6h06m42s | scheduled completion13500/P0; includes installation and recovered AOT CPU compile; native13:51:57 observer is a subset; CP/cursor/TB and all regional resources verified |
 
 | `BamMediumPropV5SiTU47M64R384` | 1 | `us-east5-a` | 2026-11-13 16:21:32 | 2026-11-13 19:53:24 | 3h31m52s | preempted; includes prequeue/AOT preparation; native16:26:16 observer is a subset; emergency CP7432 recovered |
 | `BamMediumPropV5SiTU47M64R384` | 2 | `us-east5-a` | 2026-11-13 19:59:10 | 2026-11-13 22:23:13 | 2h24m03s | preempted; emergency CP12568 copied to UC1a and restored |
+
 | `BamMediumPropV5SiTU47M64R384` | 3 | `us-central1-a` | 2026-11-13 22:36:18 | 2026-11-13 23:07:38 | 31m20s | scheduled completion13500/P2; CP/cursor/TB and all regional resources verified; passive queues released |
+| `Llama2MediumPropL27AttentionMLP1to2TruePile` | 1 | `us-east5-a` | 2026-11-14 05:45:27 | 2026-11-14 05:53:25 | 07m58s | preempted; same-RUN automatic recovery |
+| `Llama2MediumPropL27AttentionMLP1to2TruePile` | 2 | `us-east5-a` | 2026-11-14 05:59:41 | 2026-11-14 08:41:01 | 2h41m20s | preempted; same-RUN automatic recovery |
 
 | `MuddLlama2MediumPropL12AttentionMLP1to2TruePile` | 1 | `us-east5-a` | 2026-11-14 05:53:09 | 2026-11-14 08:41:14 | 2h48m05s | preempted; same-RUN automatic recovery |
+
+| `MuddLlama2MediumPropL27AttentionMLP1to2TruePile` | 1 | `us-east5-a` | 2026-11-14 05:49:22 | 2026-11-14 08:53:56 | 3h04m34s | preempted; same-RUN automatic recovery |
+| `Llama2MediumPropL27AttentionMLP1to2TruePile` | 3 | `us-east5-a` | 2026-11-14 08:48:18 | 2026-11-14 08:54:07 | 05m49s | preempted; same-RUN automatic recovery |
+| `BamMediumPropV5SiTU47L27AttentionMLP1to2TruePile` | 1 | `us-east5-a` | 2026-11-14 06:13:17 | 2026-11-14 08:54:14 | 2h40m57s | preempted; same-RUN automatic recovery |
+
 | `BamMediumPropV5SiTU47L12AttentionMLP1to2TruePile` | 1 | `us-east5-a` | 2026-11-14 05:59:24 | 2026-11-14 08:54:17 | 2h54m53s | preempted; same-RUN automatic recovery |
+
 | `MuddLlama2MediumPropL12AttentionMLP1to2TruePile` | 2 | `us-east5-a` | 2026-11-14 08:48:04 | 2026-11-14 08:54:21 | 06m17s | preempted; same-RUN automatic recovery |
 | `Llama2MediumPropL12AttentionMLP1to2TruePile` | 1 | `us-east5-a` | 2026-11-14 05:45:28 | 2026-11-14 08:54:24 | 3h08m56s | preempted; same-RUN automatic recovery |
 | `Llama2MediumPropL12AttentionMLP1to2TruePile` | 2 | `us-east5-a` | 2026-11-14 09:04:44 | 2026-11-14 09:43:46 | 39m02s | scheduled completion13500/P1; final CP/cursor/TB and all regional resources verified |
-
 | `MuddLlama2MediumPropL12AttentionMLP1to2TruePile` | 3 | `us-east5-a` | 2026-11-14 09:04:00 | 2026-11-14 10:32:55 | 1h28m55s | scheduled completion13500/P2; final CP/cursor/TB and all regional resources verified |
 | `BamMediumPropV5SiTU47L12AttentionMLP1to2TruePile` | 2 | `us-east5-a` | 2026-11-14 09:04:38 | 2026-11-14 10:39:57 | 1h35m19s | scheduled completion13500/P1; final CP/cursor/TB and all regional resources verified |
+| `MuddLlama2MediumPropL27AttentionMLP1to2TruePile` | 2 | `us-east5-a` | 2026-11-14 09:04:00 | 2026-11-14 11:22:48 | 2h18m48s | user stop10038/P1; final CP/cursor/TB and all regional resources verified |
+
+| `Llama2MediumPropL27AttentionMLP1to2TruePile` | 4 | `us-east5-a` | 2026-11-14 09:03:35 | 2026-11-14 12:13:10 | 3h09m35s | scheduled completion13500/P3; final CP/cursor/TB and all regional resources verified |
+
+| `BamMediumPropV5SiTU47L27AttentionMLP1to2TruePile` | 2 | `us-east5-a` | 2026-11-14 09:04:36 | 2026-11-14 13:56:03 | 4h51m27s | scheduled completion13500/P1; final CP/cursor/TB and all regional resources verified |
+
+| `MuddLlama2MediumPropL12AttentionMLP1to2PrePostNormTruePile` | 1 | `us-east5-a` | 2026-11-14 12:14:54 | 2026-11-14 16:22:18 | 4h07m24s | user pause13071/P0; resumable CP/cursor/TB and all regional resources verified |
+| `MuddLlama2MediumPropPrePostNormTruePile` | 1 | `us-east5-a` | 2026-11-14 11:49:35 | 2026-11-14 16:22:21 | 4h32m46s | user pause11019/P0; resumable CP/cursor/TB and all regional resources verified |
+| `Llama2MediumPropL24TotalBudgetTruePile` | 1 | `us-central1-a` | 2026-11-14 17:27:01 | 2026-11-14 18:50:27 | 1h23m26s | preempted; automatic same-runtime/AOT recovery |
+| `MuddLlama2MediumPropL24TotalBudgetRouterFixedPrePostNormTruePile` | 1 | `us-central1-a` | 2026-11-14 17:14:00 | 2026-11-14 21:01:39 | 3h47m39s | preempted; correlated UC1a maintenance20:59:12 UTC |
+| `BamMediumPropV5SiTU47L24TotalBudgetTruePile` | 1 | `us-central1-a` | 2026-11-14 17:14:56 | 2026-11-14 21:01:57 | 3h47m01s | preempted; correlated UC1a maintenance20:59:12 UTC |
+
+| `Llama2MediumPropL12TotalBudgetTruePile` | 1 | `us-central1-a` | 2026-11-14 17:14:08 | 2026-11-14 21:01:58 | 3h47m50s | preempted; correlated UC1a maintenance20:59:12 UTC |
+| `BamMediumPropV5SiTU47L12TotalBudgetTruePile` | 1 | `us-central1-a` | 2026-11-14 17:14:46 | 2026-11-14 21:02:06 | 3h47m20s | preempted; correlated UC1a maintenance20:59:12 UTC |
+| `MuddLlama2MediumPropRouterFixedTruePile` | 1 | `us-central1-a` | 2026-11-14 17:21:04 | 2026-11-14 21:03:13 | 3h42m09s | preempted; correlated UC1a maintenance20:59:12 UTC |
+| `Llama2MediumPropL12TotalBudgetTruePile` | 2 | `us-east5-a` | 2026-11-14 21:09:50 | 2026-11-14 21:21:40 | 0h11m50s | completed13500; final CP/cursor/TB and all regional resources verified |
+| `MuddLlama2MediumPropL12TotalBudgetRouterFixedTruePile` | 1 | `us-east5-a` | 2026-11-14 17:09:00 | 2026-11-14 21:24:07 | 4h15m07s | completed13500; final CP/cursor/TB and all regional resources verified |
+| `BamMediumPropV5SiTU47L12TotalBudgetTruePile` | 2 | `us-east5-a` | 2026-11-14 21:10:29 | 2026-11-14 22:03:58 | 0h53m29s | completed13500; final CP/cursor/TB and all regional resources verified |
+| `MuddLlama2MediumPropRouterFixedTruePile` | 2 | `us-east5-a` | 2026-11-14 21:11:09 | 2026-11-14 23:10:09 | 1h59m00s | completed13500; final CP/cursor/TB and all regional resources verified |
+| `Llama2MediumPropL24TotalBudgetTruePile` | 2 | `us-east5-a` | 2026-11-14 18:58:14 | 2026-11-14 23:25:51 | 4h27m37s | completed13500; final CP/cursor/TB and all regional resources verified |
+| `MuddLlama2MediumPropL24TotalBudgetRouterFixedPrePostNormTruePile` | 2 | `us-east5-a` | 2026-11-14 21:09:01 | 2026-11-15 00:16:56 | 3h07m55s | preempted; automatic same-runtime/AOT recovery |
+| `BamMediumPropV5SiTU47L24TotalBudgetTruePile` | 2 | `us-east5-a` | 2026-11-14 21:10:46 | 2026-11-15 00:31:19 | 3h20m33s | completed13500; final CP/cursor/TB and all regional resources verified |
+
+| `MuddLlama2MediumPropL24TotalBudgetRouterFixedPrePostNormTruePile` | 3 | `us-east5-a` | 2026-11-15 00:22:45 | 2026-11-15 00:35:11 | 0h12m26s | completed13500; final CP/cursor/TB and all regional resources verified |
 | `MuddLlama2MediumPropL24TotalBudgetRouterFixedPreNormTruePile` | 1 | `us-central1-a` | 2026-11-15 01:36:23 | 2026-11-15 03:54:15 | 2h17m52s | user stop4534; P0; CP/cursor/TB secured, node+queue absent |
-| `BamMediumPropV5L27AttentionMLP1to2SwiGLUTruePile` | 1 | `us-central1-a` | 2026-11-15 06:05:34 (observed) | ? (non-READY by2026-11-15 06:10:29) | ? | pre-FIRST SUSPENDING/DELETING; actual end unknown; captured lease was overwritten on recovery |
 | `BamMediumPropV5L27AttentionMLP1to2SwiGLUTruePile` | 2 | `us-central1-a` | 2026-11-15 06:19:44 | 2026-11-15 06:25:04 | 5m20s | cancelled76 for scope correction; CP/TB retained; READY TPU transferred to BAM24 |
 | `BamMediumPropV5L24TotalBudgetSwiGLUTruePile` | 1 | `us-central1-a` | 2026-11-15 06:31:02 | 2026-11-15 06:55:26 | 24m24s | preempted; same-RUN automatic recovery |
 | `MuddLlama2MediumPropL24TotalBudgetRouterFixedPostNormTruePile` | 1 | `us-central1-a` | 2026-11-15 02:34:21 | 2026-11-15 07:03:09 | 4h28m48s | preempted; same-RUN automatic recovery |
@@ -2946,6 +2857,7 @@ active leases are censored, and manual migration releases are not preemptions.
 | `MuddLlama2MediumPropL24TotalBudgetRouterFixedPostNormTruePile` | 4 | `us-central1-a` | 2026-11-15 09:36:18 | 2026-11-15 11:21:23 | 1h45m05s | scheduled completion13500/P3; CP/cursor/TB and resource teardown verified |
 | `MuddLlama2MediumPropL12TotalBudgetRouterFixedPostNormTruePile` | 3 | `us-central1-a` | 2026-11-15 09:35:55 | 2026-11-15 13:04:08 | 3h28m13s | scheduled completion13500/P2; CP/cursor/TB and resource teardown verified |
 | `MuddLlama2MediumPropRouterFixedPostNormTruePile` | 3 | `us-central1-a` | 2026-11-15 09:36:03 | 2026-11-15 13:11:39 | 3h35m36s | preempted; same-RUN automatic recovery |
+
 | `BamMediumPropV5L24TotalBudgetSwiGLUTruePile` | 5 | `us-central1-a` | 2026-11-15 09:36:07 | 2026-11-15 14:15:27 | 4h39m20s | preempted; same-RUN automatic recovery |
 | `MuddLlama2MediumPropRouterFixedPostNormTruePile` | 4 | `us-central1-a` | 2026-11-15 13:44:16 | 2026-11-15 15:06:16 | 1h22m00s | preempted; same-RUN automatic recovery |
 | `BamMediumPropV5L24TotalBudgetSwiGLUTruePile` | 6 | `us-central1-a` | 2026-11-15 14:30:42 | 2026-11-15 15:26:00 | 55m18s | preempted; same-RUN automatic recovery |
@@ -2954,7 +2866,6 @@ active leases are censored, and manual migration releases are not preemptions.
 | `BamXLPropV5SiTU47M60R480` | F1 | `us-central1-a` | 2026-11-16 04:16:49 | 2026-11-16 04:53:58 | 37m09s | preempted |
 | `BamMediumPropV5L24TotalBudgetSwiGLUR256ControlTruePile` | preparation | `us-east5-a` | 2026-11-16 10:42:07 | 2026-11-16 10:59:04 | 16m57s | pre-FIRST_STEP cancellation boundary; observer from prequeue, not a preemption; physical allocation retained for R384 |
 | `BamMediumPropV5L24TotalBudgetSwiGLUM48R384TruePile` | 1 | `us-east5-a` | 2026-11-16 11:01:31 | 2026-11-16 14:03:07 | 3h01m36s | user stop at5579; P0; retained physical allocation from pre-start cancelled parent; final CP/cursor and resource teardown verified |
-
 | `BamXLPropV5SiTU47M60R480` | F2 | `us-central1-a` | 2026-11-16 05:05:17 | 2026-11-16 16:09:25 | 11h4m08s | preempted |
 | `BamMediumPropV5L24TotalBudgetSwiGLUM48R256TruePile` | 1 | `us-east5-a` | 2026-11-16 10:42:23 | 2026-11-16 16:52:41 | 6h10m18s | preempted; same-RUN recovery from committed CP 11,379 |
 | `BamMediumPropV5L24TotalBudgetSwiGLUM48R256TruePile` | 2 | `us-east5-a` | 2026-11-16 16:59:01 | 2026-11-16 18:13:33 | 1h14m32s | scheduled completion 13,500 / P1; final CP/cursor/TB and resource teardown verified |
@@ -2966,9 +2877,11 @@ active leases are censored, and manual migration releases are not preemptions.
 | `BamXLPropV5SiTU47M60R480` | F8 | `us-central1-a` | 2026-11-16 20:52:14 | 2026-11-16 22:17:01 | 1h24m47s | preempted |
 | `BamXLPropV5SiTU47M60R480` | S1 | `us-central1-a` | ? | 2026-11-16 22:53:01 | ? | setup preempted; no verified FIRST_STEP; true READY start/duration unknown; READY observed 2026-11-16 22:51:24 |
 | `BamXLPropV5EveryThirdMLPWriteNorm` | 1 | `us-central1-a` | 2026-11-17 00:55:22 | 2026-11-17 01:06:56 | 11m34s | preempted |
+| `BamXLPropV5EveryThirdMLPWriteRawMemoryOnly` | 1 | us-central1-a | 2026-11-17 00:55:03 | 2026-11-17 01:32:29 | 0h37m26s | preempted |
 | `BamXLPropV5EveryThirdMLPWriteNorm` | 2 | `us-central1-a` | 2026-11-17 02:05:34 | 2026-11-17 02:26:47 | 21m13s | preempted |
 | `BamXLPropV5SiTU47M60R480` | F9 | `us-central1-a` | 2026-11-17 00:55:51 | 2026-11-17 02:40:52 | 1h45m01s | infrastructure early clean-exit at 28799; later resumed |
 | `BamXLPropV5SiTU47M60R480` | S2 | `us-central1-a` | ? | 2026-11-17 03:04:44 | ? | setup preempted; no verified FIRST_STEP; true READY start/duration unknown; READY observed 2026-11-17 03:00:02 |
+| `BamXLPropV5EveryThirdMLPWriteRawMemoryOnly` | 2 | us-central1-a | 2026-11-17 02:34:30 | 2026-11-17 03:15:19 | 0h40m49s | preempted |
 | `BamXLPropV5SiTU47M60R480` | F10 | `us-central1-a` | 2026-11-17 03:37:03 | 2026-11-17 03:43:06 | 6m03s | preempted |
 | `BamXLPropV5EveryThirdMLPWriteNorm` | 3 | `us-central1-a` | 2026-11-17 07:09:48 | 2026-11-17 07:19:57 | 10m09s | preempted |
 | `BamXLPropV5SiTU47M60R480` | F11 | `us-central1-a` | 2026-11-17 07:09:49 | 2026-11-17 07:22:46 | 12m57s | preempted |
@@ -2983,8 +2896,103 @@ active leases are censored, and manual migration releases are not preemptions.
 | `BamXLPropV5EveryThirdMLPWriteNorm` | 7 | `us-east5-a` | 2026-11-17 19:27:01 | 2026-11-17 21:15:37 | 1h48m36s | preempted |
 | `BamXLPropV5SiTU47M60R480` | F16 | `us-central1-a` | 2026-11-17 21:28:48 | 2026-11-17 23:08:49 | 1h40m01s | completed 50000 |
 | `BamXLPropV5EveryThirdMLPWriteNorm` | 8 | `us-central1-a` | 2026-11-17 21:28:20 | 2026-11-17 23:24:41 | 1h56m21s | preempted |
+| `BamXLPropV5EveryThirdMLPWriteRawMemoryOnly` | 3 | us-central1-a | 2026-11-17 10:04:47 | 2026-11-18 00:07:56 | 14h03m09s | preempted |
 | `BamXLPropV5EveryThirdMLPWriteNorm` | 9 | `us-central1-a` | 2026-11-17 23:44:18 | 2026-11-18 00:08:04 | 23m46s | preempted |
 | `BamXLPropV5EveryThirdMLPWriteNorm` | 10 | `us-east5-a` | 2026-11-18 00:17:49 | 2026-11-18 00:21:56 | 4m07s | user-stopped 24,421; teardown verified at 2026-11-18 00:25:01 UTC |
+| `BamXLPropV5EveryThirdMLPWriteRawMemoryOnly` | 4 | us-east5-a | 2026-11-18 00:18:06 | 2026-11-18 01:28:41 | 1h10m35s | preempted |
+| `BamXLPropV5EveryThirdMLPWriteRawMemoryOnly` | 5 | us-central1-a | 2026-11-18 01:41:25 | 2026-11-18 02:50:48 | 1h09m23s | preempted |
+| `BamXLPropV5EveryThirdMLPWriteRawMemoryOnly` | 6 | us-east5-a | 2026-11-18 02:59:41 | 2026-11-18 03:03:58 | 0h04m17s | preempted |
+| `BamXLPropV5EveryThirdMLPWriteRawMemoryOnly` | 7 | us-central1-a | 2026-11-18 03:27:48 | 2026-11-18 04:56:34 | 1h28m46s | preempted |
+| `BamXLPropV5EveryThirdMLPWriteRawMemoryOnly` | 8 | us-central1-a | 2026-11-18 05:16:24 | 2026-11-18 05:20:20 | 0h03m56s | preempted |
+| `BamXLPropV5EveryThirdMLPWriteRawMemoryOnly` | 9 | us-central1-a | 2026-11-18 07:06:13 | 2026-11-18 13:01:04 | 5h54m51s | preempted |
+| `BamMediumPropV5L18TotalBudgetAttentionMLP1to2SwiGLUTruePile` | 1 | us-central1-a | 2026-11-18 08:52:36 | 2026-11-18 14:07:10 | 5h14m34s | completed 13500 |
+| `BamXLPropV5EveryThirdMLPWriteRawMemoryOnly` | 10 | us-east5-a | 2026-11-18 13:10:12 | 2026-11-18 14:51:51 | 1h41m39s | completed 50000 |
+| `BamMediumPropV5L24TotalBudgetAttentionMLP1to2SwiGLUTruePile` | 1 | us-central1-a | 2026-11-18 08:52:37 | 2026-11-18 15:17:35 | 6h24m58s | completed 13500 |
+| `BamMediumPropV5AblationNoAddressNormTruePile` | 1 | `us-east5-a` | 2026-11-19 16:04:02 | 2026-11-19 19:27:48 | 3h23m46s | preempted |
+| `BamMediumPropV5AblationStaticReadsWritesTruePile` | 1 | `us-east5-a` | 2026-11-19 16:11:09 | 2026-11-19 19:35:09 | 3h24m00s | preempted |
+| `BamMediumPropV5AblationStaticReadsTruePile` | 1 | `us-east5-a` | 2026-11-19 16:11:07 | 2026-11-19 22:16:03 | 6h04m56s | clean completion 13,500; verified teardown |
+| `BamMediumPropV5AblationNoDynamicGatesTruePile` | 1 | `us-east5-a` | 2026-11-19 16:07:10 | 2026-11-19 22:18:47 | 6h11m37s | clean completion 13,500; verified teardown |
+
+| `BamMediumPropV5AblationStaticMLPWriteTruePile` | 1 | `us-east5-a` | 2026-11-19 16:06:25 | 2026-11-19 22:27:15 | 6h20m50s | clean completion 13,500; verified teardown |
+
+| `BamMediumPropV5AblationStaticReadsWritesTruePile` | 2 | `us-east5-a` | 2026-11-19 19:42:07 | 2026-11-19 22:29:36 | 2h47m29s | clean completion 13,500; verified teardown |
+
+| `BamMediumPropV5AblationNoAddressNormTruePile` | 2 | `us-east5-a` | 2026-11-19 19:36:18 | 2026-11-19 22:29:51 | 2h53m33s | preempted |
+
+| `BamMediumPropV5AblationNoDynamicGatesAddressNormTruePile` | 1 | `us-east5-a` | 2026-11-19 16:06:30 | 2026-11-19 22:30:00 | 6h23m30s | preempted |
+
+| `BamMediumPropV5AblationStaticAttentionWriteTruePile` | 1 | `us-east5-a` | 2026-11-19 16:06:21 | 2026-11-19 22:30:25 | 6h24m04s | clean completion 13,500; verified teardown |
+| `BamMediumPropV5AblationStaticAllWritesTruePile` | 1 | `us-east5-a` | 2026-11-19 16:06:38 | 2026-11-19 22:30:35 | 6h23m57s | clean completion 13,500; verified teardown |
+| `BamMediumPropV5AblationNoDynamicGatesAddressNormTruePile` | 2 | `us-central1-a` | 2026-11-19 22:43:11 | 2026-11-19 22:48:34 | 5m23s | preempted |
+
+| `BamMediumPropV5AblationNoAddressNormTruePile` | 3 | `us-central1-a` | 2026-11-19 22:41:58 | 2026-11-19 22:48:39 | 6m41s | preempted |
+| `BamMediumPropV5AblationNoAddressNormTruePile` | 4 | `us-east5-a` | 2026-11-19 22:56:16 | 2026-11-19 23:01:12 | 4m56s | preempted |
+| `BamMediumPropV5AblationNoAddressNormTruePile` | 5 | `us-central1-a` | 2026-11-19 23:14:07 | 2026-11-19 23:47:21 | 33m14s | preempted |
+| `BamMediumPropV5AblationNoDynamicGatesAddressNormTruePile` | 3 | `us-central1-a` | 2026-11-19 22:53:42 | 2026-11-19 23:47:24 | 53m42s | preempted |
+| `BamMediumPropV5AblationNoAddressNormTruePile` | 6 | `us-east5-a` | 2026-11-19 23:54:27 | 2026-11-20 00:47:35 | 53m08s | preempted |
+
+| `BamMediumPropV5AblationNoDynamicGatesAddressNormTruePile` | 4 | `us-east5-a` | 2026-11-19 23:54:10 | 2026-11-20 00:51:42 | 57m32s | completed13500; native end is manual closeout boundary after controller GCS hang; node non-READY by00:47:43 UTC, exact READY end unknown |
+| `BamMediumPropV5AblationNoAddressNormTruePile` | 7 | `us-central1-a` | 2026-11-20 01:19:54 | 2026-11-20 01:53:11 | 33m17s | clean completion 13,500; verified teardown |
+| `BamMediumPropV5AblationStaticMLPWriteNoGateTruePile` | 1 | `us-east5-a` | 2026-11-20 02:06:13 | 2026-11-20 02:19:52 | 13m39s | preempted |
+| `BamMediumPropV5L27AttentionMLP1to2SwiGLUTruePile` | 1 | `us-central1-a` | 2026-11-15 06:05:34 (observed) | ? (non-READY by2026-11-15 06:10:29) | ? | pre-FIRST SUSPENDING/DELETING; actual end unknown; captured lease was overwritten on recovery |
+| `BamMediumPropV5AblationStaticMLPWriteNoGateTruePile` | 2 | `us-east5-a` | 2026-11-20 02:26:56 | 2026-11-20 03:48:53 | 1h21m57s | preempted |
+| `BamMediumPropV5AblationStaticAttentionWriteNoGateTruePile` | 1 | `us-east5-a` | 2026-11-20 02:14:16 | 2026-11-20 03:48:57 | 1h34m41s | preempted |
+| `BamMediumPropV5AblationMReadQKPartialRoPETruePile` | 1 | `us-east5-a` | 2026-11-20 01:59:10 | 2026-11-20 03:49:01 | 1h49m51s | preempted |
+| `BamMediumPropV5AblationNoLocalOTruePile` | 1 | `us-east5-a` | 2026-11-20 01:58:55 | 2026-11-20 03:49:06 | 1h50m11s | preempted |
+| `BamMediumPropV5AblationStaticReadsWritesNoGateNoMShiftTruePile` | 1 | `us-east5-a` | 2026-11-20 03:00:35 | 2026-11-20 03:49:07 | 48m32s | preempted |
+| `BamMediumPropV5AblationNoMShiftTruePile` | 1 | `us-east5-a` | 2026-11-20 02:01:48 | 2026-11-20 03:49:08 | 1h47m20s | preempted |
+| `BamMediumPropV5AblationStaticReadsWritesNoGateTruePile` | 1 | `us-east5-a` | 2026-11-20 02:50:30 | 2026-11-20 03:49:18 | 58m48s | preempted |
+| `BamMediumPropV5AblationNoMemoryMLPTruePile` | 1 | `us-east5-a` | 2026-11-20 02:00:51 | 2026-11-20 03:49:35 | 1h48m44s | preempted |
+| `BamMediumPropV5AblationNoAttentionWriteContentNormTruePile` | 1 | `us-east5-a` | 2026-11-20 01:59:17 | 2026-11-20 03:49:44 | 1h50m27s | preempted |
+| `BamMediumPropV5AblationNoMShiftTruePile` | 2 | `us-east5-a` | 2026-11-20 03:57:00 | 2026-11-20 05:04:49 | 1h07m49s | preempted |
+| `BamMediumPropV5AblationNoLocalOTruePile` | 2 | `us-east5-a` | 2026-11-20 03:57:49 | 2026-11-20 05:04:59 | 1h07m10s | preempted |
+| `BamMediumPropV5AblationStaticReadsWritesNoGateTruePile` | 2 | `us-east5-a` | 2026-11-20 03:57:15 | 2026-11-20 05:05:04 | 1h07m49s | preempted |
+| `BamMediumPropV5AblationStaticReadsWritesNoGateNoMShiftTruePile` | 2 | `us-east5-a` | 2026-11-20 03:57:01 | 2026-11-20 05:05:08 | 1h08m07s | preempted |
+| `BamMediumPropV5AblationStaticAttentionWriteNoGateTruePile` | 2 | `us-east5-a` | 2026-11-20 03:57:42 | 2026-11-20 05:05:09 | 1h07m27s | preempted |
+| `BamMediumPropV5AblationNoAttentionWriteContentNormTruePile` | 2 | `us-east5-a` | 2026-11-20 03:57:43 | 2026-11-20 05:05:13 | 1h07m30s | preempted |
+| `BamMediumPropV5AblationStaticMLPWriteNoGateTruePile` | 3 | `us-east5-a` | 2026-11-20 03:57:20 | 2026-11-20 05:05:14 | 1h07m54s | preempted |
+| `BamMediumPropV5AblationNoMemoryMLPTruePile` | 2 | `us-east5-a` | 2026-11-20 03:56:58 | 2026-11-20 05:05:17 | 1h08m19s | preempted |
+| `BamMediumPropV5AblationMReadQKPartialRoPETruePile` | 2 | `us-east5-a` | 2026-11-20 03:57:44 | 2026-11-20 05:05:22 | 1h07m38s | preempted |
+| `BamMediumPropV5AblationStaticAttentionWriteNoGateTruePile` | 3 | `us-central1-a` | 2026-11-20 05:19:37 | 2026-11-20 05:28:17 | 8m40s | preempted |
+| `BamMediumPropV5AblationNoLocalOTruePile` | 3 | `us-central1-a` | 2026-11-20 05:20:21 | 2026-11-20 06:23:41 | 1h03m20s | preempted |
+| `BamMediumPropV5AblationStaticAttentionWriteNoGateTruePile` | 4 | `us-central1-a` | 2026-11-20 05:40:18 | 2026-11-20 06:23:50 | 43m32s | preempted |
+| `BamMediumPropV5AblationNoMShiftTruePile` | 3 | `us-central1-a` | 2026-11-20 05:30:31 | 2026-11-20 06:26:53 | 56m22s | preempted |
+| `BamMediumPropV5AblationStaticReadsWritesNoGateNoMShiftTruePile` | 3 | `us-central1-a` | 2026-11-20 05:20:52 | 2026-11-20 06:29:26 | 1h08m34s | preempted |
+| `BamMediumPropV5AblationStaticReadsWritesNoGateTruePile` | 3 | `us-central1-a` | 2026-11-20 05:21:12 | 2026-11-20 06:29:32 | 1h08m20s | preempted |
+| `BamMediumPropV5AblationStaticMLPWriteNoGateTruePile` | 4 | `us-central1-a` | 2026-11-20 05:20:10 | 2026-11-20 06:29:33 | 1h09m23s | preempted |
+| `BamMediumPropV5AblationMReadQKPartialRoPETruePile` | 3 | `us-central1-a` | 2026-11-20 05:20:54 | 2026-11-20 06:29:36 | 1h08m42s | preempted |
+| `BamMediumPropV5AblationNoAttentionWriteContentNormTruePile` | 3 | `us-central1-a` | 2026-11-20 05:20:00 | 2026-11-20 06:29:42 | 1h09m42s | preempted |
+
+| `BamMediumPropV5AblationNoMemoryMLPTruePile` | 3 | `us-central1-a` | 2026-11-20 05:30:52 | 2026-11-20 06:29:47 | 58m55s | preempted |
+| `BamMediumPropV5AblationNoMShiftTruePile` | 4 | `us-central1-a` | 2026-11-20 07:03:17 | 2026-11-20 07:07:45 | 4m28s | preempted |
+| `BamMediumPropV5AblationStaticAttentionWriteNoGateTruePile` | 5 | `us-central1-a` | 2026-11-20 07:09:11 | 2026-11-20 07:13:44 | 4m33s | preempted |
+| `BamMediumPropV5AblationStaticReadsWritesNoGateTruePile` | 4 | `us-central1-a` | 2026-11-20 08:05:40 | 2026-11-20 08:22:15 | 16m35s | preempted |
+| `BamMediumPropV5AblationStaticAttentionWriteNoGateTruePile` | 6 | `us-central1-a` | 2026-11-20 08:11:47 | 2026-11-20 08:22:16 | 10m29s | preempted |
+| `BamMediumPropV5AblationNoLocalOTruePile` | 4 | `us-central1-a` | 2026-11-20 08:06:40 | 2026-11-20 08:22:21 | 15m41s | preempted |
+| `BamMediumPropV5AblationMReadQKPartialRoPETruePile` | 4 | `us-central1-a` | 2026-11-20 08:10:42 | 2026-11-20 08:22:35 | 11m53s | preempted |
+| `BamMediumPropV5AblationNoMShiftTruePile` | 5 | `us-central1-a` | 2026-11-20 08:05:40 | 2026-11-20 08:22:35 | 16m55s | preempted |
+| `BamMediumPropV5AblationStaticReadsWritesNoGateNoMShiftTruePile` | 4 | `us-central1-a` | 2026-11-20 08:06:27 | 2026-11-20 08:22:35 | 16m08s | preempted |
+| `BamMediumPropV5AblationNoMemoryMLPTruePile` | 4 | `us-central1-a` | 2026-11-20 08:09:37 | 2026-11-20 08:22:39 | 13m02s | preempted |
+| `BamMediumPropV5AblationStaticMLPWriteNoGateTruePile` | 5 | `us-central1-a` | 2026-11-20 08:05:52 | 2026-11-20 08:22:48 | 16m56s | preempted |
+| `BamMediumPropV5AblationNoAttentionWriteContentNormTruePile` | 4 | `us-central1-a` | 2026-11-20 08:06:31 | 2026-11-20 08:22:50 | 16m19s | preempted |
+| `BamMediumPropV5AblationNoMemoryMLPTruePile` | 5 | `us-central1-a` | 2026-11-20 08:35:12 | 2026-11-20 10:46:46 | 2h11m34s | clean completion 13,500; verified teardown |
+| `BamMediumPropV5AblationNoLocalOTruePile` | 5 | `us-central1-a` | 2026-11-20 08:35:29 | 2026-11-20 10:50:05 | 2h14m36s | clean completion 13,500; verified teardown |
+| `BamMediumPropV5AblationNoMShiftTruePile` | 6 | `us-central1-a` | 2026-11-20 08:36:05 | 2026-11-20 10:51:11 | 2h15m06s | clean completion 13,500; verified teardown |
+| `BamMediumPropV5AblationNoAttentionWriteContentNormTruePile` | 5 | `us-central1-a` | 2026-11-20 08:35:31 | 2026-11-20 10:51:14 | 2h15m43s | clean completion 13,500; verified teardown |
+| `BamMediumPropV5AblationMReadQKPartialRoPETruePile` | 5 | `us-central1-a` | 2026-11-20 08:35:06 | 2026-11-20 11:01:40 | 2h26m34s | clean completion 13,500; verified teardown |
+| `BamMediumPropV5AblationStaticMLPWriteNoGateTruePile` | 6 | `us-central1-a` | 2026-11-20 08:35:22 | 2026-11-20 11:04:26 | 2h29m04s | clean completion 13,500; verified teardown |
+| `BamMediumPropV5AblationStaticReadsWritesNoGateNoMShiftTruePile` | 5 | `us-central1-a` | 2026-11-20 08:34:52 | 2026-11-20 11:10:06 | 2h35m14s | clean completion 13,500; verified teardown |
+| `BamMediumPropV5AblationStaticReadsWritesNoGateTruePile` | 5 | `us-central1-a` | 2026-11-20 08:35:13 | 2026-11-20 11:16:13 | 2h41m00s | clean completion 13,500; verified teardown |
+| `BamMediumPropV5AblationStaticAttentionWriteNoGateTruePile` | 7 | `us-central1-a` | 2026-11-20 08:35:15 | 2026-11-20 11:28:12 | 2h52m57s | clean completion 13,500; verified teardown |
+| `BamMediumPropV5AblationStaticAllWritesNoGateTruePile` | 1 | `us-central1-a` | 2026-11-20 12:50:43 | 2026-11-20 14:51:20 | 2:00:37 | preempted |
+| `BamMediumPropV5AblationStaticAllWritesNoGateTruePile` | 2 | `us-central1-a` | 2026-11-20 15:29:09 | 2026-11-20 16:13:22 | 0:44:13 | preempted |
+| `BamMediumPropV5AblationStaticAllWritesNoGateTruePile` | 3 | `us-east5-a` | 2026-11-21 01:18:44 | 2026-11-21 01:27:27 | 0:08:43 | preempted |
+| `BamMediumPropV5AblationStaticAllWritesNoGateTruePile` | 4 | `us-east5-a` | 2026-11-21 01:57:50 | 2026-11-21 03:13:14 | 1:15:24 | preempted |
+| `BamMediumPropV5AblationStaticAllWritesNoGateTruePile` | 5 | `us-east5-a` | 2026-11-21 03:39:43 | 2026-11-21 04:14:18 | 0:34:35 | preempted |
+| `BamMediumPropV5AblationStaticAllWritesNoGateTruePile` | 6 | `us-east5-a` | 2026-11-21 04:21:49 | 2026-11-21 04:25:59 | 0:04:10 | preempted |
+| `BamMediumPropV5AblationStaticAllWritesNoGateTruePile` | 7 | `us-central1-a` | 2026-11-21 04:56:31 | 2026-11-21 05:29:39 | 0:33:08 | preempted |
+| `BamMediumPropV5AblationStaticAllWritesNoGateTruePile` | 8 | `us-east5-a` | 2026-11-21 05:37:54 | 2026-11-21 05:42:25 | 0:04:31 | preempted |
+| `BamMediumPropV5AblationStaticAllWritesNoGateTruePile` | 9 | `us-central1-a` | 2026-11-21 05:56:46 | 2026-11-21 07:11:04 | 1:14:18 | clean completion13,500; verified teardown |
 | `LoomFormerMediumDC2G4R1` | 1 | `us-east5-a` | 2026-11-30 11:46:39 | 2026-11-30 16:06:33 | 4h19m54s | preempted |
 | `LoomFormerMediumDC2G4R1` | 2 | `us-east5-a` | 2026-11-30 16:13:36 | 2026-11-30 19:59:38 | 3h46m02s | completed 13,500; teardown verified |
 | `DC2MuddLlama2MediumPropRouterFixedPostNormTruePile` | 1 | `us-east5-a` | 2026-11-30 11:42:41 | 2026-11-30 21:55:20 | 10h12m39s | completed 13,500; includes retained-TPU pause/replay/recovery, not another READY lease |
@@ -3020,6 +3028,16 @@ active leases are censored, and manual migration releases are not preemptions.
 | `LoomFormerMediumDME16G6Fused` | 7 | `us-central1-a` | 2026-12-08 15:34:15 | 2026-12-08 15:47:32 | 13m17s | preempted |
 | `LoomFormerMediumDME16G6Fused` | prep-UC | `us-central1-a` | 2026-12-08 16:08:29 | 2026-12-08 16:10:39 | observed endpoints only | service reclaimed before FIRST_STEP; not included in native training-preemption count |
 | `LoomFormerMediumDME16G6Fused` | 8 | `us-central1-a` | 2026-12-08 16:37:58 | 2026-12-08 17:37:11 | 59m13s | completed13,500; not a preemption; teardown verified |
+| `LoomFormerMediumDME16G3Fused` | 1 | `us-central1-a` | 2026-12-08 16:37:19 | 2026-12-08 18:38:44 | 2h01m25s | preempted |
+| `LoomFormerMediumDME16G3Fused` | 2 | `us-east5-a` | 2026-12-08 20:44:21 | 2026-12-08 21:45:51 | 1h01m30s | preempted |
+| `LoomFormerMediumDME16G3Fused` | 3 | `us-central1-a` | 2026-12-08 22:12:15 | 2026-12-08 23:08:38 | 56m23s | preempted |
+| `LoomFormerMediumDME16G3Fused` | 4 | `us-central1-a` | 2026-12-08 23:40:57 | 2026-12-08 23:46:15 | 05m18s | preempted |
+| `LoomFormerMediumDME16G3Fused` | 5 | `us-central1-a` | 2026-12-09 00:37:45 | 2026-12-09 00:40:19 | 02m34s | preempted |
+| `LoomFormerMediumDME16G3Fused` | 6 | `us-central1-a` | 2026-12-09 00:50:31 | 2026-12-09 00:57:43 | 07m12s | preempted |
+| `LoomFormerMediumDME16G3Fused` | 7 | `us-central1-a` | 2026-12-09 01:26:40 | 2026-12-09 01:32:46 | 06m06s | preempted |
+| `LoomFormerMediumDME16G3Fused` | 8 | `us-east5-a` | 2026-12-09 01:40:16 | 2026-12-09 03:14:24 | 1h34m08s | preempted; correlated UE5a reclaim affecting five concurrent RUNs |
+| `LoomFormerMediumDME16G3Fused` | 9 | `us-central1-a` | 2026-12-09 03:38:31 | 2026-12-09 04:10:40 | 32m09s | preempted |
+| `LoomFormerMediumDME16G3Fused` | 10 | `us-central1-a` | 2026-12-09 09:35:49 | 2026-12-09 10:24:20 | 48m31s | completed 13,500; not a preemption; teardown verified |
 
 ### Medium depth-family MHA12 resource closeout (2026-11-13)
 
@@ -3172,3 +3190,21 @@ checkpoint 13500/root cursor agree; TB SYNC_OK. Source registries, full
 lease report, short-allocation evidence and closeout receipts are under
 `/data0/xd/bam_diagnostics/loom-medium-dme-20261207/`. Scoped EW4b
 participation does not change the global UE5a-primary/UC1a-backup policy.
+
+
+### DME G3 formal closeout (2026-12-09)
+
+`LoomFormerMediumDME16G3Fused` completed 13,500 steps on v5p-16
+`xd-v5p-16-dme16g3-1209-maxtext`. The assignment path UE5a → UC1a → UE5a
+→ UC1a → UE5a → UC1a → UE5a → UC1a includes waiting/preparation; each
+READY lease is recorded separately in the globally ordered table above.
+Native totals: 9 preemptions, 10 READY leases, 7h15m16s observed READY time,
+18h50m16s end-to-end assignment span. Every lease endpoint is known.
+The 03:14 UTC UE5a reclaim is a correlated five-RUN event. No additional
+passive-zone allocation or training duration is inferred from queue residence.
+
+Only UE5a primary/UC1a backup were eligible for this RUN. EW4b was never
+added to G3; the later temporary EW4b exception applies only to the two new
+v2 NoWriteGate RUNs. Both configured-region node/queue pairs are absent;
+checkpoint 13500/root cursor and TB SYNC_OK are verified. Source registries,
+lease report, final comparisons and proofs are under the task diagnostic root.

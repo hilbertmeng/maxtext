@@ -453,3 +453,40 @@ seven training preemptions/eight READY leases; two additional observed
 preparation-only allocations are distinguished in the regional history.
 The first 1019s lease has unknown endpoint timestamps after registry repair;
 no exact endpoints are inferred.
+
+
+## G3 completed result
+
+`LoomFormerMediumDME16G3Fused` completed 13,500 steps with a clean exit.
+Resource closeout finished at 2026-12-09 10:24:20 UTC. Final checkpoint
+13500 and the root cursor agree; TB reports SYNC_OK; node/queued-resource
+pairs are absent in both configured regions. The six other DME RUNs and
+the user's retained FLEX compiler are unaffected.
+
+At the common 12.6k–13.4k five windows, G3 train loss is 2.22957828,
+gap +.01532396 vs G6 and −.01912628 vs clean Loom. The normal MHA-reference
+gain is 1.10988700; ROM benefit retention, with clean Loom explicitly as
+reference, is .55465586. The G6 gap stabilizes near +.015 from about 3k
+onward. Retention falls from .6335 at 4k to .5764 at 8k and .5547 final;
+this is not continued widening of the absolute G6 gap. Both terminal bets
+(.85 retention and +.005 loss gap, range 0..+.012) were too optimistic.
+G3 retains a stable positive benefit at half the ROM parameters, but is
+not an almost lossless budget reduction.
+
+The intervention combines half the sparse capacity (181,555,200 vs
+363,110,400) and longer per-bank depth reuse (six vs three layers). It
+does not isolate one mechanism. Dense-active counts differ by only 48,
+after MLP repayment. Startup .5905 step/s is +3.23% vs G6's .572 on matched
+topology/batch/health, but separate leases; the late G3 lease runs around
+.585. The .60 [.585, .62] speed bet is consistent with the measurements.
+
+Native resource history has 9 preemptions and 10 fully timestamped READY
+leases. Total observed READY time is 7h15m16s; the end-to-end assignment
+span is 18h50m16s. READY time includes installation/restore overhead;
+useful training time was not measured separately. Assignment stints include
+queueing and must not be read as continuous training. The 03:14 UTC UE5a
+reclaim was shared with four other RUNs, not five independent region events.
+Full native lease history: `g3-final-lease-report.txt` under the diagnostic
+root. Plots: `plot-g3-final-retention.json` and `plot-g3-final-common.json`.
+Final report, delivery ack, checkpoint/cursors, TB and teardown proofs are
+under `/data0/xd/bam_diagnostics/loom-medium-dme-20261207/`.

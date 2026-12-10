@@ -24413,7 +24413,7 @@ class LoomFormerMedium2X(LoomFormerMedium):
 
 class LoomFormerMediumP5M8x3C5(LoomFormerMedium):
     """5 + 8x3 + 5 logical layers, with middle read/write rank-ups per pass."""
-    # code_commit: fc0a36f; paired v5p-16, UC1a primary / UE5a backup.
+    # code_commit: fc0a36f; paired v5p-16, UC1a primary / UE5a backup, .397 step/s after resume.
     model_name = 'LoomFormerMediumP5M8x3C5'
     loom_loop_repeats = 3
     loom_loop_prelude = 5

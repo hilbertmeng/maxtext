@@ -23808,6 +23808,14 @@ class LoomFormerMediumDMEv2U8N8G6NoWriteGateFast(LoomFormerMediumDMEv2U8N8G6Fast
     # worktree: /home/xd/.codex/worktrees/loom-medium-dme/maxtext (codex/loom-medium-dme)
     # Pre-run terminal gap vs v2 G6 parent: -.004 [-.010, +.003].
     # Expected v5p-16 speed .620 [.600, .645] step/s versus parent startup .611.
+    # Completed 13,500; runtime 8b86c08. v2 G6 entry-filter removal retains a small positive benefit.
+    # vs gated v2 G6: gap -.00386 at 3.8k -> -.00317 at 8k -> -0.002686 final;
+    # MHA-reference gain 1.01128. Below the -.004 point bet, inside its range.
+    # vs v1 G6 ungated: gap -0.027639, gain 1.12965;
+    # vs clean Loom: gap -0.066759, gain 1.38356 (MHA reference).
+    # Last five available matched windows: 12.4k, 12.6k, 13k, 13.2k, 13.4k; 12.8k lacks one sample.
+    # Sparse ROM unchanged; total -80 vs parent; startup .614 vs .611 step/s (unpaired).
+    # CP/cursor/TB and three-region teardown verified; native P3 / 4 READY leases, plus a prep-only episode.
     model_name = 'LoomFormerMediumDMEv2U8N8G6NoWriteGateFast'
     loom_dme_write_gate = False
     base_mlp_dim = 2394

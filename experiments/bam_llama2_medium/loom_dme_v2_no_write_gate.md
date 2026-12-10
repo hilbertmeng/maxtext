@@ -77,3 +77,56 @@ Pallas fused RAM+ROM, broadcast scan, separate tables, full remat,
 health ON/internal OFF, rotation500 and eval0 were verified from workers.
 No entry W_c/b_w parameters remain; per-layer read gates are preserved.
 Runtime8b86c08 is immutable; later commits only register metadata/docs.
+
+
+## Completed v2 G6 ungated result
+
+`LoomFormerMediumDMEv2U8N8G6NoWriteGateFast` completed 13,500 on immutable runtime 8b86c08.
+Final statistics use the five available matched native windows
+12.4k,12.6k,13k,13.2k,13.4k. The 12.8k window has only four of the required
+five samples. A one-time export of the completed TB confirms the missing
+12800 sample; no interpolation or reduced sample threshold was used.
+Train loss over these windows is 2.18229300.
+
+| Comparator | Loss gap | MHA-reference gain |
+|---|---:|---:|
+| `LoomFormerMediumDMEv2U8N8G6Fast` | -0.00268564 | 1.01127803 |
+| `LoomFormerMediumDME16G6NoWriteGateFast` | -0.02763860 | 1.12964632 |
+| `LoomFormerMedium` | -0.06675932 | 1.38356026 |
+
+The gated-parent advantage narrows from -.00386 at 3.8k to -.00317 at 8k,
+then holds near -.00269 at 12k and the endpoint. The -.004 point prediction
+was optimistic, but the result is inside [-.010,+.003]. Gate removal has a
+small positive terminal effect in v2 G6; it does not reproduce the larger
+v1 gate-removal improvement. Symmetric additivity with the n-gram change
+averages .94464223 over this G6 four-cell matched window set. This is the
+mean of window-level ratios, not a ratio of mean improvements. The same
+statement must not be transferred to G3, whose result is still provisional.
+
+ROM storage is unchanged at 908,462,400 parameters. Total 1,340,576,788 is 80
+below the gated parent through integer MLP repayment. Dense-active residual
+versus clean Loom is +2160; ordinary 2394/last 3787 and small 1128 are unchanged.
+Startup .614 step/s versus gated .611 is an unpaired comparison; the
+.620 [.600,.645] speed bet is consistent with the observed startup.
+
+Checkpoint 13500 and root cursors match (seed 9876, global batch 128, two infeed
+hosts); local TB sync and all three eligible-region node/queue deletions are
+verified. Native history has three preemptions and four READY leases, with
+UC1a -> EW4b resource assignments; additional preparation-only evidence is
+listed in the regional history below. Exact READY duration of the brief
+post-completion retention is unknown and is not in the native lease sum.
+
+The attempted warm reuse did not transfer the physical TPU or G6 weights:
+G3's own checkpoint 9495 was repaired on the retained worker, but the worker
+was service-suspended before the G3 launch. G3's original-name controller
+was restored with unchanged runtime/AOT/data plan. Its old pending queues
+had already been deleted, resetting their ages. This was an avoidable
+ordering error: checkpoint readiness should precede candidate cancellation.
+The completed G6 source was cleaned with native Recovery.cleanup; the G3
+RUN remains authorized to finish, and the user's FLEX compiler was untouched.
+
+Evidence under `/data0/xd/bam_diagnostics/loom-medium-dme-20261207/wave3-launch/`:
+`completed-proof-g6.json`, `closeout-g6-local.log`, `g6-final-leases.txt`,
+`report-g6-final.json` and delivery/plot provenance; the native handoff journal
+and fallback receipts preserve the failed attempt. No interim quality results
+were entered into the class ledger before this final closeout.

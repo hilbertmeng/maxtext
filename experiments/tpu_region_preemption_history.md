@@ -31,6 +31,9 @@ active leases are censored, and manual migration releases are not preemptions.
 
 | RUN | TPU | Zone | Start UTC | End UTC | End reason | Passive candidates |
 |---|---|---|---|---|---|---|
+| `LoomFormerMediumDMEv2U8N8G6NoWriteGateFast` | v5p-16 (`xd-v5p-16-dmev2ng-g6-1209-maxtext`) | `us-east5-a` | 2026-12-09 06:01:34 | 2026-12-09 09:36:01 | resource_switch | UE5a primary; UC1a/EW4b backups; standby policy timeline below |
+| `LoomFormerMediumDMEv2U8N8G6NoWriteGateFast` | v5p-16 (`xd-v5p-16-dmev2ng-g6-1209-maxtext`) | `us-central1-a` | 2026-12-09 09:36:01 | 2026-12-09 23:57:57 | resource_switch | UE5a primary; UC1a/EW4b backups; standby policy timeline below |
+| `LoomFormerMediumDMEv2U8N8G6NoWriteGateFast` | v5p-16 (`xd-v5p-16-dmev2ng-g6-1209-maxtext`) | `europe-west4-b` | 2026-12-09 23:57:57 | 2026-12-10 03:49:13 | completed 13,500; retained handoff failed; source later cleaned | UE5a primary; UC1a/EW4b backups; standby policy timeline below |
 | `LoomFormerMediumDMEv2U8N8G3Fast` | v5p-16 (`xd-v5p-16-dmev2-g3-1209-maxtext`) | `us-east5-a` | 2026-12-09 01:34:26 | 2026-12-09 03:43:26 | resource_switch | UE5a primary; UC1a backup; standby 50 steps plus committed CP, cap 600s |
 | `LoomFormerMediumDMEv2U8N8G3Fast` | v5p-16 (`xd-v5p-16-dmev2-g3-1209-maxtext`) | `us-central1-a` | 2026-12-09 03:43:26 | 2026-12-09 13:41:58 | completed 13,500; CP/cursor/TB/teardown verified | UE5a primary; UC1a backup; standby 50 steps plus committed CP, cap 600s |
 | `LoomFormerMediumDMEv2U8N8G6Fast` | v5p-16 (`xd-v5p-16-dmev2-g6-1209-maxtext`) | `us-east5-a` | 2026-12-09 01:34:57 | 2026-12-09 03:44:00 | resource_switch | UE5a primary; UC1a backup; standby 50 steps plus committed CP, cap 600s |
@@ -3058,6 +3061,10 @@ active leases are censored, and manual migration releases are not preemptions.
 | `LoomFormerMediumDMEv2U8N8G3Fast` | 3 | `us-central1-a` | 2026-12-09 09:28:26 | 2026-12-09 13:41:58 | 4h13m32s | completed 13,500; not a preemption; teardown verified |
 | `LoomFormerMediumDME16G6NoWriteGateFast` | 3 | `us-central1-a` | 2026-12-09 09:35:55 | 2026-12-09 13:44:05 | 4h08m10s | completed 13,500; not a preemption; teardown verified |
 | `LoomFormerMediumDMEv2U8N8G6Fast` | 3 | `us-central1-a` | 2026-12-09 09:35:24 | 2026-12-09 14:07:43 | 4h32m19s | completed 13,500; not a preemption; teardown verified |
+| `LoomFormerMediumDMEv2U8N8G6NoWriteGateFast` | 1 | `us-central1-a` | 2026-12-09 09:36:04 | 2026-12-09 15:34:43 | 5h58m39s | preempted; correlated with G3 at15:35:07 |
+| `LoomFormerMediumDMEv2U8N8G6NoWriteGateFast` | 2 | `us-central1-a` | 2026-12-09 20:20:59 | 2026-12-09 20:23:35 | 02m36s | preempted |
+| `LoomFormerMediumDMEv2U8N8G6NoWriteGateFast` | 3 | `europe-west4-b` | 2026-12-09 23:58:00 | 2026-12-10 00:10:06 | 12m06s | preempted; correlated with G3 at00:10:05 |
+| `LoomFormerMediumDMEv2U8N8G6NoWriteGateFast` | 4 | `europe-west4-b` | 2026-12-10 03:32:05 | 2026-12-10 03:49:13 | 17m08s | completed 13,500; retained briefly; service reclaimed before transfer |
 
 ### Medium depth-family MHA12 resource closeout (2026-11-13)
 
@@ -3228,3 +3235,31 @@ added to G3; the later temporary EW4b exception applies only to the two new
 v2 NoWriteGate RUNs. Both configured-region node/queue pairs are absent;
 checkpoint 13500/root cursor and TB SYNC_OK are verified. Source registries,
 lease report, final comparisons and proofs are under the task diagnostic root.
+
+
+### DME v2 G6 ungated closeout and preparation-only episodes (2026-12-10)
+
+`LoomFormerMediumDMEv2U8N8G6NoWriteGateFast` completed 13,500 with native P3/four READY leases.
+The 2026-12-09 15:34:43 UC1a and 2026-12-10 00:10:06 EW4b reclaims are
+correlated with G3 at 15:35:07 and 00:10:05, respectively. READY time includes
+installation/restore; assignment stints also include queueing.
+
+A further UC1a preparation-only episode is observed outside the native lease
+counter: READY at 2026-12-09 23:10:15, installation finished, then DELETING was
+observed at 23:12:55 with queue SUSPENDING/stateInitiator=SERVICE. Exact READY
+start/end and duration are unknown; these observations are not exact lease
+endpoints and are not added to the native duration sum.
+
+Standby policy was 50 steps plus a new committed checkpoint, cap 600s; it became
+500 steps plus a new checkpoint, cap 900s at 2026-12-10T02:38:48Z, only for the two v2 ungated
+RUNs. The atomic update preserved controllers, queued-resource identities and
+queue ages. `retention-policy-500-900.json` is the before/after proof.
+
+At the completed G6 boundary the TPU was retained for G3. Source checkpoint 13500
+and all old writers were verified before target preparation. G3 checkpoint 9495
+was repaired, but the source became service-suspended before target launch.
+The old G3 pending queues had been canceled too early; its original-name
+controller was restored with fresh queue ages. No G6 state was used for G3.
+Source cleanup subsequently verified all three-region node/queue pairs absent.
+The retention-idle READY end is unknown and not included in native lease sums.
+Receipts and exact native leases are under the task's `wave3-launch/` folder.

@@ -31,6 +31,12 @@ active leases are censored, and manual migration releases are not preemptions.
 
 | RUN | TPU | Zone | Start UTC | End UTC | End reason | Passive candidates |
 |---|---|---|---|---|---|---|
+| `LoomFormerMediumDMEv2U8N8G3NoWriteGateFast` | v5p-16 (`xd-v5p-16-dmev2ng-g3-1209-maxtext`) | `us-east5-a` | 2026-12-09 06:03:27 | 2026-12-09 09:34:34 | resource_switch | UE5a primary; UC1a/EW4b backups; bounded standby timeline below |
+| `LoomFormerMediumDMEv2U8N8G3NoWriteGateFast` | v5p-16 (`xd-v5p-16-dmev2ng-g3-1209-maxtext`) | `us-central1-a` | 2026-12-09 09:34:34 | 2026-12-09 23:58:14 | resource_switch | UE5a primary; UC1a/EW4b backups; bounded standby timeline below |
+| `LoomFormerMediumDMEv2U8N8G3NoWriteGateFast` | v5p-16 (`xd-v5p-16-dmev2ng-g3-1209-maxtext`) | `europe-west4-b` | 2026-12-09 23:58:14 | 2026-12-10 03:56:45 | resource_switch | UE5a primary; UC1a/EW4b backups; bounded standby timeline below |
+| `LoomFormerMediumDMEv2U8N8G3NoWriteGateFast` | v5p-16 (`xd-v5p-16-dmev2ng-g3-1209-maxtext`) | `us-east5-a` | 2026-12-10 03:56:45 | 2026-12-10 04:28:28 | resource_switch | UE5a primary; UC1a/EW4b backups; bounded standby timeline below |
+| `LoomFormerMediumDMEv2U8N8G3NoWriteGateFast` | v5p-16 (`xd-v5p-16-dmev2ng-g3-1209-maxtext`) | `europe-west4-b` | 2026-12-10 04:28:28 | 2026-12-10 06:44:31 | resource_switch | UE5a primary; UC1a/EW4b backups; bounded standby timeline below |
+| `LoomFormerMediumDMEv2U8N8G3NoWriteGateFast` | v5p-16 (`xd-v5p-16-dmev2ng-g3-1209-maxtext`) | `us-central1-a` | 2026-12-10 06:44:31 | 2026-12-10 09:52:08 | completed 13,500; CP/cursor/TB/teardown verified | UE5a primary; UC1a/EW4b backups; bounded standby timeline below |
 | `LoomFormerMediumDMEv2U8N8G6NoWriteGateFast` | v5p-16 (`xd-v5p-16-dmev2ng-g6-1209-maxtext`) | `us-east5-a` | 2026-12-09 06:01:34 | 2026-12-09 09:36:01 | resource_switch | UE5a primary; UC1a/EW4b backups; standby policy timeline below |
 | `LoomFormerMediumDMEv2U8N8G6NoWriteGateFast` | v5p-16 (`xd-v5p-16-dmev2ng-g6-1209-maxtext`) | `us-central1-a` | 2026-12-09 09:36:01 | 2026-12-09 23:57:57 | resource_switch | UE5a primary; UC1a/EW4b backups; standby policy timeline below |
 | `LoomFormerMediumDMEv2U8N8G6NoWriteGateFast` | v5p-16 (`xd-v5p-16-dmev2ng-g6-1209-maxtext`) | `europe-west4-b` | 2026-12-09 23:57:57 | 2026-12-10 03:49:13 | completed 13,500; retained handoff failed; source later cleaned | UE5a primary; UC1a/EW4b backups; standby policy timeline below |
@@ -3057,14 +3063,28 @@ active leases are censored, and manual migration releases are not preemptions.
 | `LoomFormerMediumDME16G3NoWriteGateFast` | 2 | `us-central1-a` | 2026-12-09 03:49:59 | 2026-12-09 04:10:57 | 20m58s | preempted |
 | `LoomFormerMediumDMEv2U8N8G6Fast` | 2 | `us-central1-a` | 2026-12-09 03:44:03 | 2026-12-09 04:10:57 | 26m54s | preempted |
 | `LoomFormerMediumDME16G3Fused` | 10 | `us-central1-a` | 2026-12-09 09:35:49 | 2026-12-09 10:24:20 | 48m31s | completed 13,500; not a preemption; teardown verified |
+| `LoomFormerMediumDMEv2U8N8G3NoWriteGateFast` | 1 | `us-central1-a` | 2026-12-09 09:34:38 | 2026-12-09 11:37:34 | 2h02m56s | preempted |
+| `LoomFormerMediumDMEv2U8N8G3NoWriteGateFast` | 2 | `us-central1-a` | 2026-12-09 12:57:34 | 2026-12-09 13:14:16 | 16m42s | preempted |
+| `LoomFormerMediumDMEv2U8N8G3NoWriteGateFast` | 3 | `us-central1-a` | 2026-12-09 13:31:44 | 2026-12-09 13:35:23 | 03m39s | preempted |
 | `LoomFormerMediumDME16G3NoWriteGateFast` | 3 | `us-central1-a` | 2026-12-09 09:36:00 | 2026-12-09 13:39:48 | 4h03m48s | completed 13,500; not a preemption; teardown verified |
 | `LoomFormerMediumDMEv2U8N8G3Fast` | 3 | `us-central1-a` | 2026-12-09 09:28:26 | 2026-12-09 13:41:58 | 4h13m32s | completed 13,500; not a preemption; teardown verified |
 | `LoomFormerMediumDME16G6NoWriteGateFast` | 3 | `us-central1-a` | 2026-12-09 09:35:55 | 2026-12-09 13:44:05 | 4h08m10s | completed 13,500; not a preemption; teardown verified |
 | `LoomFormerMediumDMEv2U8N8G6Fast` | 3 | `us-central1-a` | 2026-12-09 09:35:24 | 2026-12-09 14:07:43 | 4h32m19s | completed 13,500; not a preemption; teardown verified |
 | `LoomFormerMediumDMEv2U8N8G6NoWriteGateFast` | 1 | `us-central1-a` | 2026-12-09 09:36:04 | 2026-12-09 15:34:43 | 5h58m39s | preempted; correlated with G3 at15:35:07 |
+| `LoomFormerMediumDMEv2U8N8G3NoWriteGateFast` | 4 | `us-central1-a` | 2026-12-09 13:43:17 | 2026-12-09 15:35:07 | 1h51m50s | preempted; correlated with G6 at 15:34:43 |
 | `LoomFormerMediumDMEv2U8N8G6NoWriteGateFast` | 2 | `us-central1-a` | 2026-12-09 20:20:59 | 2026-12-09 20:23:35 | 02m36s | preempted |
+| `LoomFormerMediumDMEv2U8N8G3NoWriteGateFast` | 5 | `europe-west4-b` | 2026-12-09 23:58:17 | 2026-12-10 00:10:05 | 11m48s | preempted; correlated with G6 at 00:10:06 |
 | `LoomFormerMediumDMEv2U8N8G6NoWriteGateFast` | 3 | `europe-west4-b` | 2026-12-09 23:58:00 | 2026-12-10 00:10:06 | 12m06s | preempted; correlated with G3 at00:10:05 |
 | `LoomFormerMediumDMEv2U8N8G6NoWriteGateFast` | 4 | `europe-west4-b` | 2026-12-10 03:32:05 | 2026-12-10 03:49:13 | 17m08s | completed 13,500; retained briefly; service reclaimed before transfer |
+| `LoomFormerMediumDMEv2U8N8G3NoWriteGateFast` | 6 | `europe-west4-b` | 2026-12-10 04:28:32 | 2026-12-10 04:37:26 | 08m54s | preempted |
+| `LoomFormerMediumDMEv2U8N8G3NoWriteGateFast` | 7 | `europe-west4-b` | 2026-12-10 05:20:50 | 2026-12-10 05:28:40 | 07m50s | preempted |
+| `LoomFormerMediumDMEv2U8N8G3NoWriteGateFast` | 8 | `europe-west4-b` | 2026-12-10 06:03:21 | 2026-12-10 06:14:09 | 10m48s | preempted |
+| `LoomFormerMediumDMEv2U8N8G3NoWriteGateFast` | 9 | `europe-west4-b` | 2026-12-10 06:32:19 | 2026-12-10 06:39:56 | 07m37s | preempted |
+| `LoomFormerMediumDMEv2U8N8G3NoWriteGateFast` | 10 | `us-central1-a` | 2026-12-10 06:44:34 | 2026-12-10 06:49:37 | 05m03s | preempted |
+| `LoomFormerMediumDMEv2U8N8G3NoWriteGateFast` | 11 | `us-central1-a` | 2026-12-10 07:11:34 | 2026-12-10 07:16:07 | 04m33s | preempted |
+| `LoomFormerMediumDMEv2U8N8G3NoWriteGateFast` | 12 | `us-central1-a` | 2026-12-10 07:25:01 | 2026-12-10 08:42:14 | 1h17m13s | preempted |
+| `LoomFormerMediumDMEv2U8N8G3NoWriteGateFast` | 13 | `us-central1-a` | 2026-12-10 09:16:32 | 2026-12-10 09:23:06 | 06m34s | preempted |
+| `LoomFormerMediumDMEv2U8N8G3NoWriteGateFast` | 14 | `us-central1-a` | 2026-12-10 09:43:34 | 2026-12-10 09:52:08 | 08m34s | completed 13,500; not a preemption; teardown verified |
 
 ### Medium depth-family MHA12 resource closeout (2026-11-13)
 
@@ -3263,3 +3283,32 @@ controller was restored with fresh queue ages. No G6 state was used for G3.
 Source cleanup subsequently verified all three-region node/queue pairs absent.
 The retention-idle READY end is unknown and not included in native lease sums.
 Receipts and exact native leases are under the task's `wave3-launch/` folder.
+
+
+### DME v2 G3 ungated completed closeout (2026-12-10)
+
+`LoomFormerMediumDMEv2U8N8G3NoWriteGateFast` completed 13,500 at 2026-12-10T09:52:08Z.
+Native totals: 13 preemptions, 14 READY leases, 6h44m01s observed READY
+and 27h48m41s end-to-end assignment span. READY includes installation/restore;
+assignment stints include queueing. UTC endpoints for every native READY lease
+are in the globally ordered table above and the native text/JSON artifacts.
+The 15:35:07 UTC UC1a reclaim on Dec9 was correlated with G6 at 15:34:43;
+the 00:10:05 UTC EW4b reclaim on Dec10 was correlated with G6 at 00:10:06.
+
+Additional preparation-only observations outside the native counter:
+- UC1a node creation 20:23:13 UTC Dec9; terminal probe 20:26:44 still reported
+  node READY while queue SUSPENDING/stateInitiator=SERVICE; no resumed FIRST.
+- UC1a READY observed 23:10:36 UTC Dec9; terminal probe 23:12:13 reported
+  SERVICE suspension before resumed FIRST.
+Exact usable READY start/end/durations are unknown for these observations;
+they are not invented as exact leases or added to the native duration sum.
+
+The failed completed-G6 handoff canceled G3's old pending queues before its
+checkpoint was ready; source reclamation then forced original-name requeueing.
+The error and fallback are documented in the experiment note. No G6 state or
+physical resource was transferred. Subsequent G3 short leases made genuine
+checkpoint progress, and the run finished on its original v5p-16 identity.
+Standby policy: 50 steps/new CP/cap 600s initially; 500/new CP/cap 900s from
+2026-12-10T02:38:48Z, only for the two v2 ungated RUNs. Final six configured
+region node/queue queries are absent; CP/root cursor and TB sync are verified.
+The user's retained FLEX compiler and unrelated RUNs are untouched.

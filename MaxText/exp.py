@@ -24406,6 +24406,7 @@ class LoomFormerMedium2X(LoomFormerMedium):
     steps = 27000
     learning_rate_schedule_steps = 27000
     eval_interval = 0  # Evaluate the terminal checkpoint on fixed T4096 Pile.
+    compare_runs = ['LoomFormerMedium']
 
 
 class LoomFormerMediumP5M8x3C5(LoomFormerMedium):
@@ -24426,7 +24427,7 @@ class LoomFormerMediumP5M8x3C5(LoomFormerMedium):
     steps = 15600
     learning_rate_schedule_steps = 15600
     eval_interval = 0
-    compare_runs = ['LoomFormerMedium2X']
+    compare_runs = ['LoomFormerMedium2X', 'LoomFormerMedium']
 
 
 class LoomFormerMediumDME16G6(LoomFormerMedium):

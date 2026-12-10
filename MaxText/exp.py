@@ -24400,6 +24400,35 @@ class LoomFormerMedium(LoomArchitecture, SplashTunedBlocks1024, Llama2MediumProp
     compare_runs = ['BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedReadScaleInitOneMPreNormQKScaleTruePile']
 
 
+class LoomFormerMedium2X(LoomFormerMedium):
+    """Fresh 27k-step clean Medium control with the full 27k LR schedule."""
+    model_name = 'LoomFormerMedium2X'
+    steps = 27000
+    learning_rate_schedule_steps = 27000
+    eval_interval = 0  # Evaluate the terminal checkpoint on fixed T4096 Pile.
+
+
+class LoomFormerMediumP5M8x3C5(LoomFormerMedium):
+    """5 + 8x3 + 5 logical layers, with middle read/write rank-ups per pass."""
+    model_name = 'LoomFormerMediumP5M8x3C5'
+    loom_loop_repeats = 3
+    loom_loop_prelude = 5
+    loom_loop_middle = 8
+    loom_loop_untie_read = True
+    loom_loop_untie_write = True
+    loom_loop_boundary_gate = True
+    # Both W_w2 kernels add 4,194,304 params over the bias-only design.
+    # FFN repayment leaves 432,113,060 params (+832 vs Medium2X).
+    base_mlp_dim = 2312
+    loom_last_ffn_x_dim = 3708
+    # 1,633,849,472 leading forward FLOPs/token incl. LM head:
+    # equal budget implies 15,686.87 steps, rounded to checkpoint period 200.
+    steps = 15600
+    learning_rate_schedule_steps = 15600
+    eval_interval = 0
+    compare_runs = ['LoomFormerMedium2X']
+
+
 class LoomFormerMediumDME16G6(LoomFormerMedium):
     """Segment ROM:6 x [50432,16,75], independent q/k/v/o ports, shared xr.
 
@@ -24795,6 +24824,16 @@ class OverheadLoomFormerMediumSpeedProfile(_OverheadSpeedProfile, LoomFormerMedi
     model_name = 'OverheadLoomFormerMediumSpeedProfile'
     float32_logits = False
     record_training_health_metrics = True
+
+
+class LoomFormerMedium2XSpeedProfile(_OverheadSpeedProfile, LoomFormerMedium2X):
+    """100-step T4096 profile at the formal Medium2X batch and remat settings."""
+    model_name = 'LoomFormerMedium2XSpeedProfile'
+
+
+class LoomFormerMediumP5M8x3C5SpeedProfile(_OverheadSpeedProfile, LoomFormerMediumP5M8x3C5):
+    """100-step T4096 profile paired with LoomFormerMedium2XSpeedProfile."""
+    model_name = 'LoomFormerMediumP5M8x3C5SpeedProfile'
 
 
 class OverheadLoomFormerMediumRoPEOverwriteSpeedProfile(OverheadLoomFormerMediumSpeedProfile):

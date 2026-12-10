@@ -852,6 +852,13 @@ loom_embed_write_divisor: null
 loom_qk_scale_dim: 'head_dim' # 'head_dim' | 'qk_dim'
 loom_clone_vo_init: True
 loom_init_std: 0.006
+loom_loop_repeats: 1
+loom_loop_prelude: 0
+loom_loop_middle: 0
+loom_loop_untie_read: False
+loom_loop_untie_write: False
+loom_loop_boundary_gate: False
+loom_loop_anchor_init: 0.15
 loom_situ_beta1: 0.0
 loom_situ_beta2: 0.0
 loom_attention: 'splash' # 'splash' | 'dc_flash' | 'dc_ref'

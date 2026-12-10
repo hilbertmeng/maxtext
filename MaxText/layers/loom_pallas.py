@@ -1314,10 +1314,10 @@ def _fused_x_projections(x, params, paths, dtype, matmul_precision):
 
 
 def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
-                use_qk_norm: bool, logit_scale_dim: int, valid_shift_mask):
+                use_qk_norm: bool, logit_scale_dim: int, valid_shift_mask, pass_idx: int = 0):
   """Fused TPU Pallas execution path for `LoomMHA` and `LoomPythiaMHA`."""
   from flax import linen as nn
-  from layers.loomformer import mix_attention_outputs
+  from layers.loomformer import mix_attention_outputs, select_pass
   cfg, lc = mha.config, mha.loom_cfg
   b, t = x.shape[:2]
   n, d, d_k, r_dim = cfg.num_query_heads, cfg.head_dim, lc.loom_d_k, lc.loom_rope_dim
@@ -1331,7 +1331,13 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
   fuse_dc_dd = bool(share_xr_dc and lc.loom_dc_use_dd)
 
   fused = not mha.is_initializing()
+  read_passes = getattr(mha, "read_passes", 1)
   dc_args = None
+
+  def read_param(params, path):
+    value = nn.meta.unbox(_lookup_subtree(params, path))
+    return select_pass(value, read_passes, pass_idx)
+
   if fused:
     params = mha.variables["params"]
     proj_paths = (
@@ -1346,21 +1352,18 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
     qr, kr = raw[("W_q",)], raw[("W_k",)]
     xr = nn.gelu(raw[("W_r1",)])
 
-    def unbox(path):
-      return nn.meta.unbox(_lookup_subtree(params, path))
-
     dyn = {
-        a: raw[(f"read_{a}", "W_rg")] + jnp.asarray(unbox((f"read_{a}", "b_rg")), cfg.dtype)
+        a: raw[(f"read_{a}", "W_rg")] + jnp.asarray(read_param(params, (f"read_{a}", "b_rg")), cfg.dtype)
         for a in ("q", "k", "v", "o")
     }
     stat = {
         a: (1.1 / stat_init) * jax.nn.sigmoid(
-            raw[(f"read_{a}", "W_rg_bar")] + jnp.asarray(unbox((f"read_{a}", "b_rg_bar")), cfg.dtype)
+            raw[(f"read_{a}", "W_rg_bar")] + jnp.asarray(read_param(params, (f"read_{a}", "b_rg_bar")), cfg.dtype)
         )
         for a in ("q", "k", "v", "o")
     }
-    kernels = [jnp.asarray(unbox((f"read_{a}", "W_r2", "kernel")), cfg.dtype) for a in ("q", "k", "v", "o")]
-    biases = [jnp.asarray(unbox((f"read_{a}", "W_r2", "bias")), cfg.dtype) for a in ("q", "k", "v", "o")]
+    kernels = [jnp.asarray(read_param(params, (f"read_{a}", "W_r2", "kernel")), cfg.dtype) for a in ("q", "k", "v", "o")]
+    biases = [jnp.asarray(read_param(params, (f"read_{a}", "W_r2", "bias")), cfg.dtype) for a in ("q", "k", "v", "o")]
     ones_tok = jnp.ones((b, t, 1), xr.dtype)
     weight_up = jnp.concatenate((jnp.concatenate(kernels, axis=1), jnp.concatenate(biases, axis=0)[None]), axis=0)
     packed_qkvo = jnp.einsum(
@@ -1376,20 +1379,20 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
     q_key = jnp.zeros((b, t, n, d_k), cfg.dtype)
     k_key = q_key
     vo_key = jnp.zeros((b, t, 2 * n, d_k), cfg.dtype)
-    shift_logits = raw[("m_shift", "W_sg")].astype(F32) + jnp.asarray(unbox(("m_shift", "b_sg")), F32)
+    shift_logits = raw[("m_shift", "W_sg")].astype(F32) + jnp.asarray(read_param(params, ("m_shift", "b_sg")), F32)
   else:
     qr, kr = mha.W_q(x), mha.W_k(x)
     xr = nn.gelu(mha.W_r1(x))
     # Initialize `read_o` before `read_v` so `loom_clone_vo_init` can clone `read_o/W_r2`
-    o_key, o_dyn, o_stat = mha.read_o.raw_ports(x, xr)
-    v_key, v_dyn, v_stat = mha.read_v.raw_ports(x, xr)
-    q_key, q_dyn, q_stat = mha.read_q.raw_ports(x, xr)
-    k_key, k_dyn, k_stat = mha.read_k.raw_ports(x, xr)
+    o_key, o_dyn, o_stat = mha.read_o.raw_ports(x, xr, pass_idx)
+    v_key, v_dyn, v_stat = mha.read_v.raw_ports(x, xr, pass_idx)
+    q_key, q_dyn, q_stat = mha.read_q.raw_ports(x, xr, pass_idx)
+    k_key, k_dyn, k_stat = mha.read_k.raw_ports(x, xr, pass_idx)
     dyn = {"q": q_dyn, "k": k_dyn, "v": v_dyn, "o": o_dyn}
     stat = {"q": q_stat, "k": k_stat, "v": v_stat, "o": o_stat}
     vo_key = jnp.concatenate((v_key, o_key), axis=-2)
     packed_qkvo = None
-    shift_logits = mha.m_shift.logits(x)
+    shift_logits = mha.m_shift.logits(x, pass_idx)
     if use_dc:
       dc_args = mha.compute_dc_args(x, xr)
 
@@ -1412,11 +1415,11 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
     qk_norm_arg = (ss_q, ss_k, m_q, m_k, float(cfg.normalization_layer_epsilon))
     q_scale = 1.0
 
-  c_qk, c_vo = mha.c_qk[0], mha.c_vo[0]
-  q_bar_q = nn.meta.unbox(params["read_q"]["q_bar"])
-  q_bar_k = nn.meta.unbox(params["read_k"]["q_bar"])
-  q_bar_v = nn.meta.unbox(params["read_v"]["q_bar"])
-  q_bar_o = nn.meta.unbox(params["read_o"]["q_bar"])
+  c_qk = select_pass(mha.c_qk, read_passes, pass_idx)[0]
+  c_vo = select_pass(mha.c_vo, read_passes, pass_idx)[0]
+  q_bar_q, q_bar_k, q_bar_v, q_bar_o = (
+      read_param(params, (f"read_{arm}", "q_bar")) for arm in ("q", "k", "v", "o")
+  )
   sw = static_weight(
       (q_bar_q * c_qk.astype(q_bar_q.dtype)).T,
       (q_bar_k * c_qk.astype(q_bar_k.dtype)).T,
@@ -1480,8 +1483,8 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
     return dx, M_pass, None
   if fused:
     xw = nn.gelu(raw[("W_w1",)])
-    km_raw = mha.m_write.W_w2(xw)
-    wg_logits = raw[("m_write", "W_wg")] + jnp.asarray(nn.meta.unbox(params["m_write"]["b_wg"]), cfg.dtype)
+    km_raw = mha.m_write.project(xw, pass_idx)
+    wg_logits = raw[("m_write", "W_wg")] + mha.m_write.gate_bias(pass_idx)
     return dx, M_pass, (o, wg_logits, km_raw)
   xw = nn.gelu(mha.W_w1(x))
-  return dx, M_pass, mha.m_write.factors(o, x, xw)
+  return dx, M_pass, mha.m_write.factors(o, x, xw, pass_idx)

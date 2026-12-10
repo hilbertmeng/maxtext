@@ -24402,6 +24402,8 @@ class LoomFormerMedium(LoomArchitecture, SplashTunedBlocks1024, Llama2MediumProp
 
 class LoomFormerMedium2X(LoomFormerMedium):
     """Fresh 27k-step clean Medium control with the full 27k LR schedule."""
+    # code_commit: fc0a36f; v5p-16, UC1a primary / UE5a backup, startup .718 step/s.
+    # Launch audit against refactor-bam 23419cd7 found no later training infrastructure fixes.
     model_name = 'LoomFormerMedium2X'
     steps = 27000
     learning_rate_schedule_steps = 27000
@@ -24411,6 +24413,7 @@ class LoomFormerMedium2X(LoomFormerMedium):
 
 class LoomFormerMediumP5M8x3C5(LoomFormerMedium):
     """5 + 8x3 + 5 logical layers, with middle read/write rank-ups per pass."""
+    # code_commit: fc0a36f; paired v5p-16, UC1a primary / UE5a backup.
     model_name = 'LoomFormerMediumP5M8x3C5'
     loom_loop_repeats = 3
     loom_loop_prelude = 5

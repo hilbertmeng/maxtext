@@ -639,7 +639,6 @@ class DeepMatrixEmbedding(nn.Module):
 
   def __call__(self, input_ids: Array, x: Array, matrix=None,
                segment_ids=None, positions=None,
-               pre_uni: Optional[Array] = None,
                canon_triplets=None) -> Array:
     cfg, lc = self.config, self.loom_cfg
     eps = float(cfg.normalization_layer_epsilon)
@@ -651,12 +650,9 @@ class DeepMatrixEmbedding(nn.Module):
     else:
       parts = []
       if uni_slots > 0:
-        if pre_uni is not None:
-          parts.append(pre_uni)
-        else:
-          flat = jnp.take(jnp.asarray(self.embedding, cfg.dtype), input_ids, axis=0)
-          flat = nn.with_logical_constraint(flat, ("activation_embed_and_logits_batch", "activation_length", "activation_embed"))
-          parts.append(flat.reshape(input_ids.shape + (uni_slots, cfg.head_dim)))
+        flat = jnp.take(jnp.asarray(self.embedding, cfg.dtype), input_ids, axis=0)
+        flat = nn.with_logical_constraint(flat, ("activation_embed_and_logits_batch", "activation_length", "activation_embed"))
+        parts.append(flat.reshape(input_ids.shape + (uni_slots, cfg.head_dim)))
       if ng_slots > 0:
         if canon_triplets is not None:
           c0, c1, c2 = canon_triplets
@@ -1269,48 +1265,12 @@ class LoomDecoder(nn.Module):
             _dme_shifted_canon_ids(c0, 1, decoder_segment_ids, decoder_positions),
             _dme_shifted_canon_ids(c0, 2, decoder_segment_ids, decoder_positions),
         )
-      pre_uni = [None] * len(self.dme_banks)
-      uni_slots = lc.loom_dme_slots - lc.loom_dme_ngram_slots
-      uni_width = uni_slots * cfg.head_dim
-      if tier1 and not lc.loom_dme_fuse_tables and 0 < uni_width <= 600 and len(self.dme_banks) >= 2:
-        embed_axis = nn.logical_to_mesh_axes(("vocab", "embed"))[1]
-        if isinstance(embed_axis, tuple):
-          n_sh = math.prod(self.mesh.shape[a] for a in embed_axis if a in self.mesh.shape)
-        elif isinstance(embed_axis, str) and embed_axis in self.mesh.shape:
-          n_sh = self.mesh.shape[embed_axis]
-        else:
-          n_sh = 1
-        if uni_width % n_sh == 0:
-          sh_col = uni_width // n_sh
-          dec_params = self.variables["params"]
-          g_idx = 0
-          while g_idx + 1 < len(self.dme_banks):
-            w0 = jnp.asarray(nn.meta.unbox(dec_params[f"DMEEmbed_{g_idx}"]["embedding"]), cfg.dtype).reshape(cfg.vocab_size, n_sh, sh_col)
-            w1 = jnp.asarray(nn.meta.unbox(dec_params[f"DMEEmbed_{g_idx + 1}"]["embedding"]), cfg.dtype).reshape(cfg.vocab_size, n_sh, sh_col)
-            wp = jnp.concatenate((w0, w1), axis=-1).reshape(cfg.vocab_size, 2 * uni_width)
-            yp = jnp.take(wp, decoder_input_tokens, axis=0)
-            yp = nn.with_logical_constraint(yp, ("activation_embed_and_logits_batch", "activation_length", "activation_embed"))
-            yp = yp.reshape(decoder_input_tokens.shape + (n_sh, 2, sh_col))
-            pre_uni[g_idx] = yp[..., 0, :].reshape(decoder_input_tokens.shape + (uni_slots, cfg.head_dim))
-            pre_uni[g_idx + 1] = yp[..., 1, :].reshape(decoder_input_tokens.shape + (uni_slots, cfg.head_dim))
-            g_idx += 2
-      pre_E = None
-      if tier1 and not lc.loom_dme_write_gate:
-        # All segment ROMs are x-independent: evaluate upfront so collectives overlap across depth.
-        pre_E = [
-            bank(
-                decoder_input_tokens, carry[0], None if E_all is None else E_all[:, :, g],
-                segment_ids=decoder_segment_ids, positions=decoder_positions,
-                pre_uni=pre_uni[g], canon_triplets=canon_triplets,
-            )
-            for g, bank in enumerate(self.dme_banks)
-        ]
       for g, bank in enumerate(self.dme_banks):
-        # Context and lookup are computed once, before this segment's scan.
-        E = pre_E[g] if pre_E is not None else bank(
+        # Context and lookup are computed once at segment entry so collectives overlap across depth.
+        E = bank(
             decoder_input_tokens, carry[0], None if E_all is None else E_all[:, :, g],
             segment_ids=decoder_segment_ids, positions=decoder_positions,
-            pre_uni=pre_uni[g], canon_triplets=canon_triplets,
+            canon_triplets=canon_triplets,
         )
         if bcast_rom:
           seg_args = (*bcast, E)

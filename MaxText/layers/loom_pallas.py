@@ -313,7 +313,6 @@ def _tm_read_kernel(n, qk_cols, eps, scale, q_scale, gated, ch, shifted=False, q
       (xq_ref, xk_ref, inv_ref), refs = refs[4:7], refs[3:]
     xt_scr, y_scr = refs[4:6]
     col_scr = refs[6] if qk_norm else None
-    ext_scr = refs[6 + int(bool(qk_norm))] if rom else None
     t, _, kdim = m_ref.shape
     cdim = rq.shape[0]
     np_ = rq.shape[1]                 # heads, optionally padded to a multiple of 8 by the wrapper
@@ -325,6 +324,7 @@ def _tm_read_kernel(n, qk_cols, eps, scale, q_scale, gated, ch, shifted=False, q
       osc, rs = _tm_split_scale(os_ref, r, const_rows)
       g = g if rs is None else g * rs
     _tm_fill_keys(rq, rk, rr, inv, g, st_ref[...].astype(F32), sg, xt_scr, om, osc)
+    ecdim = 0
     if rom:
       ecdim = ek_ref.shape[0]
       ess = None
@@ -338,29 +338,29 @@ def _tm_read_kernel(n, qk_cols, eps, scale, q_scale, gated, ch, shifted=False, q
       esg = eg_all[1]
       est = est_ref[...].astype(F32)
       egi = eg * einv
-      ecp = ext_scr.shape[0] // t
+      cp_x = xt_scr.shape[0] // t
       for c in range(ecdim):
         eslab = egi * ek_ref[c].astype(F32) + est[:, c:c + 1] * esg
-        ext_scr[pl.ds(c, t, stride=ecp), :] = _to_tokens(eslab)
+        xt_scr[pl.ds(cdim + c, t, stride=cp_x), :] = _to_tokens(eslab)
+    total_c = cdim + ecdim
     for t0 in range(0, t, ch):
+      xt = _cchunk(xt_scr, t0, ch, total_c, t).astype(dt)
       if shifted or m_norm is not None:
         # Y_t = X_t M_read_t, M_read_t = M_t + g'(M_{t-1} - M_t) mixed on the VPU. Per-token gate
         # broadcasts beat a gate scratch here; the dot form (X_t g') M_{t-1} costs a second matmul.
         # M pre-norm then scales the mixed FP32 matrix by its own 1/RMS before the model-dtype cast.
-        xt = _cchunk(xt_scr, t0, ch, cdim, t).astype(dt)
         mt = m_ref[pl.ds(t0, ch)].astype(F32)
         mr = mt
         if shifted:
           mr = mt + _shift_gate(sh_ref, t0, ch, kdim) * (_prev_from(m_ref, mh_ref, t0, mt) - mt)
         if m_norm is not None:
           mr = mr * _m_inv_rms(mr, m_norm)
-        y = _bdot(xt, mr.astype(dt), 1, 1)
+        m_blk = mr.astype(dt)
       else:
-        xt = _cchunk(xt_scr, t0, ch, cdim, t).astype(dt)
-        y = _bdot(xt, m_ref[pl.ds(t0, ch)], 1, 1)
+        m_blk = m_ref[pl.ds(t0, ch)]
       if rom:
-        ext = _cchunk(ext_scr, t0, ch, ecdim, t).astype(dt)
-        y = y + _bdot(ext, e_ref[pl.ds(t0, ch)], 1, 1)
+        m_blk = jnp.concatenate((m_blk, e_ref[pl.ds(t0, ch)]), axis=1)
+      y = _bdot(xt, m_blk, 1, 1)
       _scatter(y_scr, t0, y, t)     # Y_t [R, K] -> rows r*T + t
     lane = jax.lax.broadcasted_iota(jnp.int32, (t, kdim), 1)
     zstd = jnp.zeros((qk_cols, t), F32)
@@ -459,8 +459,8 @@ def _tm_read_backward_kernel(n, qk_cols, eps, scale, q_scale, gated, ch, pass_m,
     xm_scr = refs[idx] if masked else None
     idx += int(masked)
     if rom:
-      ext_scr, dext_scr, edkey_scr = refs[idx:idx + 3]
-      idx += 3
+      edkey_scr = refs[idx]
+      idx += 1
     dos_scr = refs[idx] if (scaled and const_rows < os_ref.shape[0]) else None
     t, _, kdim = m_ref.shape
     cdim = rq.shape[0]
@@ -475,6 +475,7 @@ def _tm_read_backward_kernel(n, qk_cols, eps, scale, q_scale, gated, ch, pass_m,
       osc, rs = _tm_split_scale(os_ref, r, const_rows)
     g_key = g if rs is None else g * rs      # effective gate of the dynamic key
     _tm_fill_keys(rq, rk, rr, inv, g_key, st, sg, xt_scr, om, osc)
+    ecdim = 0
     if rom:
       ecdim = ek_ref.shape[0]
       ess = None
@@ -488,10 +489,10 @@ def _tm_read_backward_kernel(n, qk_cols, eps, scale, q_scale, gated, ch, pass_m,
       esg = eg_all[1]
       est = est_ref[...].astype(F32)
       egi = eg * einv
-      ecp = ext_scr.shape[0] // t
+      cp_x = xt_scr.shape[0] // t
       for c in range(ecdim):
         eslab = egi * ek_ref[c].astype(F32) + est[:, c:c + 1] * esg
-        ext_scr[pl.ds(c, t, stride=ecp), :] = _to_tokens(eslab)
+        xt_scr[pl.ds(cdim + c, t, stride=cp_x), :] = _to_tokens(eslab)
       esgt = _to_tokens(esg)
       dest = jnp.zeros((ecdim, r), F32)
     if masked:        # token-major O multiplier rows t*C + c, so the per-token dX picks it up
@@ -566,24 +567,26 @@ def _tm_read_backward_kernel(n, qk_cols, eps, scale, q_scale, gated, ch, pass_m,
       def _():
         carry_scr[...] = jnp.zeros(carry_scr.shape, F32)
       nxt = carry_scr[...]
+    total_c = cdim + ecdim
     for t0 in (range(0, t, ch)[::-1] if shifted else range(0, t, ch)):
       dy = _gather(dy_scr, t0, ch, t).astype(dt)
+      xt_all = _cchunk(xt_scr, t0, ch, total_c, t).astype(dt)
+      xt = xt_all[:, :cdim] if rom else xt_all
       if shifted:
         # dX = M_read dY^T, dM_read = X^T dY; dM_t = (1-g'_t) dM_read_t + g'_{t+1} dM_read_{t+1};
         # dg' = sum_k dM_read (M_{t-1} - M_t), reduced over K in registers and stored at lane t.
         # The gate comes from a per-tile scratch (used twice per token); chunks run backwards so
         # g'_{t+1} dM_read_{t+1} carries into the chunk before.
-        xt = _cchunk(xt_scr, t0, ch, cdim, t).astype(dt)
         mt = m_ref[pl.ds(t0, ch)].astype(F32)
         d = _prev_from(m_ref, mh_ref, t0, mt) - mt
         gk = _cchunk(gb_scr, t0, ch, cdim, t)
         mr = mt + gk * d
         if m_norm is not None:     # dM_read through the per-token pre-norm of the mixed matrix
           s = _m_inv_rms(mr, m_norm)
-          dxt = _bdot((mr * s).astype(dt), dy, 2, 2)                      # [ch, C, R]
+          m_blk = (mr * s).astype(dt)
           dmr = _m_norm_backward(mr, s, _bdot(xt, dy, 2, 1))              # [ch, C, K]
         else:
-          dxt = _bdot(mr.astype(dt), dy, 2, 2)                            # [ch, C, R]
+          m_blk = mr.astype(dt)
           dmr = _bdot(xt, dy, 2, 1)                                       # [ch, C, K]
         col = jnp.sum(dmr * d, axis=-1, keepdims=True)
         for i in range(ch):
@@ -593,32 +596,33 @@ def _tm_read_backward_kernel(n, qk_cols, eps, scale, q_scale, gated, ch, pass_m,
         dmv = dmr - e + jnp.concatenate((e[1:], tail), axis=0)
         nxt = e[:1]
       elif m_norm is not None:
-        xt = _cchunk(xt_scr, t0, ch, cdim, t).astype(dt)
         mt = m_ref[pl.ds(t0, ch)].astype(F32)
         s = _m_inv_rms(mt, m_norm)
-        dxt = _bdot((mt * s).astype(dt), dy, 2, 2)                        # [ch, C, R]
+        m_blk = (mt * s).astype(dt)
         dmv = _m_norm_backward(mt, s, _bdot(xt, dy, 2, 1))                # [ch, C, K]
       else:
-        xt = _cchunk(xt_scr, t0, ch, cdim, t).astype(dt)
-        dxt = _bdot(m_ref[pl.ds(t0, ch)], dy, 2, 2)                       # [ch, C, R]
+        m_blk = m_ref[pl.ds(t0, ch)]
         dmv = _bdot(xt, dy, 2, 1)                                         # [ch, C, K]
+      if rom:
+        m_blk = jnp.concatenate((m_blk, e_ref[pl.ds(t0, ch)]), axis=1)
+        de_ref[pl.ds(t0, ch)] = _bdot(xt_all[:, cdim:], dy, 2, 1).astype(de_ref.dtype)
+      dxt_all = _bdot(m_blk, dy, 2, 2)                                    # [ch, C (+Ce), R]
+      dxt = dxt_all[:, :cdim] if rom else dxt_all
       if masked:      # d(pre-multiplier X) = multiplier * dX: static weight, gates and keys all see it
         dxt = dxt * _cchunk(xm_scr, t0, ch, cdim, t)
+      if rom:
+        dext = dxt_all[:, cdim:]
+        dest = dest + jnp.sum(dext * esgt[t0:t0 + ch][:, None, :], axis=0)
+        dxt_store = jnp.concatenate((dxt, dext), axis=1)
+      else:
+        dxt_store = dxt
       cp = dxt_scr.shape[0] // t
-      dxt_rows = dxt if cp == cdim else jnp.concatenate((dxt, jnp.zeros((ch, cp - cdim, r), F32)), axis=1)
+      dxt_rows = dxt_store if cp == total_c else jnp.concatenate((dxt_store, jnp.zeros((ch, cp - total_c, r), F32)), axis=1)
       dxt_scr[pl.ds(t0 * cp, ch * cp), :] = dxt_rows.reshape(ch * cp, r)
       dst = dst + jnp.sum(dxt * sgt[t0:t0 + ch][:, None, :] if gated else dxt, axis=0)
       if pass_m:
         dmv = dmv + gp_ref[pl.ds(t0, ch)].astype(F32)
       dm_ref[pl.ds(t0, ch)] = dmv.astype(dm_ref.dtype)
-      if rom:
-        ext = _cchunk(ext_scr, t0, ch, ecdim, t).astype(dt)
-        dext = _bdot(e_ref[pl.ds(t0, ch)], dy, 2, 2)
-        de_ref[pl.ds(t0, ch)] = _bdot(ext, dy, 2, 1).astype(de_ref.dtype)
-        ecp_d = dext_scr.shape[0] // t
-        dext_rows = dext if ecp_d == ecdim else jnp.concatenate((dext, jnp.zeros((ch, ecp_d - ecdim, r), F32)), axis=1)
-        dext_scr[pl.ds(t0 * ecp_d, ch * ecp_d), :] = dext_rows.reshape(ch * ecp_d, r)
-        dest = dest + jnp.sum(dext * esgt[t0:t0 + ch][:, None, :], axis=0)
     dst_ref[...] = dst
     if carry:
       carry_scr[...] = nxt
@@ -663,9 +667,9 @@ def _tm_read_backward_kernel(n, qk_cols, eps, scale, q_scale, gated, ch, pass_m,
       egacc = jnp.zeros((r, t), F32)
       esacc = jnp.zeros((r, t), F32)
       euacc = jnp.zeros((r, t), F32)
-      ecp_d = dext_scr.shape[0] // t
+      cp_d = dxt_scr.shape[0] // t
       for c in range(ecdim):
-        edx = _from_tokens(dext_scr[pl.ds(c, t, stride=ecp_d), :])
+        edx = _from_tokens(dxt_scr[pl.ds(cdim + c, t, stride=cp_d), :])
         erows = ek_ref[c].astype(F32)
         esacc = esacc + edx * est[:, c:c + 1]
         egacc = egacc + edx * erows
@@ -795,8 +799,7 @@ def _tm_read_forward_call(args, opts, sh=None, om=None, os=None, qn=None, rm=Non
   inputs = (*args, *(() if sh is None else (sh, m)), *(() if om is None else (om,)),
             *(() if os is None else (os,)), *(() if qn is None else qn), *(() if rm is None else rm))
   scratch = lambda cp: ([pltpu.VMEM((cp * tile, r), F32), pltpu.VMEM((tile * r, kdim), F32)]
-                        + ([pltpu.VMEM((tile, r // 4), F32)] if qk_norm else [])
-                        + ([pltpu.VMEM((_cpad(ecdim, cp != _cpad(cdim)) * tile, r), F32)] if rm is not None else []))
+                        + ([pltpu.VMEM((tile, r // 4), F32)] if qk_norm else []))
   vmem = lambda cp: (_vmem_bytes(in_specs, inputs, []) + _vmem_bytes(out_specs, out_shape, scratch(cp)))
   return pl.pallas_call(
       _tm_read_kernel(n, opts['qk_cols'], opts['read_epsilon'], opts['key_scale'], opts['q_scale'],
@@ -807,7 +810,7 @@ def _tm_read_forward_call(args, opts, sh=None, om=None, os=None, qn=None, rm=Non
       in_specs=in_specs,
       out_specs=out_specs,
       out_shape=out_shape,
-      scratch_shapes=scratch(_stride(cdim, opts, vmem)),
+      scratch_shapes=scratch(_stride(cdim + ecdim, opts, vmem)),
       interpret=opts['interpret'], compiler_params=_params(('parallel', 'parallel'), opts['vmem_mib']),
       name='loom_core_read')(*inputs)
 
@@ -948,15 +951,13 @@ def _tm_read_backward_call(args, cts, opts, sh=None, om=None, os=None, qn=None, 
     if om is not None:
       s += [pltpu.VMEM((tile * cp, r), F32)]          # token-major O multiplier rows
     if rm is not None:
-      ecp = _cpad(ecdim, cp != _cpad(cdim))
-      s += [pltpu.VMEM((ecp * tile, r), F32), pltpu.VMEM((tile * ecp, r), F32),
-            pltpu.VMEM((ecdim, r, tile), F32)]
+      s += [pltpu.VMEM((ecdim, r, tile), F32)]
     if per_c_rows:
       s += [pltpu.VMEM((cdim * per_c_rows, tile), F32)]   # per-c scale gradient terms, T-minor
     return s
   inputs = (*args, *extra, *cts, *qn_res)
   vmem = lambda cp: _vmem_bytes(in_specs, inputs, []) + _vmem_bytes(out_specs, out_shape, scratch(cp))
-  scratch_shapes = scratch(_stride(cdim, opts, vmem))
+  scratch_shapes = scratch(_stride(cdim + ecdim, opts, vmem))
   if carry:
     in_specs = [_reverse_tiles(s, t // tile) for s in in_specs]
     out_specs = [_reverse_tiles(s, t // tile) for s in out_specs]
@@ -1515,17 +1516,26 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
       if E is None:
         raise ValueError("DME-enabled Pallas wrapper requires its segment ROM")
       d_e = lc.loom_dme_slots
-      ram_w = jnp.concatenate((jnp.concatenate(kernels, axis=1), jnp.concatenate(biases, axis=0)[None]), axis=0).reshape(xr_aug.shape[-1], 4 * n * d_k)
       e_kernels = [jnp.asarray(unbox((f"dme_read_{a}", "W_r2", "kernel")), cfg.dtype) for a in ("q", "k", "v", "o")]
       e_biases = [jnp.asarray(unbox((f"dme_read_{a}", "W_r2", "bias")), cfg.dtype) for a in ("q", "k", "v", "o")]
-      rom_w = jnp.concatenate((jnp.concatenate(e_kernels, axis=1), jnp.concatenate(e_biases, axis=0)[None]), axis=0).reshape(xr_aug.shape[-1], 4 * n * d_e)
-      all_up = jnp.einsum(
-          "btm,mf->btf", xr_aug, jnp.concatenate((ram_w, rom_w), axis=1),
-          precision=jax.lax.Precision(cfg.matmul_precision),
-      )
-      ram_flat, rom_flat = all_up[..., : 4 * n * d_k], all_up[..., 4 * n * d_k :]
-      packed_qkvo = jnp.transpose(ram_flat.reshape(b, t, 4 * n, d_k), (0, 3, 2, 1))
-      e_packed_qkvo = jnp.transpose(rom_flat.reshape(b, t, 4 * n, d_e), (0, 3, 2, 1))
+      if getattr(lc, "loom_dme_legacy_tier0", False):
+        ram_w = jnp.concatenate((jnp.concatenate(kernels, axis=1), jnp.concatenate(biases, axis=0)[None]), axis=0).reshape(xr_aug.shape[-1], 4 * n * d_k)
+        rom_w = jnp.concatenate((jnp.concatenate(e_kernels, axis=1), jnp.concatenate(e_biases, axis=0)[None]), axis=0).reshape(xr_aug.shape[-1], 4 * n * d_e)
+        all_up = jnp.einsum(
+            "btm,mf->btf", xr_aug, jnp.concatenate((ram_w, rom_w), axis=1),
+            precision=jax.lax.Precision(cfg.matmul_precision),
+        )
+        ram_flat, rom_flat = all_up[..., : 4 * n * d_k], all_up[..., 4 * n * d_k :]
+        packed_qkvo = jnp.transpose(ram_flat.reshape(b, t, 4 * n, d_k), (0, 3, 2, 1))
+        e_packed_qkvo = jnp.transpose(rom_flat.reshape(b, t, 4 * n, d_e), (0, 3, 2, 1))
+      else:
+        ram_w = jnp.swapaxes(jnp.concatenate((jnp.concatenate(kernels, axis=1), jnp.concatenate(biases, axis=0)[None]), axis=0), 1, 2)
+        rom_w = jnp.swapaxes(jnp.concatenate((jnp.concatenate(e_kernels, axis=1), jnp.concatenate(e_biases, axis=0)[None]), axis=0), 1, 2)
+        all_qkvo = jnp.einsum(
+            "btm,mck->bckt", xr_aug, jnp.concatenate((ram_w, rom_w), axis=1),
+            precision=jax.lax.Precision(cfg.matmul_precision),
+        )
+        packed_qkvo, e_packed_qkvo = all_qkvo[:, :d_k], all_qkvo[:, d_k:]
       e_dyn = jnp.concatenate([
           raw[(f"dme_read_{a}", "W_rg")] + jnp.asarray(unbox((f"dme_read_{a}", "b_rg")), cfg.dtype)
           for a in ("q", "k", "v", "o")

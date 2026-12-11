@@ -12,6 +12,7 @@ Subscript notation used in `einsum` / shape comments:
 
 from __future__ import annotations
 
+from functools import partial
 import dataclasses
 import math
 import os
@@ -62,6 +63,7 @@ class LoomConfig:
   loom_dme_pallas_read: bool = False
   loom_dme_fused_ram_rom: bool = False
   loom_dme_broadcast_rom: bool = False
+  loom_dme_legacy_tier0: bool = False
   loom_dme_write_gate: bool = True
   loom_dme_ngram_slots: int = 0
   loom_dme_ngram_vocab_mult: int = 2
@@ -134,7 +136,7 @@ class LoomConfig:
     if any(type(v) is not bool for v in (self.loom_dme_fuse_projections, self.loom_dme_fuse_tables,
                                        self.loom_dme_legacy_projection_layout, self.loom_dme_pallas_read,
                                        self.loom_dme_fused_ram_rom, self.loom_dme_broadcast_rom,
-                                       self.loom_dme_write_gate)):
+                                       self.loom_dme_legacy_tier0, self.loom_dme_write_gate)):
       raise ValueError("DME fusion switches must be bool")
     if self.loom_dme_enabled:
       if self.loom_dme_pallas_read and not self.loom_dme_fuse_projections:
@@ -190,10 +192,30 @@ def rms_norm_unit(x: Array, eps: float) -> Array:
   return (f * lax.rsqrt(jnp.mean(jnp.square(f), axis=-1, keepdims=True) + eps)).astype(x.dtype)
 
 
+@partial(jax.custom_vjp, nondiff_argnums=(1,))
 def m_norm(M: Array, eps: float) -> Array:
   """Whole-matrix RMSNorm over `(-2, -1) = (k, d)` of `M` `[b, t, k, d]` (Paper Eq. 7)."""
   f = M.astype(jnp.float32)
   return (f * lax.rsqrt(jnp.mean(jnp.square(f), axis=(-2, -1), keepdims=True) + eps)).astype(M.dtype)
+
+
+def _m_norm_fwd(M: Array, eps: float):
+  f = M.astype(jnp.float32)
+  s = lax.rsqrt(jnp.mean(jnp.square(f), axis=(-2, -1), keepdims=True) + eps)
+  y = (f * s).astype(M.dtype)
+  # Save (y, s) rather than raw M: y aliases the output and s is 1/(k*d) the size of M.
+  return y, (y, s)
+
+
+def _m_norm_bwd(eps: float, res, g: Array):
+  del eps
+  y, s = res
+  yf, gf = y.astype(jnp.float32), g.astype(jnp.float32)
+  gy = jnp.mean(gf * yf, axis=(-2, -1), keepdims=True)
+  return ((s * (gf - yf * gy)).astype(y.dtype),)
+
+
+m_norm.defvjp(_m_norm_fwd, _m_norm_bwd)
 
 
 def m_shift_valid_mask(shape, segment_ids=None, positions=None) -> Array:
@@ -616,7 +638,9 @@ class DeepMatrixEmbedding(nn.Module):
                             (lc.loom_dme_slots,), cfg.weight_dtype)
 
   def __call__(self, input_ids: Array, x: Array, matrix=None,
-               segment_ids=None, positions=None) -> Array:
+               segment_ids=None, positions=None,
+               pre_uni: Optional[Array] = None,
+               canon_triplets=None) -> Array:
     cfg, lc = self.config, self.loom_cfg
     eps = float(cfg.normalization_layer_epsilon)
     uni_slots = lc.loom_dme_slots - lc.loom_dme_ngram_slots
@@ -627,13 +651,19 @@ class DeepMatrixEmbedding(nn.Module):
     else:
       parts = []
       if uni_slots > 0:
-        flat = jnp.take(jnp.asarray(self.embedding, cfg.dtype), input_ids, axis=0)
-        flat = nn.with_logical_constraint(flat, ("activation_embed_and_logits_batch", "activation_length", "activation_embed"))
-        parts.append(flat.reshape(input_ids.shape + (uni_slots, cfg.head_dim)))
+        if pre_uni is not None:
+          parts.append(pre_uni)
+        else:
+          flat = jnp.take(jnp.asarray(self.embedding, cfg.dtype), input_ids, axis=0)
+          flat = nn.with_logical_constraint(flat, ("activation_embed_and_logits_batch", "activation_length", "activation_embed"))
+          parts.append(flat.reshape(input_ids.shape + (uni_slots, cfg.head_dim)))
       if ng_slots > 0:
-        c0 = self._canon_table[input_ids] if self._canon_table is not None else input_ids.astype(jnp.uint32)
-        c1 = _dme_shifted_canon_ids(c0, 1, segment_ids, positions)
-        c2 = _dme_shifted_canon_ids(c0, 2, segment_ids, positions)
+        if canon_triplets is not None:
+          c0, c1, c2 = canon_triplets
+        else:
+          c0 = self._canon_table[input_ids] if self._canon_table is not None else input_ids.astype(jnp.uint32)
+          c1 = _dme_shifted_canon_ids(c0, 1, segment_ids, positions)
+          c2 = _dme_shifted_canon_ids(c0, 2, segment_ids, positions)
         h_bi = (((c0 * self._bi_mult[0]) ^ (c1 * self._bi_mult[1])) % jnp.uint32(self._bi_prime)).astype(jnp.int32)
         h_tri = (((c0 * self._tri_mult[0]) ^ (c1 * self._tri_mult[1]) ^ (c2 * self._tri_mult[2]))
                  % jnp.uint32(self._tri_prime)).astype(jnp.int32)
@@ -1224,15 +1254,63 @@ class LoomDecoder(nn.Module):
     del model_mode
     bcast = (decoder_segment_ids, decoder_positions, deterministic)
     if self.loom_cfg.loom_dme_enabled:
+      lc = self.loom_cfg
       # One lookup outside every layer/remat/segment loop. Context gating still
       # happens only at each segment entry using its then-current residual.
-      E_all = self.dme_embedding(decoder_input_tokens) if self.loom_cfg.loom_dme_fuse_tables else None
-      bcast_rom = self.loom_cfg.loom_dme_broadcast_rom
+      E_all = self.dme_embedding(decoder_input_tokens) if lc.loom_dme_fuse_tables else None
+      bcast_rom = lc.loom_dme_broadcast_rom
+      tier1 = not lc.loom_dme_legacy_tier0 and not self.is_initializing()
+      canon_triplets = None
+      if tier1 and lc.loom_dme_ngram_slots > 0 and not lc.loom_dme_fuse_tables:
+        ct = self.dme_banks[0]._canon_table
+        c0 = ct[decoder_input_tokens] if ct is not None else decoder_input_tokens.astype(jnp.uint32)
+        canon_triplets = (
+            c0,
+            _dme_shifted_canon_ids(c0, 1, decoder_segment_ids, decoder_positions),
+            _dme_shifted_canon_ids(c0, 2, decoder_segment_ids, decoder_positions),
+        )
+      pre_uni = [None] * len(self.dme_banks)
+      uni_slots = lc.loom_dme_slots - lc.loom_dme_ngram_slots
+      uni_width = uni_slots * cfg.head_dim
+      if tier1 and not lc.loom_dme_fuse_tables and 0 < uni_width <= 600 and len(self.dme_banks) >= 2:
+        embed_axis = nn.logical_to_mesh_axes(("vocab", "embed"))[1]
+        if isinstance(embed_axis, tuple):
+          n_sh = math.prod(self.mesh.shape[a] for a in embed_axis if a in self.mesh.shape)
+        elif isinstance(embed_axis, str) and embed_axis in self.mesh.shape:
+          n_sh = self.mesh.shape[embed_axis]
+        else:
+          n_sh = 1
+        if uni_width % n_sh == 0:
+          sh_col = uni_width // n_sh
+          dec_params = self.variables["params"]
+          g_idx = 0
+          while g_idx + 1 < len(self.dme_banks):
+            w0 = jnp.asarray(nn.meta.unbox(dec_params[f"DMEEmbed_{g_idx}"]["embedding"]), cfg.dtype).reshape(cfg.vocab_size, n_sh, sh_col)
+            w1 = jnp.asarray(nn.meta.unbox(dec_params[f"DMEEmbed_{g_idx + 1}"]["embedding"]), cfg.dtype).reshape(cfg.vocab_size, n_sh, sh_col)
+            wp = jnp.concatenate((w0, w1), axis=-1).reshape(cfg.vocab_size, 2 * uni_width)
+            yp = jnp.take(wp, decoder_input_tokens, axis=0)
+            yp = nn.with_logical_constraint(yp, ("activation_embed_and_logits_batch", "activation_length", "activation_embed"))
+            yp = yp.reshape(decoder_input_tokens.shape + (n_sh, 2, sh_col))
+            pre_uni[g_idx] = yp[..., 0, :].reshape(decoder_input_tokens.shape + (uni_slots, cfg.head_dim))
+            pre_uni[g_idx + 1] = yp[..., 1, :].reshape(decoder_input_tokens.shape + (uni_slots, cfg.head_dim))
+            g_idx += 2
+      pre_E = None
+      if tier1 and not lc.loom_dme_write_gate:
+        # All segment ROMs are x-independent: evaluate upfront so collectives overlap across depth.
+        pre_E = [
+            bank(
+                decoder_input_tokens, carry[0], None if E_all is None else E_all[:, :, g],
+                segment_ids=decoder_segment_ids, positions=decoder_positions,
+                pre_uni=pre_uni[g], canon_triplets=canon_triplets,
+            )
+            for g, bank in enumerate(self.dme_banks)
+        ]
       for g, bank in enumerate(self.dme_banks):
         # Context and lookup are computed once, before this segment's scan.
-        E = bank(
+        E = pre_E[g] if pre_E is not None else bank(
             decoder_input_tokens, carry[0], None if E_all is None else E_all[:, :, g],
             segment_ids=decoder_segment_ids, positions=decoder_positions,
+            pre_uni=pre_uni[g], canon_triplets=canon_triplets,
         )
         if bcast_rom:
           seg_args = (*bcast, E)

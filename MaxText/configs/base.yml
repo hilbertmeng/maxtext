@@ -802,6 +802,7 @@ loom_dme_legacy_projection_layout: False
 loom_dme_pallas_read: False
 loom_dme_fused_ram_rom: False # Fuse RAM + ROM reads into one Pallas read kernel and one x/xr projection pair.
 loom_dme_broadcast_rom: False # Pass segment ROM E via nn.broadcast in scan instead of scan carry.
+loom_dme_legacy_tier0: False # Reproduce pre-Tier1 W_r2 layout and sequential per-bank lookup for paired timing controls.
 loom_dme_write_gate: True # Segment-entry contextual cosine write gate on segments g > 0.
 loom_dme_ngram_slots: 0 # DME v2: trailing ROM slots populated by canonical Bigram+Trigram multi-hash lookup.
 loom_dme_ngram_vocab_mult: 2 # Base prime hash-table size multiplier relative to vocab_size per N-gram order.

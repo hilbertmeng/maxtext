@@ -259,6 +259,46 @@ class DMEFastAndV2Test(unittest.TestCase):
         tbl_wd = [v for p, v in wd.items() if is_tbl("/".join(p))]
         self.assertTrue(tbl_wd and all(v == cfg.adam_weight_decay for v in tbl_wd))
 
+  def test_tier1_vs_tier0_v2_nowritegate_parity(self):
+    """Verify Tier-1 (single-bdot Pallas + mck->bckt W_r2 + paired Unigram + hoisted NoWriteGate + custom_vjp m_norm) matches pure JAX & Tier-0."""
+    orig_read, orig_write = lp.read, lp.write
+    args = [
+        "base_num_decoder_layers=6",
+        "loom_dme_groups=6",
+        "loom_dme_slots=8",
+        "loom_dme_ngram_slots=4",
+        "loom_dme_ngram_vocab_mult=2",
+        "loom_dme_write_gate=False",
+        "dtype=float32",
+    ]
+    ref_cfg = self.cfg(*args)
+    t0_cfg = self.cfg(*args, "loom_pallas=True", "loom_dme_fuse_projections=True",
+                      "loom_dme_fused_ram_rom=True", "loom_dme_broadcast_rom=True", "loom_dme_legacy_tier0=True")
+    t1_cfg = self.cfg(*args, "loom_pallas=True", "loom_dme_fuse_projections=True",
+                      "loom_dme_fused_ram_rom=True", "loom_dme_broadcast_rom=True", "loom_dme_legacy_tier0=False")
+    ref_mdl, mesh = _make_model_and_mesh(ref_cfg)
+    t0_mdl, _ = _make_model_and_mesh(t0_cfg)
+    t1_mdl, _ = _make_model_and_mesh(t1_cfg)
+    tok, pos, seg = self.batch()
+    with mesh, part.axis_rules(ref_cfg.logical_axis_rules):
+      v0 = ref_mdl.init(jax.random.PRNGKey(0), tok, pos, tok, jnp.ones_like(tok), seg, enable_dropout=False)
+      p0 = max_utils.unbox_logicallypartioned(v0["params"])
+      def loss_fn(mdl, p):
+        return jnp.mean(mdl.apply({"params": p}, tok, pos, tok, jnp.ones_like(tok), seg, enable_dropout=False)[0])
+      l_ref, g_ref = jax.jit(jax.value_and_grad(lambda p: loss_fn(ref_mdl, p)))(p0)
+      with (
+          mock.patch.object(lf, "is_tpu_target", return_value=True),
+          mock.patch.object(lp, "read", side_effect=lambda *a, **kw: orig_read(*a, **kw, interpret=True)),
+          mock.patch.object(lp, "write", side_effect=lambda *a, **kw: orig_write(*a, **kw, interpret=True)),
+      ):
+        l_t0, g_t0 = jax.jit(jax.value_and_grad(lambda p: loss_fn(t0_mdl, p)))(p0)
+        l_t1, g_t1 = jax.jit(jax.value_and_grad(lambda p: loss_fn(t1_mdl, p)))(p0)
+      np.testing.assert_allclose(l_t1, l_ref, rtol=1e-5, atol=2e-6)
+      np.testing.assert_allclose(l_t1, l_t0, rtol=1e-6, atol=1e-6)
+      for (path, a), b, c in zip(jax.tree.leaves_with_path(g_ref), jax.tree.leaves(g_t0), jax.tree.leaves(g_t1)):
+        np.testing.assert_allclose(c, a, rtol=8e-4, atol=4e-6, err_msg=jax.tree_util.keystr(path))
+        np.testing.assert_allclose(c, b, rtol=1e-5, atol=1e-6, err_msg=jax.tree_util.keystr(path))
+
 
 if __name__ == "__main__":
   unittest.main()

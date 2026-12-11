@@ -23844,6 +23844,31 @@ class LoomDMEProfileFastG3v2(TrainStepProfile, LoomFormerMediumDMEv2U8N8G3Fast):
     compare_runs = []
 
 
+class LoomDMEProfileFastG6v2NoWriteGateTier0(TrainStepProfile, LoomFormerMediumDMEv2U8N8G6NoWriteGateFast):
+    """Pre-Tier1 W_r2 & lookup control for LoomFormerMediumDMEv2U8N8G6NoWriteGateFast on v5p-8."""
+    model_name = 'LoomDMEProfileFastG6v2NoWriteGateTier0'
+    steps = 13500
+    learning_rate_schedule_steps = 13500
+    record_training_health_metrics = True
+    record_internal_nn_metrics = False
+    loom_replicate_rank_up = 'true'
+    loom_dme_legacy_tier0 = True
+    eval_interval = 0
+    compare_runs = []
+
+
+class LoomDMEProfileFastG6v2NoWriteGate(TrainStepProfile, LoomFormerMediumDMEv2U8N8G6NoWriteGateFast):
+    """Tier-1 optimized v5p-8 XPlane speed-profile arm for LoomFormerMediumDMEv2U8N8G6NoWriteGateFast."""
+    model_name = 'LoomDMEProfileFastG6v2NoWriteGate'
+    steps = 13500
+    learning_rate_schedule_steps = 13500
+    record_training_health_metrics = True
+    record_internal_nn_metrics = False
+    loom_replicate_rank_up = 'true'
+    eval_interval = 0
+    compare_runs = []
+
+
 class LoomFormerMediumMHAHeadGate(LoomFormerMedium):
     """Query-dependent per-head sigmoid on context output, before the localO sum.
 

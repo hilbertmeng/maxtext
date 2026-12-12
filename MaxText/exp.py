@@ -14795,6 +14795,13 @@ class MuddLlama2MediumPropHeadPostOPallasTruePile(MuddLlama2MediumPropHeadPostOT
                     'MuddLlama2MediumPropRouterFixedPostNormTruePile']
 
 
+class MuddLlama2MediumPropHeadPostOPallasFullBatchTruePile(MuddLlama2MediumPropHeadPostOPallasTruePile):
+    """Full microbatch feasibility probe with the same optimizer-update batch."""
+    model_name = 'MuddLlama2MediumPropHeadPostOPallasFullBatchTruePile'
+    per_device_batch_size = 16.0
+    gradient_accumulation_steps = 1
+
+
 class MuddLlama2MediumPropL27AttentionMLP1to2PrePostNormTruePile(
     MuddLlama2MediumPropL27AttentionMLP1to2TruePile):
     """Native Mudd pre/post norms on the width-scaled 27-layer depth control.

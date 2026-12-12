@@ -40,12 +40,14 @@ def _forward_kernel(count, heads, routes, *refs):
   source_refs = refs[:count]
   gate_ref, out_ref = refs[count:]
   tokens = gate_ref.shape[0]
-  gates = gate_ref[...].reshape(tokens, count, routes, heads).astype(jnp.float32)
+  gates = gate_ref[...].astype(jnp.float32)
   sums = [jnp.zeros((tokens, out_ref.shape[-1]), jnp.float32) for _ in range(routes)]
   for j, source_ref in enumerate(source_refs):
     source = source_ref[...].astype(jnp.float32)
+    source_gates = jax.lax.slice_in_dim(gates, j, j + 1, axis=1).reshape(tokens, routes * heads)
     for c in range(routes):
-      sums[c] += jnp.sum(source * gates[:, j, c, :, None], axis=1)
+      gate = jax.lax.slice_in_dim(source_gates, c * heads, (c + 1) * heads, axis=1)
+      sums[c] += jnp.sum(source * gate[..., None], axis=1)
   out_ref[...] = jnp.stack(sums, axis=1).astype(out_ref.dtype)
 
 
@@ -56,20 +58,22 @@ def _backward_kernel(count, heads, routes, *refs):
   outputs = refs[2 * count + 2:-1]
   dgate_ref = refs[-1]
   tokens = gate_ref.shape[0]
-  gates = gate_ref[...].reshape(tokens, count, routes, heads).astype(jnp.float32)
+  gates = gate_ref[...].astype(jnp.float32)
   dout = dout_ref[...].astype(jnp.float32)
   gate_grads = []
   for j, (source_ref, previous_ref, out_ref) in enumerate(zip(sources, previous, outputs)):
     source = source_ref[...].astype(jnp.float32)
     contribution = jnp.zeros_like(source)
     per_route = []
+    source_gates = jax.lax.slice_in_dim(gates, j, j + 1, axis=1).reshape(tokens, routes * heads)
     for c in range(routes):
-      adjoint = dout[:, c, None, :]
-      contribution += gates[:, j, c, :, None] * adjoint
+      adjoint = jax.lax.slice_in_dim(dout, c, c + 1, axis=1)
+      gate = jax.lax.slice_in_dim(source_gates, c * heads, (c + 1) * heads, axis=1)
+      contribution += gate[..., None] * adjoint
       per_route.append(jnp.sum(source * adjoint, axis=-1))
     # Match the source dtype's accumulation in the unfused VJP.
     out_ref[...] = previous_ref[...] + contribution.astype(out_ref.dtype)
-    gate_grads.append(jnp.stack(per_route, axis=1))
+    gate_grads.append(jnp.concatenate(per_route, axis=1))
   dgate_ref[...] = jnp.stack(gate_grads, axis=1).reshape(dgate_ref.shape).astype(dgate_ref.dtype)
 
 

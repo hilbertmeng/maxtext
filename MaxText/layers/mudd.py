@@ -227,6 +227,7 @@ class Compose(nn.Module):
             head_w, head_hids, head_slots,
             forward_tile=getattr(cfg, "mudd_head_forward_tile", 8),
             head_major=getattr(cfg, "mudd_head_history_head_major", False),
+            packed_gate_grad=getattr(cfg, "mudd_head_packed_gate_grad", False),
             interpret=cfg.mudd_head_pallas_interpret,
         )
         if cfg.remat_policy == "full_save_mudd_head_mix":

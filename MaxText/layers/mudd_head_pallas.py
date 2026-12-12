@@ -31,7 +31,7 @@ def _slot_bwd(_, cotangent):
 _gradient_slot.defvjp(_slot_fwd, _slot_bwd)
 
 
-def append(sources, slots, source, *, head_major=False):
+def append(sources, slots, source, *, head_major=False, row_major_slot=False):
   if head_major and source.shape[1] % 8 == 0:
     def pack(x):
       batch, length, heads, width = x.shape
@@ -39,7 +39,8 @@ def append(sources, slots, source, *, head_major=False):
       return (_row_major_local(tiled.swapaxes(2, 3)),)
 
     stored = _shard(pack, (source,), (0,), ((0, 5),))[0]
-    return (*sources, stored), (*slots, _gradient_slot(source))
+    slot_source = row_major(source) if row_major_slot else source
+    return (*sources, stored), (*slots, _gradient_slot(slot_source))
   source = row_major(source)
   return (*sources, source), (*slots, _gradient_slot(source))
 
@@ -62,7 +63,7 @@ def _forward_kernel(count, heads, routes, head_major, *refs):
   out_ref[...] = jnp.stack(sums, axis=1).astype(out_ref.dtype)
 
 
-def _backward_kernel(count, heads, routes, head_major, *refs):
+def _backward_kernel(count, heads, routes, head_major, packed_gate_grad, *refs):
   sources = refs[:count]
   previous = refs[count:2 * count]
   gate_ref, dout_ref = refs[2 * count:2 * count + 2]
@@ -82,15 +83,18 @@ def _backward_kernel(count, heads, routes, head_major, *refs):
       gate = jax.lax.slice_in_dim(source_gates, c * heads, (c + 1) * heads, axis=1)
       contribution += gate[..., None] * adjoint
       if head_major:
-        # The writer already packed the source. Only the small gate gradient
-        # transposes here. The source cotangent keeps its original layout.
-        per_route.append(jnp.sum(source * adjoint.reshape(1, tokens, -1), axis=-1).T)
+        gate_grad = jnp.sum(source * adjoint.reshape(1, tokens, -1), axis=-1)
+        per_route.append(gate_grad if packed_gate_grad else gate_grad.T)
       else:
         per_route.append(jnp.sum(source * adjoint, axis=-1))
     # Match the source dtype's accumulation in the unfused VJP.
     out_ref[...] = previous_ref[...] + contribution.astype(out_ref.dtype)
-    gate_grads.append(jnp.concatenate(per_route, axis=1))
-  dgate_ref[...] = jnp.stack(gate_grads, axis=1).reshape(dgate_ref.shape).astype(dgate_ref.dtype)
+    if packed_gate_grad:
+      gate_grads.append(jnp.stack(per_route))
+    else:
+      gate_grads.append(jnp.concatenate(per_route, axis=1))
+  source_axis = 0 if packed_gate_grad else 1
+  dgate_ref[...] = jnp.stack(gate_grads, axis=source_axis).reshape(dgate_ref.shape).astype(dgate_ref.dtype)
 
 
 def _specs(sources, gates, tile, head_major):
@@ -120,34 +124,46 @@ def _forward(sources, gates, tile, interpret, head_major):
   )(*sources, gates)
 
 
-def _backward(sources, slots, gates, dout, tile, interpret, head_major):
+def _backward(sources, slots, gates, dout, tile, interpret, head_major, packed_gate_grad):
   count = len(sources)
   heads, routes, row, source, gate, mix = _specs(sources, gates, tile, head_major)
+  blocks = gates.shape[0] // tile
+  if packed_gate_grad:
+    # Flatten [head, token] so the BF16 DMA window is contiguous and 128-wide.
+    dgate_spec = pl.BlockSpec((None, count, routes, heads * tile), lambda t: (t, 0, 0, 0))
+    dgate_shape = (blocks, count, routes, heads * tile)
+  else:
+    dgate_spec, dgate_shape = gate, gates.shape
   results = pl.pallas_call(
-      functools.partial(_backward_kernel, count, heads, routes, head_major),
-      grid=(gates.shape[0] // tile,),
-      in_specs=[source] * count + [row] * count + [gate, mix], out_specs=[row] * count + [gate],
-      out_shape=[jax.ShapeDtypeStruct(x.shape, x.dtype) for x in (*slots, gates)],
+      functools.partial(_backward_kernel, count, heads, routes, head_major, packed_gate_grad),
+      grid=(blocks,),
+      in_specs=[source] * count + [row] * count + [gate, mix], out_specs=[row] * count + [dgate_spec],
+      out_shape=[jax.ShapeDtypeStruct(x.shape, x.dtype) for x in slots]
+      + [jax.ShapeDtypeStruct(dgate_shape, gates.dtype)],
       compiler_params=_params(), interpret=interpret,
   )(*sources, *slots, gates, dout)
-  return tuple(results[:-1]), results[-1]
+  dgates = results[-1]
+  if packed_gate_grad:
+    dgates = dgates.reshape(blocks, count, routes, heads, tile).transpose(0, 4, 1, 2, 3)
+    dgates = dgates.reshape(gates.shape)
+  return tuple(results[:-1]), dgates
 
 
-@functools.partial(jax.custom_vjp, nondiff_argnums=(3, 4, 5, 6))
-def _read(sources, slots, gates, forward_tile, backward_tile, interpret, head_major):
+@functools.partial(jax.custom_vjp, nondiff_argnums=(3, 4, 5, 6, 7))
+def _read(sources, slots, gates, forward_tile, backward_tile, interpret, head_major, packed_gate_grad):
   return _forward(sources, gates, forward_tile, interpret, head_major), slots
 
 
-def _read_fwd(sources, slots, gates, forward_tile, backward_tile, interpret, head_major):
+def _read_fwd(sources, slots, gates, forward_tile, backward_tile, interpret, head_major, packed_gate_grad):
   return (_forward(sources, gates, forward_tile, interpret, head_major), slots), (sources, gates)
 
 
-def _read_bwd(forward_tile, backward_tile, interpret, head_major, residual, cotangents):
+def _read_bwd(forward_tile, backward_tile, interpret, head_major, packed_gate_grad, residual, cotangents):
   sources, gates = residual
   dout, dslots = cotangents
   dslots, dgates = _backward(
       sources, tuple(_row_major_local(x) for x in dslots), gates, _row_major_local(dout),
-      backward_tile, interpret, head_major,
+      backward_tile, interpret, head_major, packed_gate_grad,
   )
   # The slot's custom transpose returns the combined cotangent to the source.
   return None, dslots, dgates
@@ -156,7 +172,7 @@ def _read_bwd(forward_tile, backward_tile, interpret, head_major, residual, cota
 _read.defvjp(_read_fwd, _read_bwd)
 
 
-def read(weights, sources, slots, *, forward_tile=8, head_major=False, interpret=False):
+def read(weights, sources, slots, *, forward_tile=8, head_major=False, packed_gate_grad=False, interpret=False):
   """Read [batch, time, route, source, head] weights over raw [B,T,H,D] sources."""
   routes, count, heads = weights.shape[-3:]
   weights = jnp.moveaxis(weights, -3, -2)
@@ -174,6 +190,7 @@ def read(weights, sources, slots, *, forward_tile=8, head_major=False, interpret
     out, accumulators = _read(
         values, accumulators, _row_major_local(gates.reshape(tokens, count, routes * heads)),
         _tile(tokens, forward_tile), _tile(tokens, 8), interpret, head_major,
+        packed_gate_grad and head_major,
     )
     return (out.reshape(batch, length, routes, width), *(
         g.reshape(batch, length, heads, width) for g in accumulators))

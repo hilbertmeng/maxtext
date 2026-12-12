@@ -14774,6 +14774,15 @@ class MuddLlama2MediumPropPrePostNormTruePile(SplashTunedBlocks1024, MuddLlama2M
     compare_runs = ['MuddLlama2MediumPropTruePile']
 
 
+class MuddLlama2MediumPropHeadPostOTruePile(MuddLlama2MediumPropRouterFixedPostNormTruePile):
+    """Medium Mudd18 with individual post-O source heads in the native QKVM router."""
+    model_name = 'MuddLlama2MediumPropHeadPostOTruePile'
+    mudd_head_post_o = True
+    checkpoint_period = 200
+    compare_runs = ['MuddLlama2MediumPropRouterFixedPostNormTruePile',
+                    'MuddLlama2MediumPropTruePile', 'LoomFormerMedium']
+
+
 class MuddLlama2MediumPropL27AttentionMLP1to2PrePostNormTruePile(
     MuddLlama2MediumPropL27AttentionMLP1to2TruePile):
     """Native Mudd pre/post norms on the width-scaled 27-layer depth control.

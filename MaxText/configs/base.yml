@@ -656,6 +656,7 @@ dynamic_dense_hidden_round: True
 ddw_gen_pattern: 'q,k,v,m'
 ddw_gen_chunk_size: None
 mudd_prenorm: False
+mudd_head_post_o: False  # Route individual source heads after their original output projection.
 mudd_postnorm: False
 dynamic_mlp_dim: False # if true: [round( default_dim* (i/(num_layers-1) +0.5) / 128) * 128 for i in range(num_layers)]
 dynamic_dense_scale_dw: False

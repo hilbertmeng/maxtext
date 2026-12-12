@@ -125,11 +125,12 @@ class DenseGeneral(nn.Module):
   unpadded_input: int = 0
 
   @nn.compact
-  def __call__(self, inputs: Array) -> Array:
+  def __call__(self, inputs: Array, *, return_head_outputs: bool = False) -> Array | tuple[Array, Array]:
     """Applies a linear transformation to the inputs along multiple dimensions.
 
     Args:
       inputs: The nd-array to be transformed.
+      return_head_outputs: Also return the bias-free contribution of each head for an O projection.
 
     Returns:
       The transformed input.
@@ -182,7 +183,17 @@ class DenseGeneral(nn.Module):
       kernel = jnp.pad(kernel, pad_out)
 
     contract_ind = tuple(range(0, len(axis)))
-    output = compute_dot_general(inputs, kernel, axis, contract_ind)
+    if return_head_outputs:
+      if len(axis) != 2 or len(features) != 1 or self.quant:
+        raise ValueError("Per-head output requires an unquantized (head, head_dim) projection")
+      # Batched GEMM over heads. Sum before rounding so the residual keeps one output cast.
+      by_head = jnp.einsum(
+          "bthk,hkd->bthd", jnp.moveaxis(inputs, axis, (-2, -1)), kernel,
+          precision=lax.Precision(self.matmul_precision), preferred_element_type=jnp.float32,
+      )
+      output = by_head.sum(axis=-2).astype(self.dtype)
+    else:
+      output = compute_dot_general(inputs, kernel, axis, contract_ind)
 
     if self.use_bias:
       bias_axes, bias_shape = (
@@ -211,7 +222,7 @@ class DenseGeneral(nn.Module):
       if self.bias_norm:
         output = _convert_to_activation_function(self.bias_norm)(output)
       output += bias
-    return output
+    return (output, by_head.astype(self.dtype)) if return_head_outputs else output
 
 
 class DeepEmbedBlock(nn.Module):

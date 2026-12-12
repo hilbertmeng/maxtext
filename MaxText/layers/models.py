@@ -804,6 +804,14 @@ class Decoder(nn.Module):
       )(decoder_positions)
 
     hids = []
+    if cfg.mudd_head_post_o and (
+        not cfg.dense_conn or not cfg.mudd_in_layer or not getattr(cfg, "mudd_full_history", False)
+        or cfg.dynamic_dense_type != "qkvm" or cfg.mudd_prenorm or not cfg.mudd_postnorm
+        or cfg.bam_enabled or cfg.residual_connection != "none" or cfg.using_pipeline_parallelism
+        or cfg.scan_layers or cfg.partial_scan_layers or cfg.mtp_num_layers or cfg.me_nums
+        or cfg.decoder_block != "fusion"
+    ):
+      raise ValueError("Per-head post-O MUDD requires an unrolled MHA QKVM stack with full history and postnorm")
     if cfg.dense_conn and not cfg.mudd_in_layer:
       max_logging.log(f'Outside layers don\'t use remat', debug=cfg.debug)
       RemattedBlockLayers = self.decoder_layer * 2
@@ -1178,6 +1186,7 @@ class Decoder(nn.Module):
       else:
         swss = format_swss(sws_list)
         max_logging.log(f'swss: {len(swss)}-{swss}, num_decoder_layers: {cfg.num_decoder_layers}', debug=cfg.debug)
+        head_hids = ()
         if cfg.bam_enabled:
           M = self.initial_bam_matrix(y)
         else:
@@ -1201,8 +1210,11 @@ class Decoder(nn.Module):
               hids=hids,
               eos_sum=eos_sum,
               M_in=M,
+              **({"head_hids": head_hids} if cfg.mudd_head_post_o else {}),
           )
-          if cfg.bam_enabled:
+          if cfg.mudd_head_post_o:
+            y, hids, head_hids = out
+          elif cfg.bam_enabled:
             y, hids, M = out
           else:
             y, hids = out

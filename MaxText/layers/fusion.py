@@ -246,8 +246,13 @@ class SubDecoderLayer(nn.Module):
               **call_kwargs, M_in=M_in, is_global=is_global,
               layer_index=layer_index)
     else:
+      if cfg.mudd_head_post_o and self.layer_inx < cfg.num_decoder_layers - 1:
+        attention_lnx, head_output = attention_layer(**call_kwargs, return_head_outputs=True)
+        head_output = nn.with_logical_constraint(
+            head_output, ("activation_batch", "activation_norm_length", None, "activation_embed"))
+      else:
         attention_lnx = attention_layer(**call_kwargs)
-        M_out = M_in
+      M_out = M_in
 
     if cfg.record_internal_nn_metrics:
         attention_lnx_l2norm = jnp.sqrt(jnp.sum(jnp.square(attention_lnx)))
@@ -468,6 +473,8 @@ class SubDecoderLayer(nn.Module):
         layer_output,
         ("activation_batch", "activation_norm_length", "activation_embed"),
     )
+    if cfg.mudd_head_post_o and self.layer_inx < cfg.num_decoder_layers - 1:
+      return layer_output, M_out, head_output
     return layer_output, M_out
 
 
@@ -530,6 +537,7 @@ class FusionDecoderLayer(nn.Module):
       hids=None,
       M_in=None,
       layer_index=None,
+      head_hids=(),
   ):
     cfg = self.config
     scan_full_bam = (
@@ -580,9 +588,10 @@ class FusionDecoderLayer(nn.Module):
             layer_output=inputs, 
             hids=hids,
             lidx=self.layer_inx,
+            head_hids=head_hids,
           )
     # return's inputs length is 1
-    inputs, M_out = self.layer(
+    layer_result = self.layer(
         inputs,
         decoder_segment_ids,
         decoder_positions,
@@ -595,6 +604,9 @@ class FusionDecoderLayer(nn.Module):
         is_global=is_global,
         layer_index=layer_index,
     )
+    inputs, M_out = layer_result[:2]
+    if len(layer_result) == 3:
+      head_hids = head_hids + (layer_result[2],)
     max_logging.log(f'layer_inx: {self.layer_inx} break_layers: {self.break_layers}', debug=cfg.debug)
     full_history = cfg.dense_conn and cfg.get_keys().get('mudd_full_history', False)
     if full_history:
@@ -619,7 +631,7 @@ class FusionDecoderLayer(nn.Module):
       return carry, ()
     if cfg.bam_enabled:
       return inputs, hids, M_out
-    return inputs, hids
+    return (inputs, hids, head_hids) if cfg.mudd_head_post_o else (inputs, hids)
 
   def partial_scan_call(
       self,

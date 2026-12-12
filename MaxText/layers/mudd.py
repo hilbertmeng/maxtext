@@ -33,6 +33,18 @@ def wsum(w: jnp.ndarray, # CBTL1
   return out
 
 
+def mix_head_history(weights, history):
+  """Mix all four routes together, with one batched contraction per source layer."""
+  mixed = None
+  for index, heads in enumerate(history):
+    contribution = jnp.einsum(
+        "btch,bthd->btcd", weights[..., index, :], heads,
+        preferred_element_type=jnp.float32,
+    )
+    mixed = contribution if mixed is None else mixed + contribution
+  return mixed.astype(history[0].dtype)
+
+
 class Norm(nn.Module):
   config: Any
   mesh: Mesh
@@ -54,6 +66,7 @@ class Mlp(nn.Module):
   hids_length: int = None
   use_bias: bool = True
   C: int = 4
+  source_heads: int = 0
   force_router: bool = False  # Reuse the native controller at selective BAM sites.
   hidden_expand_override: Optional[int] = None
 
@@ -69,7 +82,12 @@ class Mlp(nn.Module):
     hids_length = self.hids_length
     C = self.C
     dw_shape = (C, hids_length) # lsp
-    self.dw_shape = dw_shape
+    # The first projection uses the original layer-only bottleneck.
+    head_slots = (hids_length - 1) * self.source_heads
+    self.dw_shape = (C, hids_length + head_slots)
+    self.head_slots = head_slots
+    if head_slots and cfg.mudd_use_scale:
+      raise ValueError("Per-head MUDD does not support learned tanh scales")
     # lsp
     dynamic_dense_hidden_expand = len(cfg.dynamic_dense_type) if hids_length == cfg.num_decoder_layers - 1 + cfg.mtp_num_layers else 1
     expands = cfg.get_keys().get('mudd_router_hidden_expand')
@@ -99,7 +117,7 @@ class Mlp(nn.Module):
     self.dense_activation = linears._convert_to_activation_function(cfg.dynamic_dense_act_cls)
     
     self.dense_proj2 = linears.DenseGeneral(
-                                    dw_shape if not cfg.mudd_use_muon else np.prod(dw_shape), 
+                                    self.dw_shape if not cfg.mudd_use_muon else np.prod(self.dw_shape),
                                     kernel_init=initializers.contant_dense_init(0.0), 
                                     kernel_axes=('kv', None, None) if not cfg.mudd_use_muon else ('kv', None), 
                                     use_bias=False, 
@@ -149,7 +167,10 @@ class Mlp(nn.Module):
         dyn_dense_kernel_out = jnp.tanh(dyn_dense_kernel_out) * self.mudd_scale.reshape(self.dw_shape)
        
       if self.use_bias:
-        dyn_dense_w = dyn_dense_kernel_out + self.dense_proj2_bias.astype(dyn_dense_kernel_out.dtype)
+        bias = self.dense_proj2_bias.astype(dyn_dense_kernel_out.dtype)
+        if self.head_slots:
+          bias = jnp.pad(bias, ((0, 0), (0, self.head_slots)))
+        dyn_dense_w = dyn_dense_kernel_out + bias
       else:
         dyn_dense_w = dyn_dense_kernel_out
 
@@ -171,6 +192,7 @@ class Compose(nn.Module):
       layer_output,
       hids,
       lidx=None, # if layer index is None, compose all layers
+      head_hids=(),
   ):
     cfg = self.config
     
@@ -179,11 +201,25 @@ class Compose(nn.Module):
     if not self.compose:
       return y, hids
 
+    source_heads = head_hids[0].shape[-2] if head_hids else 0
+    if head_hids and (len(head_hids) + 1 != len(hids) or cfg.mudd_prenorm or not cfg.mudd_postnorm):
+      raise ValueError("Per-head MUDD requires full history, raw writes, and postnorm")
     dyn_dense_w = Mlp(
         self.config, self.mesh, self.quant, len(hids), name='mlp', C=C,
+        source_heads=source_heads,
         force_router=self.force_router,
         hidden_expand_override=self.hidden_expand_override)(layer_output)
     
+    if head_hids:
+      layer_w = dyn_dense_w[..., :len(hids)]
+      head_w = dyn_dense_w[..., len(hids):].reshape(*layer_w.shape[:-1], len(head_hids), source_heads)
+      head_mix = mix_head_history(head_w, head_hids)
+      layer_mix = wsum(rearrange(layer_w, 'B T C L -> C B T L 1'), hids)
+      combined = layer_mix + jnp.moveaxis(head_mix, -2, 0)
+      post_norm = normalizations.get_rmsnorm(
+          "mudd_postnorm", cfg, scale_init=nn.initializers.constant(0.001), direct_scale=True)
+      return tuple(y + combined[c] for c in range(C - 1)) + (y + post_norm(combined[-1]),), hids
+
     if cfg.mudd_postnorm:
       post_norm = normalizations.get_rmsnorm("mudd_postnorm", cfg, scale_init=nn.initializers.constant(0.001), direct_scale=True)
       if C == 2:

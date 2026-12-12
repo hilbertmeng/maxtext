@@ -1296,9 +1296,11 @@ class Attention(nn.Module):
     gate = jax.nn.sigmoid(logits)[..., None].astype(out.dtype)
     return out * (jnp.swapaxes(gate, 1, 2) if head_major else gate)
 
-  def out_projection(self, output_dim: int, out: Array, axis=(-2, -1)) -> Array:
+  def out_projection(self, output_dim: int, out: Array, axis=(-2, -1), *, return_head_outputs=False):
     output_init = self.output_kernel_init or self.kernel_init
     if self.config.opt_type == 'muon':
+      if return_head_outputs:
+        raise ValueError("Per-head MUDD currently uses the DenseGeneral output projection")
       kernel_shape = (self.head_dim * self.num_query_heads, output_dim)
       kernel_in_axis = (0, )
       kernel_out_axis = (1, )
@@ -1328,7 +1330,7 @@ class Attention(nn.Module):
           use_bias=self.output_bias,
           quant=self.quant,
           matmul_precision=self.config.matmul_precision,
-      )(out)
+      )(out, return_head_outputs=return_head_outputs)
     return out_proj
 
   def apply_rotary_embedding(
@@ -1424,6 +1426,7 @@ class Attention(nn.Module):
       deterministic: bool = False,
       eos_sum: Array | None = None,
       deep_embedding: Array | None = None,
+      return_head_outputs: bool = False,
   ):
     """Applies Attention on the input data.
 
@@ -1576,9 +1579,12 @@ class Attention(nn.Module):
     out = nn.with_logical_constraint(out, self.head_major_axis_names if head_major else self.out_axis_names)
 
     # apply output projection,  output dim is set to the input dim.
-    out = self.out_projection(inputs_q.shape[-1], out, axis=(1, 3) if head_major else (-2, -1))
-    out = checkpoint_name(out, "out_proj")
-    return out
+    out = self.out_projection(inputs_q.shape[-1], out, axis=(1, 3) if head_major else (-2, -1),
+                              return_head_outputs=return_head_outputs)
+    if return_head_outputs:
+      output, by_head = out
+      return checkpoint_name(output, "out_proj"), by_head
+    return checkpoint_name(out, "out_proj")
 
 
 class MLA(Attention):

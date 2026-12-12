@@ -3,6 +3,7 @@ from typing import Any, Optional
 import numpy as np
 from flax import linen as nn
 import jax.numpy as jnp
+from jax.ad_checkpoint import checkpoint_name
 from jax.sharding import Mesh
 from einops import rearrange
 
@@ -220,6 +221,8 @@ class Compose(nn.Module):
         from layers import mudd_head_pallas
         head_mix, head_slots = mudd_head_pallas.read(
             head_w, head_hids, head_slots, interpret=cfg.mudd_head_pallas_interpret)
+        if cfg.remat_policy == "full_save_mudd_head_mix":
+          head_mix = checkpoint_name(head_mix, "mudd_head_mix")
       layer_mix = wsum(rearrange(layer_w, 'B T C L -> C B T L 1'), hids)
       combined = layer_mix + jnp.moveaxis(head_mix, -2, 0)
       post_norm = normalizations.get_rmsnorm(

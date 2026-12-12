@@ -148,6 +148,8 @@ def get_remat_policy(cfg):
       )
     elif cfg.remat_policy == "full_save_bam_read":   # full remat except the fused BAM read kernel's results
       policy = jax.checkpoint_policies.save_only_these_names("bam_read_out", "bam_read_y")
+    elif cfg.remat_policy == "full_save_mudd_head_mix":
+      policy = jax.checkpoint_policies.save_only_these_names("mudd_head_mix")
     elif cfg.remat_policy == "full_save_splash":   # full remat except Splash's named output/logsumexp residuals
       policy = jax.checkpoint_policies.save_only_these_names("bam_splash_residual")
     elif cfg.remat_policy == "minimal_save_bam_read":   # minimal plus the fused BAM read kernel's results

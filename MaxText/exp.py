@@ -14802,6 +14802,14 @@ class MuddLlama2MediumPropHeadPostOPallasFullBatchTruePile(MuddLlama2MediumPropH
     gradient_accumulation_steps = 1
 
 
+class MuddLlama2MediumPropHeadPostOPallasSaveMixTruePile(MuddLlama2MediumPropHeadPostOPallasTruePile):
+    """Keep the four mixed routes across remat for the same Medium head router."""
+    model_name = 'MuddLlama2MediumPropHeadPostOPallasSaveMixTruePile'
+    remat_policy = 'full_save_mudd_head_mix'
+    compare_runs = ['MuddLlama2MediumPropHeadPostOPallasTruePile',
+                    'MuddLlama2MediumPropHeadPostOTruePile']
+
+
 class MuddLlama2MediumPropL27AttentionMLP1to2PrePostNormTruePile(
     MuddLlama2MediumPropL27AttentionMLP1to2TruePile):
     """Native Mudd pre/post norms on the width-scaled 27-layer depth control.

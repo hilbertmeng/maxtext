@@ -197,12 +197,11 @@ class DenseGeneral(nn.Module):
 
       activations = jnp.moveaxis(inputs, axis, (-2, -1))
       if self.replicate_head_output_kernel:
-        from layers.attnres_pallas import _shard
-        # The compute copy is replicated only across the local sharding boundary.
-        # Autodiff reduces the replica cotangents back to the original parameter.
-        output, by_head = _shard(project_heads, (activations, kernel), (0, None), ((0, 3), (0, 4)))
-      else:
-        output, by_head = project_heads(activations, kernel)
+        # Force a single gather of the BF16 compute copy before the dot.
+        # Keep the dot global so its transpose reduces dW before the BF16 cast.
+        kernel = nn.with_logical_constraint(lax.optimization_barrier(kernel), (None, None, None))
+        activations = nn.with_logical_constraint(activations, ("activation_batch", None, None, None))
+      output, by_head = project_heads(activations, kernel)
     else:
       output = compute_dot_general(inputs, kernel, axis, contract_ind)
 

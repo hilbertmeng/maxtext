@@ -14806,6 +14806,7 @@ class MuddLlama2MediumPropHeadPostOPallasSaveMixTruePile(MuddLlama2MediumPropHea
     """Keep the four mixed routes across remat for the same Medium head router."""
     model_name = 'MuddLlama2MediumPropHeadPostOPallasSaveMixTruePile'
     remat_policy = 'full_save_mudd_head_mix'
+    steps = 32
     compare_runs = ['MuddLlama2MediumPropHeadPostOPallasTruePile',
                     'MuddLlama2MediumPropHeadPostOTruePile']
 

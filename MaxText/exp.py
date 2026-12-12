@@ -14823,6 +14823,12 @@ class MuddMediumHeadPostOReplicatedProfile(MuddMediumHeadPostOSaveMixProfile):
     mudd_head_replicated_out = True
 
 
+class MuddMediumHeadPostODeferredProfile(MuddMediumHeadPostOReplicatedProfile):
+    """Change only the placement of source-gradient accumulation."""
+    model_name = 'MuddMediumHeadPostODeferredProfile'
+    mudd_head_defer_source_grad = True
+
+
 class MuddMediumPostNormB8Profile(TrainStepProfile, MuddLlama2MediumPropRouterFixedPostNormTruePile):
     """Match the head-history profile's two-microbatch optimizer step."""
     model_name = 'MuddMediumPostNormB8Profile'

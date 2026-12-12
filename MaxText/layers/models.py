@@ -808,6 +808,12 @@ class Decoder(nn.Module):
     hids = []
     if cfg.mudd_head_pallas and not cfg.mudd_head_post_o:
       raise ValueError("The head-history Pallas path requires post-O head MUDD")
+    defer_head_grad = getattr(cfg, "mudd_head_defer_source_grad", False)
+    if defer_head_grad and (
+        not cfg.mudd_head_pallas
+        or any(layer not in cfg.compose_layers for layer in range(1, cfg.num_decoder_layers))
+    ):
+      raise ValueError("Deferred head gradients require Pallas and all history readers")
     if cfg.mudd_head_post_o and (
         not cfg.dense_conn or not cfg.mudd_in_layer or not getattr(cfg, "mudd_full_history", False)
         or cfg.dynamic_dense_type != "qkvm" or cfg.mudd_prenorm or not cfg.mudd_postnorm
@@ -1192,6 +1198,9 @@ class Decoder(nn.Module):
         max_logging.log(f'swss: {len(swss)}-{swss}, num_decoder_layers: {cfg.num_decoder_layers}', debug=cfg.debug)
         head_hids = ()
         head_slots = () if cfg.mudd_head_pallas else None
+        if defer_head_grad:
+          from layers import mudd_head_pallas
+          head_slots = mudd_head_pallas.reader_slots(y, cfg.num_query_heads, cfg.num_decoder_layers - 1)
         if cfg.bam_enabled:
           M = self.initial_bam_matrix(y)
         else:

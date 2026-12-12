@@ -615,7 +615,11 @@ class FusionDecoderLayer(nn.Module):
         head_hids = head_hids + (layer_result[2],)
       else:
         from layers import mudd_head_pallas
-        head_hids, head_slots = mudd_head_pallas.append(head_hids, head_slots, layer_result[2])
+        head_hids, head_slots = mudd_head_pallas.append(
+            head_hids, head_slots, layer_result[2],
+            defer=getattr(cfg, "mudd_head_defer_source_grad", False),
+            interpret=cfg.mudd_head_pallas_interpret,
+        )
     max_logging.log(f'layer_inx: {self.layer_inx} break_layers: {self.break_layers}', debug=cfg.debug)
     full_history = cfg.dense_conn and cfg.get_keys().get('mudd_full_history', False)
     if full_history:

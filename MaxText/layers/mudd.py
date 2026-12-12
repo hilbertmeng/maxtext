@@ -203,7 +203,11 @@ class Compose(nn.Module):
     if not self.compose:
       return (y, hids, head_slots) if head_slots is not None else (y, hids)
 
-    source_heads = head_hids[0].shape[-2] if head_hids else 0
+    source_heads = 0
+    if head_hids:
+      # Cotangent slots keep the logical [B,T,H,D] shape even when history is packed.
+      logical_heads = head_hids if head_slots is None else head_slots
+      source_heads = logical_heads[0].shape[-2]
     if head_hids and (len(head_hids) + 1 != len(hids) or cfg.mudd_prenorm or not cfg.mudd_postnorm):
       raise ValueError("Per-head MUDD requires full history, raw writes, and postnorm")
     dyn_dense_w = Mlp(

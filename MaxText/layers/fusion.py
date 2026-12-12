@@ -538,6 +538,7 @@ class FusionDecoderLayer(nn.Module):
       M_in=None,
       layer_index=None,
       head_hids=(),
+      head_slots=None,
   ):
     cfg = self.config
     scan_full_bam = (
@@ -579,7 +580,7 @@ class FusionDecoderLayer(nn.Module):
         inputs = [inputs] * len(cfg.dynamic_dense_type) # mtp
       else:
         # return's inputs length is 4
-        inputs, hids = mudd.Compose(
+        composed = mudd.Compose(
           cfg, self.mesh, self.quant, 
           name='compose',
           C=4,
@@ -589,7 +590,11 @@ class FusionDecoderLayer(nn.Module):
             hids=hids,
             lidx=self.layer_inx,
             head_hids=head_hids,
+            head_slots=head_slots,
           )
+        inputs, hids = composed[:2]
+        if head_slots is not None:
+          head_slots = composed[2]
     # return's inputs length is 1
     layer_result = self.layer(
         inputs,
@@ -606,7 +611,11 @@ class FusionDecoderLayer(nn.Module):
     )
     inputs, M_out = layer_result[:2]
     if len(layer_result) == 3:
-      head_hids = head_hids + (layer_result[2],)
+      if head_slots is None:
+        head_hids = head_hids + (layer_result[2],)
+      else:
+        from layers import mudd_head_pallas
+        head_hids, head_slots = mudd_head_pallas.append(head_hids, head_slots, layer_result[2])
     max_logging.log(f'layer_inx: {self.layer_inx} break_layers: {self.break_layers}', debug=cfg.debug)
     full_history = cfg.dense_conn and cfg.get_keys().get('mudd_full_history', False)
     if full_history:
@@ -631,6 +640,8 @@ class FusionDecoderLayer(nn.Module):
       return carry, ()
     if cfg.bam_enabled:
       return inputs, hids, M_out
+    if head_slots is not None:
+      return inputs, hids, head_hids, head_slots
     return (inputs, hids, head_hids) if cfg.mudd_head_post_o else (inputs, hids)
 
   def partial_scan_call(

@@ -804,6 +804,8 @@ class Decoder(nn.Module):
       )(decoder_positions)
 
     hids = []
+    if cfg.mudd_head_pallas and not cfg.mudd_head_post_o:
+      raise ValueError("The head-history Pallas path requires post-O head MUDD")
     if cfg.mudd_head_post_o and (
         not cfg.dense_conn or not cfg.mudd_in_layer or not getattr(cfg, "mudd_full_history", False)
         or cfg.dynamic_dense_type != "qkvm" or cfg.mudd_prenorm or not cfg.mudd_postnorm
@@ -1187,6 +1189,7 @@ class Decoder(nn.Module):
         swss = format_swss(sws_list)
         max_logging.log(f'swss: {len(swss)}-{swss}, num_decoder_layers: {cfg.num_decoder_layers}', debug=cfg.debug)
         head_hids = ()
+        head_slots = () if cfg.mudd_head_pallas else None
         if cfg.bam_enabled:
           M = self.initial_bam_matrix(y)
         else:
@@ -1210,9 +1213,11 @@ class Decoder(nn.Module):
               hids=hids,
               eos_sum=eos_sum,
               M_in=M,
-              **({"head_hids": head_hids} if cfg.mudd_head_post_o else {}),
+              **({"head_hids": head_hids, "head_slots": head_slots} if cfg.mudd_head_post_o else {}),
           )
-          if cfg.mudd_head_post_o:
+          if cfg.mudd_head_pallas:
+            y, hids, head_hids, head_slots = out
+          elif cfg.mudd_head_post_o:
             y, hids, head_hids = out
           elif cfg.bam_enabled:
             y, hids, M = out

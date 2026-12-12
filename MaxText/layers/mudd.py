@@ -193,13 +193,14 @@ class Compose(nn.Module):
       hids,
       lidx=None, # if layer index is None, compose all layers
       head_hids=(),
+      head_slots=None,
   ):
     cfg = self.config
     
     y = layer_output
     C = self.C
     if not self.compose:
-      return y, hids
+      return (y, hids, head_slots) if head_slots is not None else (y, hids)
 
     source_heads = head_hids[0].shape[-2] if head_hids else 0
     if head_hids and (len(head_hids) + 1 != len(hids) or cfg.mudd_prenorm or not cfg.mudd_postnorm):
@@ -213,12 +214,18 @@ class Compose(nn.Module):
     if head_hids:
       layer_w = dyn_dense_w[..., :len(hids)]
       head_w = dyn_dense_w[..., len(hids):].reshape(*layer_w.shape[:-1], len(head_hids), source_heads)
-      head_mix = mix_head_history(head_w, head_hids)
+      if head_slots is None:
+        head_mix = mix_head_history(head_w, head_hids)
+      else:
+        from layers import mudd_head_pallas
+        head_mix, head_slots = mudd_head_pallas.read(
+            head_w, head_hids, head_slots, interpret=cfg.mudd_head_pallas_interpret)
       layer_mix = wsum(rearrange(layer_w, 'B T C L -> C B T L 1'), hids)
       combined = layer_mix + jnp.moveaxis(head_mix, -2, 0)
       post_norm = normalizations.get_rmsnorm(
           "mudd_postnorm", cfg, scale_init=nn.initializers.constant(0.001), direct_scale=True)
-      return tuple(y + combined[c] for c in range(C - 1)) + (y + post_norm(combined[-1]),), hids
+      y = tuple(y + combined[c] for c in range(C - 1)) + (y + post_norm(combined[-1]),)
+      return (y, hids, head_slots) if head_slots is not None else (y, hids)
 
     if cfg.mudd_postnorm:
       post_norm = normalizations.get_rmsnorm("mudd_postnorm", cfg, scale_init=nn.initializers.constant(0.001), direct_scale=True)
@@ -239,4 +246,4 @@ class Compose(nn.Module):
         dyn_dense_w = rearrange(dyn_dense_w, 'B T C L -> C B T L 1', C=C)
         y = tuple([wsum(dyn_dense_w[cidx: cidx + 1], hids).squeeze(0) for cidx in range(C)])
         
-    return y, hids
+    return (y, hids, head_slots) if head_slots is not None else (y, hids)

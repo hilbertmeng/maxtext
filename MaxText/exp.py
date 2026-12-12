@@ -14787,6 +14787,14 @@ class MuddLlama2MediumPropHeadPostOTruePile(MuddLlama2MediumPropRouterFixedPostN
                     'MuddLlama2MediumPropTruePile', 'LoomFormerMedium']
 
 
+class MuddLlama2MediumPropHeadPostOPallasTruePile(MuddLlama2MediumPropHeadPostOTruePile):
+    """Same Medium head-routing recipe with a tiled forward and explicit source cotangents."""
+    model_name = 'MuddLlama2MediumPropHeadPostOPallasTruePile'
+    mudd_head_pallas = True
+    compare_runs = ['MuddLlama2MediumPropHeadPostOTruePile',
+                    'MuddLlama2MediumPropRouterFixedPostNormTruePile']
+
+
 class MuddLlama2MediumPropL27AttentionMLP1to2PrePostNormTruePile(
     MuddLlama2MediumPropL27AttentionMLP1to2TruePile):
     """Native Mudd pre/post norms on the width-scaled 27-layer depth control.

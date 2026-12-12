@@ -14823,6 +14823,21 @@ class MuddMediumHeadPostOReplicatedProfile(MuddMediumHeadPostOSaveMixProfile):
     mudd_head_replicated_out = True
 
 
+class MuddMediumHeadPostOForwardTile16Profile(MuddMediumHeadPostOReplicatedProfile):
+    model_name = 'MuddMediumHeadPostOForwardTile16Profile'
+    mudd_head_forward_tile = 16
+
+
+class MuddMediumHeadPostOForwardTile32Profile(MuddMediumHeadPostOReplicatedProfile):
+    model_name = 'MuddMediumHeadPostOForwardTile32Profile'
+    mudd_head_forward_tile = 32
+
+
+class MuddMediumHeadPostOHeadMajorProfile(MuddMediumHeadPostOReplicatedProfile):
+    model_name = 'MuddMediumHeadPostOHeadMajorProfile'
+    mudd_head_history_head_major = True
+
+
 class MuddMediumPostNormB8Profile(TrainStepProfile, MuddLlama2MediumPropRouterFixedPostNormTruePile):
     """Match the head-history profile's two-microbatch optimizer step."""
     model_name = 'MuddMediumPostNormB8Profile'

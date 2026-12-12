@@ -14811,6 +14811,27 @@ class MuddLlama2MediumPropHeadPostOPallasSaveMixTruePile(MuddLlama2MediumPropHea
                     'MuddLlama2MediumPropHeadPostOTruePile']
 
 
+class MuddMediumHeadPostOSaveMixProfile(TrainStepProfile, MuddLlama2MediumPropHeadPostOPallasSaveMixTruePile):
+    """Profile the complete post-O head history with the SaveMix remat policy."""
+    model_name = 'MuddMediumHeadPostOSaveMixProfile'
+    steps = 32
+
+
+class MuddMediumPostNormB8Profile(TrainStepProfile, MuddLlama2MediumPropRouterFixedPostNormTruePile):
+    """Match the head-history profile's two-microbatch optimizer step."""
+    model_name = 'MuddMediumPostNormB8Profile'
+    per_device_batch_size = 8.0
+    gradient_accumulation_steps = 2
+    steps = 32
+
+
+class MuddMediumPostNormB16Profile(MuddMediumPostNormB8Profile):
+    """Measure the same ordinary MUDD optimizer batch as one microbatch."""
+    model_name = 'MuddMediumPostNormB16Profile'
+    per_device_batch_size = 16.0
+    gradient_accumulation_steps = 1
+
+
 class MuddLlama2MediumPropL27AttentionMLP1to2PrePostNormTruePile(
     MuddLlama2MediumPropL27AttentionMLP1to2TruePile):
     """Native Mudd pre/post norms on the width-scaled 27-layer depth control.

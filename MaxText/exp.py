@@ -14817,6 +14817,12 @@ class MuddMediumHeadPostOSaveMixProfile(TrainStepProfile, MuddLlama2MediumPropHe
     steps = 32
 
 
+class MuddMediumHeadPostOReplicatedProfile(MuddMediumHeadPostOSaveMixProfile):
+    """Use a replicated compute copy of W_O inside the batch-local head projection."""
+    model_name = 'MuddMediumHeadPostOReplicatedProfile'
+    mudd_head_replicated_out = True
+
+
 class MuddMediumPostNormB8Profile(TrainStepProfile, MuddLlama2MediumPropRouterFixedPostNormTruePile):
     """Match the head-history profile's two-microbatch optimizer step."""
     model_name = 'MuddMediumPostNormB8Profile'

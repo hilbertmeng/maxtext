@@ -1330,6 +1330,7 @@ class Attention(nn.Module):
           use_bias=self.output_bias,
           quant=self.quant,
           matmul_precision=self.config.matmul_precision,
+          replicate_head_output_kernel=return_head_outputs and getattr(self.config, "mudd_head_replicated_out", False),
       )(out, return_head_outputs=return_head_outputs)
     return out_proj
 

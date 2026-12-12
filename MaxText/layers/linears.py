@@ -123,6 +123,7 @@ class DenseGeneral(nn.Module):
   kernel_gradient_scale: float = 1.0
   pad_features_to: int = 0
   unpadded_input: int = 0
+  replicate_head_output_kernel: bool = False
 
   @nn.compact
   def __call__(self, inputs: Array, *, return_head_outputs: bool = False) -> Array | tuple[Array, Array]:
@@ -186,12 +187,22 @@ class DenseGeneral(nn.Module):
     if return_head_outputs:
       if len(axis) != 2 or len(features) != 1 or self.quant:
         raise ValueError("Per-head output requires an unquantized (head, head_dim) projection")
-      # Batched GEMM over heads. Sum before rounding so the residual keeps one output cast.
-      by_head = jnp.einsum(
-          "bthk,hkd->bthd", jnp.moveaxis(inputs, axis, (-2, -1)), kernel,
-          precision=lax.Precision(self.matmul_precision), preferred_element_type=jnp.float32,
-      )
-      output = by_head.sum(axis=-2).astype(self.dtype)
+      def project_heads(activations, weight):
+        per_head = jnp.einsum(
+            "bthk,hkd->bthd", activations, weight,
+            precision=lax.Precision(self.matmul_precision), preferred_element_type=jnp.float32,
+        )
+        # Sum the original FP32 values before rounding the residual and the history.
+        return per_head.sum(axis=-2).astype(self.dtype), per_head.astype(self.dtype)
+
+      activations = jnp.moveaxis(inputs, axis, (-2, -1))
+      if self.replicate_head_output_kernel:
+        from layers.attnres_pallas import _shard
+        # The compute copy is replicated only across the local sharding boundary.
+        # Autodiff reduces the replica cotangents back to the original parameter.
+        output, by_head = _shard(project_heads, (activations, kernel), (0, None), ((0, 3), (0, 4)))
+      else:
+        output, by_head = project_heads(activations, kernel)
     else:
       output = compute_dot_general(inputs, kernel, axis, contract_ind)
 
@@ -222,7 +233,7 @@ class DenseGeneral(nn.Module):
       if self.bias_norm:
         output = _convert_to_activation_function(self.bias_norm)(output)
       output += bias
-    return (output, by_head.astype(self.dtype)) if return_head_outputs else output
+    return (output, by_head) if return_head_outputs else output
 
 
 class DeepEmbedBlock(nn.Module):

@@ -657,6 +657,7 @@ ddw_gen_pattern: 'q,k,v,m'
 ddw_gen_chunk_size: None
 mudd_prenorm: False
 mudd_head_post_o: False  # Route individual source heads after their original output projection.
+mudd_head_replicated_out: False  # Gather the compute kernel before the per-head O dot.
 mudd_head_pallas: False
 mudd_head_pallas_interpret: False
 mudd_postnorm: False

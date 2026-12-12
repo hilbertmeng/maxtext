@@ -14848,6 +14848,11 @@ class MuddMediumHeadPostORowMajorSlotProfile(MuddMediumHeadPostOPackedGateGradPr
     mudd_head_row_major_slot = True
 
 
+class MuddMediumHeadPostODirectHeadMajorProfile(MuddMediumHeadPostOHeadMajorProfile):
+    model_name = 'MuddMediumHeadPostODirectHeadMajorProfile'
+    mudd_head_direct_projection = True
+
+
 class MuddMediumPostNormB8Profile(TrainStepProfile, MuddLlama2MediumPropRouterFixedPostNormTruePile):
     """Match the head-history profile's two-microbatch optimizer step."""
     model_name = 'MuddMediumPostNormB8Profile'

@@ -248,8 +248,11 @@ class SubDecoderLayer(nn.Module):
     else:
       if cfg.mudd_head_post_o and self.layer_inx < cfg.num_decoder_layers - 1:
         attention_lnx, head_output = attention_layer(**call_kwargs, return_head_outputs=True)
+        head_axes = ("activation_batch", "activation_norm_length", None)
+        if head_output.ndim == 5:
+          head_axes += (None,)
         head_output = nn.with_logical_constraint(
-            head_output, ("activation_batch", "activation_norm_length", None, "activation_embed"))
+            head_output, (*head_axes, "activation_embed"))
       else:
         attention_lnx = attention_layer(**call_kwargs)
       M_out = M_in

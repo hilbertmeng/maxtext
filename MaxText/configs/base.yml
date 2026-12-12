@@ -664,6 +664,7 @@ mudd_head_forward_tile: 8
 mudd_head_history_head_major: False
 mudd_head_packed_gate_grad: False
 mudd_head_row_major_slot: False
+mudd_head_direct_projection: False
 mudd_postnorm: False
 dynamic_mlp_dim: False # if true: [round( default_dim* (i/(num_layers-1) +0.5) / 128) * 128 for i in range(num_layers)]
 dynamic_dense_scale_dw: False

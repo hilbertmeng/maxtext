@@ -124,6 +124,7 @@ class DenseGeneral(nn.Module):
   pad_features_to: int = 0
   unpadded_input: int = 0
   replicate_head_output_kernel: bool = False
+  pack_head_output: bool = False
 
   @nn.compact
   def __call__(self, inputs: Array, *, return_head_outputs: bool = False) -> Array | tuple[Array, Array]:
@@ -188,6 +189,15 @@ class DenseGeneral(nn.Module):
       if len(axis) != 2 or len(features) != 1 or self.quant:
         raise ValueError("Per-head output requires an unquantized (head, head_dim) projection")
       def project_heads(activations, weight):
+        if self.pack_head_output and activations.shape[1] % 8 == 0:
+          batch, length, heads, head_dim = activations.shape
+          tiles = activations.reshape(batch, length // 8, 8, heads, head_dim)
+          per_head = jnp.einsum(
+              "bpthk,hkd->bphtd", tiles, weight,
+              precision=lax.Precision(self.matmul_precision), preferred_element_type=jnp.float32,
+          )
+          residual = per_head.sum(axis=2).reshape(batch, length, per_head.shape[-1])
+          return residual.astype(self.dtype), per_head.astype(self.dtype)
         per_head = jnp.einsum(
             "bthk,hkd->bthd", activations, weight,
             precision=lax.Precision(self.matmul_precision), preferred_element_type=jnp.float32,

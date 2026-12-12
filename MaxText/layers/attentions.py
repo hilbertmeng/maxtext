@@ -1331,6 +1331,11 @@ class Attention(nn.Module):
           quant=self.quant,
           matmul_precision=self.config.matmul_precision,
           replicate_head_output_kernel=return_head_outputs and getattr(self.config, "mudd_head_replicated_out", False),
+          pack_head_output=(
+              return_head_outputs and getattr(self.config, "mudd_head_pallas", False)
+              and getattr(self.config, "mudd_head_history_head_major", False)
+              and getattr(self.config, "mudd_head_direct_projection", False)
+          ),
       )(out, return_head_outputs=return_head_outputs)
     return out_proj
 

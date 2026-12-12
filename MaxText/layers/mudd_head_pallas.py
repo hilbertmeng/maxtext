@@ -32,6 +32,14 @@ _gradient_slot.defvjp(_slot_fwd, _slot_bwd)
 
 
 def append(sources, slots, source, *, head_major=False, row_major_slot=False):
+  if source.ndim == 5:
+    # The O projection produced [B, block, H, tile, D] directly. Retain the
+    # logical slot shape for the original reverse accumulation and router.
+    batch, blocks, heads, tile, width = source.shape
+    slot_source = source.swapaxes(2, 3).reshape(batch, blocks * tile, heads, width)
+    if row_major_slot:
+      slot_source = row_major(slot_source)
+    return (*sources, row_major(source)), (*slots, _gradient_slot(slot_source))
   if head_major and source.shape[1] % 8 == 0:
     def pack(x):
       batch, length, heads, width = x.shape

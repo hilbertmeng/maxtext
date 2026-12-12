@@ -14879,6 +14879,18 @@ class MuddMediumHeadPostODirectSlotProfile(MuddMediumHeadPostODirectHeadMajorPro
     mudd_head_row_major_slot = True
 
 
+class MuddLlama2MediumPropHeadPostOSlotOnlyTruePile(MuddLlama2MediumPropHeadPostOPallasTruePile):
+    """Full-budget head-wise post-O mixing using the validated slot-only kernel."""
+    model_name = 'MuddLlama2MediumPropHeadPostOSlotOnlyTruePile'
+    remat_policy = 'full_save_mudd_head_mix'
+    mudd_head_replicated_out = True
+    mudd_head_history_head_major = True
+    mudd_head_row_major_slot = True
+    steps = 13500
+    force_final_checkpoint = True
+    compare_runs = ['MuddLlama2MediumPropRouterFixedPostNormTruePile', 'LoomFormerMedium']
+
+
 class MuddLlama2MediumPropL27AttentionMLP1to2PrePostNormTruePile(
     MuddLlama2MediumPropL27AttentionMLP1to2TruePile):
     """Native Mudd pre/post norms on the width-scaled 27-layer depth control.

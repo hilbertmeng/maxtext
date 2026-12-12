@@ -14778,6 +14778,10 @@ class MuddLlama2MediumPropHeadPostOTruePile(MuddLlama2MediumPropRouterFixedPostN
     """Medium Mudd18 with individual post-O source heads in the native QKVM router."""
     model_name = 'MuddLlama2MediumPropHeadPostOTruePile'
     mudd_head_post_o = True
+    # Keep 128 sequences per optimizer update on v5p-16. Split the head-history
+    # backward over two microbatches so the full sequence fits HBM.
+    per_device_batch_size = 8.0
+    gradient_accumulation_steps = 2
     checkpoint_period = 200
     compare_runs = ['MuddLlama2MediumPropRouterFixedPostNormTruePile',
                     'MuddLlama2MediumPropTruePile', 'LoomFormerMedium']

@@ -14868,6 +14868,17 @@ class MuddMediumPostNormB16Profile(MuddMediumPostNormB8Profile):
     gradient_accumulation_steps = 1
 
 
+class MuddMediumHeadPostOSlotOnlyProfile(MuddMediumHeadPostOHeadMajorProfile):
+    # Keep the gate-gradient order native to the reader.
+    model_name = 'MuddMediumHeadPostOSlotOnlyProfile'
+    mudd_head_row_major_slot = True
+
+
+class MuddMediumHeadPostODirectSlotProfile(MuddMediumHeadPostODirectHeadMajorProfile):
+    model_name = 'MuddMediumHeadPostODirectSlotProfile'
+    mudd_head_row_major_slot = True
+
+
 class MuddLlama2MediumPropL27AttentionMLP1to2PrePostNormTruePile(
     MuddLlama2MediumPropL27AttentionMLP1to2TruePile):
     """Native Mudd pre/post norms on the width-scaled 27-layer depth control.

@@ -806,6 +806,8 @@ class Decoder(nn.Module):
       )(decoder_positions)
 
     hids = []
+    if getattr(cfg, "mudd_head_local_o", False) and not cfg.mudd_head_post_o:
+      raise ValueError("MUDD local O requires post-O head history")
     if cfg.mudd_head_pallas and not cfg.mudd_head_post_o:
       raise ValueError("The head-history Pallas path requires post-O head MUDD")
     if cfg.mudd_head_post_o and (

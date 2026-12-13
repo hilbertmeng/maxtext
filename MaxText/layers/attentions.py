@@ -1433,6 +1433,7 @@ class Attention(nn.Module):
       eos_sum: Array | None = None,
       deep_embedding: Array | None = None,
       return_head_outputs: bool = False,
+      local_o: Array | None = None,
   ):
     """Applies Attention on the input data.
 
@@ -1582,6 +1583,11 @@ class Attention(nn.Module):
     out = self.attention_op(query, key, value, decoder_segment_ids, model_mode, inputs_q, inputs_kv, eos_sum=eos_sum)
 
     out = self.gate_mha_output(inputs_q, out, head_major=head_major)
+    if local_o is not None:
+      local_heads = local_o.reshape(*inputs_q.shape[:2], self.num_query_heads, self.head_dim)
+      if head_major:
+        local_heads = jnp.swapaxes(local_heads, 1, 2)
+      out = out + local_heads.astype(out.dtype)
     out = nn.with_logical_constraint(out, self.head_major_axis_names if head_major else self.out_axis_names)
 
     # apply output projection,  output dim is set to the input dim.

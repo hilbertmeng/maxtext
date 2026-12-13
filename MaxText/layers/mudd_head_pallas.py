@@ -1,6 +1,6 @@
 """Tiled post-O head history reads and source-gradient accumulation.
 
-Each decoder layer reads the same four dense MUDD routes. The history and its
+Each decoder layer reads the requested dense MUDD routes. The history and its
 cotangents use separate per-source buffers, with token/depth tiles held in VMEM
 only while multiplying by gates. In reverse, the read kernel adds directly to
 the cotangent from later readers before passing it back to the source writer.

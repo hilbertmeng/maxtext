@@ -123,6 +123,7 @@ class SubDecoderLayer(nn.Module):
             cfg, layer_index=2 * self.layer_inx, name='attn_connection')(residual_state)
         if passthrough:   # fused Pallas connector: the update consumes its state output
           residual_state, = passthrough
+    local_o = None
     if cfg.dense_conn and cfg.dynamic_dense_type == 'qkvm' and isinstance(inputs, tuple|list): # lsp
       if cfg.scan_use_mudd and len(inputs) == 2: # scan use mudd
         lnx = normalizations.get_rmsnorm("muddnorm", cfg)(inputs[0])
@@ -130,6 +131,8 @@ class SubDecoderLayer(nn.Module):
         inputs = inputs[1]
       else:
         lnx, *lnx_kv = self.mudd_qkvnorm(inputs[:3])
+        if getattr(cfg, "mudd_head_local_o", False) and len(inputs) == 5:
+          local_o = inputs[4]
         inputs = inputs[3]
     else:
       inputs = nn.with_logical_constraint(inputs, ("activation_batch", "activation_norm_length", "activation_embed"))
@@ -246,6 +249,8 @@ class SubDecoderLayer(nn.Module):
               **call_kwargs, M_in=M_in, is_global=is_global,
               layer_index=layer_index)
     else:
+      if local_o is not None:
+        call_kwargs["local_o"] = local_o
       if cfg.mudd_head_post_o and self.layer_inx < cfg.num_decoder_layers - 1:
         attention_lnx, head_output = attention_layer(**call_kwargs, return_head_outputs=True)
         head_axes = ("activation_batch", "activation_norm_length", None)
@@ -582,11 +587,11 @@ class FusionDecoderLayer(nn.Module):
       elif self.layer_inx == cfg.num_decoder_layers and not cfg.mtp_use_compose:
         inputs = [inputs] * len(cfg.dynamic_dense_type) # mtp
       else:
-        # return's inputs length is 4
         composed = mudd.Compose(
           cfg, self.mesh, self.quant, 
           name='compose',
           C=4,
+          local_o=getattr(cfg, "mudd_head_local_o", False),
           compose=True if self.layer_inx in cfg.compose_layers else False,
           )(
             layer_output=inputs, 

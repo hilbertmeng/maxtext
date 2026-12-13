@@ -14891,6 +14891,14 @@ class MuddLlama2MediumPropHeadPostOSlotOnlyTruePile(MuddLlama2MediumPropHeadPost
     compare_runs = ['MuddLlama2MediumPropRouterFixedPostNormTruePile', 'LoomFormerMedium']
 
 
+class MuddLlama2MediumPropHeadPostOLocalOTruePile(MuddLlama2MediumPropHeadPostOSlotOnlyTruePile):
+    """Add a fifth history read immediately before the current attention O projection."""
+    model_name = 'MuddLlama2MediumPropHeadPostOLocalOTruePile'
+    mudd_head_local_o = True
+    compare_runs = ['MuddLlama2MediumPropHeadPostOSlotOnlyTruePile',
+                    'MuddLlama2MediumPropRouterFixedPostNormTruePile', 'LoomFormerMedium']
+
+
 class MuddLlama2MediumPropL27AttentionMLP1to2PrePostNormTruePile(
     MuddLlama2MediumPropL27AttentionMLP1to2TruePile):
     """Native Mudd pre/post norms on the width-scaled 27-layer depth control.

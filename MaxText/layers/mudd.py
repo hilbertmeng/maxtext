@@ -35,7 +35,7 @@ def wsum(w: jnp.ndarray, # CBTL1
 
 
 def mix_head_history(weights, history):
-  """Mix all four routes together, with one batched contraction per source layer."""
+  """Mix the routes with one batched contraction per source layer."""
   mixed = None
   for index, heads in enumerate(history):
     contribution = jnp.einsum(
@@ -70,6 +70,7 @@ class Mlp(nn.Module):
   source_heads: int = 0
   force_router: bool = False  # Reuse the native controller at selective BAM sites.
   hidden_expand_override: Optional[int] = None
+  extra_routes: int = 0
 
   def setup(self):
     cfg = self.config
@@ -85,7 +86,7 @@ class Mlp(nn.Module):
     dw_shape = (C, hids_length) # lsp
     # The first projection uses the original layer-only bottleneck.
     head_slots = (hids_length - 1) * self.source_heads
-    self.dw_shape = (C, hids_length + head_slots)
+    self.dw_shape = (C + self.extra_routes, hids_length + head_slots)
     self.head_slots = head_slots
     if head_slots and cfg.mudd_use_scale:
       raise ValueError("Per-head MUDD does not support learned tanh scales")
@@ -127,7 +128,7 @@ class Mlp(nn.Module):
     if self.use_bias:
       self.dense2_bias_init_value = 0.0 if cfg.mudd_postnorm else 1.0
       init_v = jnp.array([0] * (dw_shape[1] - 1) + [self.dense2_bias_init_value]).astype(cfg.weight_dtype)
-      init_v = init_v[None].repeat(C, 0)
+      init_v = init_v[None].repeat(C + self.extra_routes, 0)
       self.dense_proj2_bias = self.param(f"dense_proj2.bias", init_fn=lambda rng: init_v)
     
     if cfg.mudd_use_scale:
@@ -186,6 +187,7 @@ class Compose(nn.Module):
   compose: bool = False
   force_router: bool = False
   hidden_expand_override: Optional[int] = None
+  local_o: bool = False
     
   @nn.compact
   def __call__(
@@ -212,7 +214,7 @@ class Compose(nn.Module):
       raise ValueError("Per-head MUDD requires full history, raw writes, and postnorm")
     dyn_dense_w = Mlp(
         self.config, self.mesh, self.quant, len(hids), name='mlp', C=C,
-        source_heads=source_heads,
+        source_heads=source_heads, extra_routes=int(self.local_o),
         force_router=self.force_router,
         hidden_expand_override=self.hidden_expand_override)(layer_output)
     
@@ -236,7 +238,9 @@ class Compose(nn.Module):
       combined = layer_mix + jnp.moveaxis(head_mix, -2, 0)
       post_norm = normalizations.get_rmsnorm(
           "mudd_postnorm", cfg, scale_init=nn.initializers.constant(0.001), direct_scale=True)
-      y = tuple(y + combined[c] for c in range(C - 1)) + (y + post_norm(combined[-1]),)
+      y = tuple(y + combined[c] for c in range(C - 1)) + (y + post_norm(combined[C - 1]),)
+      if self.local_o:
+        y += (combined[C],)
       return (y, hids, head_slots) if head_slots is not None else (y, hids)
 
     if cfg.mudd_postnorm:

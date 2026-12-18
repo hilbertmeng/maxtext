@@ -20,6 +20,7 @@ import train
 
 
 LOOP_EXP = "LoomFormerMediumP5M8x3C5"
+WRITE_V_NORM_EXP = "LoomFormerMediumP5M8x3C5WriteVNorm"
 SMALL_LOOP = [
     f"exp_name={LOOP_EXP}",
     "base_emb_dim=128", "base_num_query_heads=4", "base_num_kv_heads=4", "head_dim=32",
@@ -55,11 +56,15 @@ class LoomLoopTest(unittest.TestCase):
     (Path(self.tmp) / "loom_merge_test").mkdir()
 
   def test_formal_parameter_budget_and_weight_decay(self):
-    for exp, total in (("LoomFormerMedium2X", 432_112_228), (LOOP_EXP, 432_113_060)):
+    for exp, total in (("LoomFormerMedium2X", 432_112_228), (LOOP_EXP, 432_113_060),
+                       (WRITE_V_NORM_EXP, 432_113_060)):
       with self.subTest(exp=exp):
         cfg = _init_cfg(self.tmp, [
             f"exp_name={exp}", "per_device_batch_size=1", "max_target_length=128", "loom_pallas=False",
         ])
+        self.assertEqual(cfg.loom_ffn_write_v_norm, exp == WRITE_V_NORM_EXP)
+        if exp == WRITE_V_NORM_EXP:
+          self.assertIsNone(cfg.loom_embed_write_divisor)
         model, mesh = _make_model_and_mesh(cfg)
         args = model_args(make_batch())
         with mesh, nn_partitioning.axis_rules(cfg.logical_axis_rules):
@@ -144,12 +149,22 @@ class LoomLoopTest(unittest.TestCase):
     np.testing.assert_array_equal(flat_new, M_new.reshape(flat.shape))
 
   def test_fused_adapter_forward_and_gradients(self):
-    cfg = _init_cfg(self.tmp, SMALL_LOOP + ["loom_pallas=False", "remat_policy=none"])
-    fused_cfg = _init_cfg(self.tmp, SMALL_LOOP + ["loom_pallas=True", "remat_policy=none"])
+    self.check_fused_adapter(SMALL_LOOP, "none", 1.0)
+
+  def test_write_value_normalization_fused_forward_and_gradients(self):
+    self.check_fused_adapter([f"exp_name={WRITE_V_NORM_EXP}", *SMALL_LOOP[1:]], "full", None)
+
+  def check_fused_adapter(self, overrides, remat, ffn_divisor):
+    cfg = _init_cfg(self.tmp, overrides + ["loom_pallas=False", f"remat_policy={remat}"])
+    fused_cfg = _init_cfg(self.tmp, overrides + ["loom_pallas=True", f"remat_policy={remat}"])
     model, mesh = _make_model_and_mesh(cfg)
     fused, _ = _make_model_and_mesh(fused_cfg)
     args = model_args(make_batch())
     read, write = lp.read, lp.write
+
+    def write_interpreted(*args, **kwargs):
+      self.assertEqual(kwargs["content_divisors"], (None, ffn_divisor))
+      return write(*args, **kwargs, interpret=True)
 
     def loss(mod, params):
       xent, _, _ = mod.apply({"params": params}, *args, enable_dropout=False)
@@ -161,7 +176,7 @@ class LoomLoopTest(unittest.TestCase):
       expected, ref_grads = jax.jit(jax.value_and_grad(lambda p: loss(model, p)))(params)
       with mock.patch.object(lf, "is_tpu_target", return_value=True), \
            mock.patch.object(lp, "read", side_effect=lambda *a, **kw: read(*a, **kw, interpret=True)), \
-           mock.patch.object(lp, "write", side_effect=lambda *a, **kw: write(*a, **kw, interpret=True)):
+           mock.patch.object(lp, "write", side_effect=write_interpreted):
         fused_params = fused.init({"params": key}, *args, enable_dropout=False)["params"]
         actual, grads = jax.jit(jax.value_and_grad(lambda p: loss(fused, p)))(fused_params)
     np.testing.assert_allclose(actual, expected, rtol=1e-5, atol=1e-6)

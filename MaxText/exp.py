@@ -24433,6 +24433,14 @@ class LoomFormerMediumP5M8x3C5(LoomFormerMedium):
     compare_runs = ['LoomFormerMedium2X', 'LoomFormerMedium']
 
 
+class LoomFormerMediumP5M8x3C5WriteVNorm(LoomFormerMediumP5M8x3C5):
+    """Apply per-head RMS normalization to all three matrix-memory write values."""
+    model_name = 'LoomFormerMediumP5M8x3C5WriteVNorm'
+    loom_embed_write_divisor = None
+    loom_ffn_write_v_norm = True
+    compare_runs = ['LoomFormerMediumP5M8x3C5']
+
+
 class LoomFormerMediumDME16G6(LoomFormerMedium):
     """Segment ROM:6 x [50432,16,75], independent q/k/v/o ports, shared xr.
 

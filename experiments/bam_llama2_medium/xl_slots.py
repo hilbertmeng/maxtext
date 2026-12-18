@@ -1,4 +1,4 @@
-"""XL V5, CP35635, fixed-boundary slot and head interventions at the first clipped update.
+"""XL V5, CP35635 and CP35675. Fixed-boundary interventions at onset and peak.
 The branch is diagnostic only. Use float32 adjoints, explicit BF16 forward barriers.
 No training state writes. All identifiers and positions are zero based.
 """
@@ -9,7 +9,6 @@ import numpy as np
 import jax
 import jax.numpy as j
 from jax import lax
-from functools import partial
 
 T = 1212
 IDS = (1291, 1751, 301, 51)
@@ -424,13 +423,28 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", type=Path)
     ap.add_argument("--out", type=Path)
-    ap.add_argument("--stage", default="all")
+    ap.add_argument(
+        "--stage",
+        default="all",
+        choices=(
+            "all",
+            "base",
+            "screen",
+            "detail",
+            "units",
+            "joint",
+            "routes",
+            "peak",
+            "chain",
+            "peak_writers",
+        ),
+    )
     a = ap.parse_args()
     root, out = a.root, a.out
     assert jax.default_backend() == "tpu"
     print("DEVICE", jax.devices(), jax.__version__, flush=True)
     jax.config.update("jax_default_matmul_precision", "highest")
-    if a.stage in ("peak", "chain"):
+    if a.stage in ("peak", "chain", "peak_writers"):
         return peak(root, out, a.stage)
     cohort = np.load(root / "cohort.npz")
     ids = cohort["inputs"][0, :T]
@@ -706,8 +720,8 @@ def peak(root, out, stage):
     b, e, table = restore(root)
     p = rounded(b)
     print("Peak, restored")
-    if stage == "chain":
-        return peak_chain(root, p, rounded(e), table[seq["inputs"][0, :n]], out)
+    if stage in ("chain", "peak_writers"):
+        return peak_chain(root, p, rounded(e), table[seq["inputs"][0, :n]], out, stage == "peak_writers")
 
     @jax.jit
     def probe(pi, x, m, go, ho, mask, fix):
@@ -924,7 +938,7 @@ def joint(p, emb, embed, states, out, stage):
     diagnose(p, list(zip(aa, uu)), states, args, None, out, extra=True)
 
 
-def peak_chain(root, p, emb, embed, out):
+def peak_chain(root, p, emb, embed, out, probe_writers=False):
     n = 1221
     known = [6, 10, 13, 14]
     front, back = {}, {}
@@ -1010,6 +1024,73 @@ def peak_chain(root, p, emb, embed, out):
         result["stops"][l] = score(z, skip=b)
     result["stops"]["all"] = score(z, skip=keep + 1)
     dump(out, "chain", result)
+    if probe_writers:
+        print("FIRST_STEP", start, checks[start])
+        # Isolate writer extraction from the VJP forward executable. Extra live outputs
+        # can change fusion and numerical errors on the long peak trajectory.
+        take_writer = jax.jit(lambda pi, x, m: step(pi, x, m)[3:5])
+        writers = [jax.jit(seed)(emb, xs[0])[1:]]
+        for i in range(5):
+            writers.append(take_writer(pick(p, i), xs[i], ms[i]))
+        pos = known.index(start)
+        result["probe"] = {}
+        rng = np.random.default_rng(3223)
+        for l, s, h in [(4, 26, 16), (5, 36, 3)]:
+            row = result["probe"][l] = {}
+            mix, mn, sh, key, w, o, ctx = jax.device_get(
+                jax.jit(lambda pi, x, m: step(pi, x, m, last=True)[-1])(pick(p, l), xs[l], ms[l])
+            )
+            a, u = [np.asarray(j.concatenate([r[i] for r in writers[: l + 1]], 1)) for i in (0, 1)]
+            q = w[h] * key[:, 2, h, s] / np.sqrt(np.mean(mix**2, axis=(1, 2)) + 1e-6)
+            q = q * (1 - sh[:, s]) + np.roll(q * sh[:, s], -1)
+            wk = np.asarray(p["out.kernel"][l, h])
+            terms = np.einsum("ti,tid->id", q[:, None] * a[:, :, s], u) @ wk
+            read = (w[h] @ (key[:, 2, h, s, None] * mn[:, s])) @ wk
+            row["err"] = err(terms.sum(0), read)
+            row["base"] = float(gain[start])
+            row["slot"] = s
+            row["head"] = h
+
+            def delta(vec):
+                patch = blank.copy()
+                patch[l] = vec
+                return score(z, patch)[pos]
+
+            row["test"] = []
+            for scale in (0.01, 0.1, 1.0):
+                random = rng.standard_normal((48, 1920), dtype=np.float32)
+                random *= np.linalg.norm(read) * scale / np.linalg.norm(random, axis=1, keepdims=True)
+                null = [delta(v) for v in random]
+                row["test"].append(
+                    dict(
+                        scale=scale,
+                        cut=delta(-read * scale),
+                        add=delta(read * scale),
+                        random=np.quantile(null, [0, 0.05, 0.5, 0.95, 1]).tolist(),
+                    )
+                )
+            row["writers"] = []
+            for i, v in enumerate(terms):
+                row["writers"].append(
+                    dict(
+                        name=writer_name(i),
+                        norm=float(np.linalg.norm(v)),
+                        cut=delta(-v),
+                        small=delta(-0.1 * v),
+                    )
+                )
+            row["writers"].sort(key=lambda z: z["small"])
+            for source in row["writers"][:3]:
+                v = terms[next(i for i in range(len(terms)) if writer_name(i) == source["name"])]
+                source["add_tenth"] = delta(0.1 * v)
+                random = rng.standard_normal((48, 1920), dtype=np.float32)
+                random *= np.linalg.norm(v) * 0.1 / np.linalg.norm(random, axis=1, keepdims=True)
+                source["null_tenth"] = np.quantile(
+                    [delta(r) for r in random], [0, 0.05, 0.5, 0.95, 1]
+                ).tolist()
+            print("probe", l, row["err"], row["test"], row["writers"][:2])
+            dump(out, "peak_paths", result)
+        return
     pos = known.index(start)
     for l in range(15):
         cuts = []

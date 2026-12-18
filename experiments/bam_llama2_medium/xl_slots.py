@@ -144,7 +144,13 @@ def finish(p, x, m, z, o, ctx, patch=0):
 
 def step(p, x, m, mask=0, delta=0, last=False, patch=0):
     # Subtract a single source row before MShift. Residual M bypasses this intervention.
-    if isinstance(delta, tuple) and len(delta) == 3:
+    if isinstance(delta, tuple) and len(delta) == 3 and delta[-1].ndim == 2:
+        amount, row, selector = delta
+        z, mix, mn, sh, key = ports(p, x, m)
+        changed = ports(p, x, m - row[None, :, None] * amount[:, None, :])[2]
+        # Keep original address coefficients. Only selected readers see the normalized alternative.
+        delta = j.einsum("trhs,tsd->trhd", key, mn - changed) * selector[None, :, :, None]
+    elif isinstance(delta, tuple) and len(delta) == 3:
         amount, row, _ = delta
         z, mix, mn, sh, key = ports(p, x, m - row[None, :, None] * amount[:, None, :])
         delta = 0
@@ -443,8 +449,8 @@ def main():
     b, e, table = restore(root)
     p = rounded(b)
     print("restored", flush=True)
-    if a.stage == "joint":
-        return joint(p, rounded(e), table[ids], states, out)
+    if a.stage in ("joint", "routes"):
+        return joint(p, rounded(e), table[ids], states, out, a.stage)
     if a.stage == "units":
         return units(pick(p, slice(5, 8)), states, out)
     if a.stage == "detail":
@@ -864,7 +870,7 @@ def detail(p, states, out):
             dump(out, "all_readers", scan)
 
 
-def joint(p, emb, embed, states, out):
+def joint(p, emb, embed, states, out, stage):
     x = bf(j.asarray(embed))
     m, a, u = jax.jit(seed)(emb, x)
     aa = [a]
@@ -880,6 +886,8 @@ def joint(p, emb, embed, states, out):
     assert diff < 0.02
     check, args = control(pick(p, slice(5, 8)), states)
     dump(out, "control", check)
+    if stage == "routes":
+        return route(args, a, u, out)
     test = compiled
     zero = np.zeros((3, 4, 20, 40), np.float32)
     ref = states[1][0, 0]
@@ -1192,6 +1200,83 @@ def units(p, states, out, existing=None):
         print("unit", k, row["cut"], row["layers"][7]["units"][0], row["layers"][7]["top"])
         res[k] = row
         dump(out, "units", res)
+
+
+def route(args, a, u, out):
+    p, x, m, gx, gm, offset = args
+    zero = np.zeros((3, 4, 20, 40), np.float32)
+    empty = np.zeros((3, 4, 20), np.float32)
+    full = empty.copy()
+    full[0] = 1
+    patch = j.zeros((3, 1920))
+
+    @jax.jit
+    def first(pi, x, m, delta, fix):
+        y, mo, _, _, _, info = step(pi, x, m, delta=delta, last=True, patch=fix)
+        att = bf(bf(info[-2] + info[-1]).reshape(-1) @ pi["out.kernel"].reshape(1920, 1920))
+        h = rms(pi, bf(x[-1] + att + fix), "post")
+        idx = j.array([284, 3484, 1064, 1777, 79, 2741, 845, 3976, 3118])
+        g = lin(pi, h, "mlp.wi_0")[idx]
+        val = lin(pi, h, "mlp.wi_1")[idx]
+        prod = bf(bf(jax.nn.silu(g)) * val)
+        return att, prod @ pi["mlp.wo.kernel"].reshape(4048, 1920)[idx]
+
+    results = {}
+    for s, name in [
+        (10, "L1.attn.h12"),
+        (23, "L1.attn.h12"),
+        (1, "L1.attn.h12"),
+        (14, "L1.attn.h12"),
+        (37, "emb.h18"),
+        (37, "L1.attn.h0"),
+        (4, "emb.h9"),
+        (29, "L1.attn.h1"),
+        (38, "emb.h1"),
+        (10, "emb.h2"),
+        (10, "emb.h9"),
+        (23, "emb.h18"),
+    ]:
+        idx = next(i for i in range(220) if writer_name(i) == name)
+        source = a[:, idx, s, None] * u[:, idx]
+        amt = j.zeros((3, T, 96)).at[0].set(source)
+        row = np.zeros((3, 40), np.float32)
+        row[0, s] = 1
+
+        def test(selector, wo=0, add=0, amount=amt):
+            off = (offset[0].at[0].add(add), offset[1], patch.at[0].set(wo))
+            return np.asarray(compiled(p, x, m, gx, gm, off, zero, (amount, row, selector))).tolist()
+
+        def direct(sel):
+            return first(pick(p, 0), x[0, 0], m[0, 0], (amt[0], row[0], sel[0]), patch[0])
+
+        a0, b0 = direct(empty)
+        a1, b1 = direct(full)
+        item = dict(
+            base=test(empty),
+            all=test(full),
+            wo_restore=test(full, wo=a0 - a1),
+            wo_only=test(empty, wo=a1 - a0),
+            nine_restore=test(full, add=b0 - b1),
+            nine_only=test(empty, add=b1 - b0),
+            arms={},
+            readers=[],
+        )
+        for r in range(4):
+            sel = empty.copy()
+            sel[0, r] = 1
+            item["arms"][KEYS[r]] = dict(only=test(sel), restore=test(full - sel))
+            for h in range(20):
+                sel = empty.copy()
+                sel[0, r, h] = 1
+                item["readers"].append(dict(port=KEYS[r], head=h, only=test(sel), restore=test(full - sel)))
+        item["readers"].sort(key=lambda w: w["only"][1])
+        item["source"] = {}
+        for t in range(T - 12, T):
+            item["source"][t] = test(full, amount=j.zeros_like(amt).at[0, t].set(amt[0, t]))
+        k = f"{s}/{name}"
+        print("route", k, item["all"][1], item["wo_restore"][1], item["nine_restore"][1], item["readers"][0])
+        results[k] = item
+        dump(out, "routes", results)
 
 
 if __name__ == "__main__":

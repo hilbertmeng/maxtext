@@ -1235,6 +1235,11 @@ def route(args, a, u, out):
         (10, "emb.h2"),
         (10, "emb.h9"),
         (23, "emb.h18"),
+        (23, "emb.h0"),
+        (23, "emb.h1"),
+        (10, "emb.h0"),
+        (10, "emb.h6"),
+        (1, "L0.memory_ffn.h11"),
     ]:
         idx = next(i for i in range(220) if writer_name(i) == name)
         source = a[:, idx, s, None] * u[:, idx]

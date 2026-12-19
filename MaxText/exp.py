@@ -24441,6 +24441,18 @@ class LoomFormerMediumP5M8x3C5WriteVNorm(LoomFormerMediumP5M8x3C5):
     compare_runs = ['LoomFormerMediumP5M8x3C5']
 
 
+class LoomFormerMediumP5M8x3C5WriteVNormMudd(LoomFormerMediumP5M8x3C5WriteVNorm):
+    """Two post-normalized history routes for the attention and FFN/residual streams."""
+    model_name = 'LoomFormerMediumP5M8x3C5WriteVNormMudd'
+    loom_vector_mudd = True
+    mudd_postnorm = True
+    dynamic_dense_hidden_round = False
+    # 18 routers and paired postnorms add 1,596,456 params. Repay 1,594,800 in FFN_x.
+    base_mlp_dim = 2287
+    loom_last_ffn_x_dim = 3690
+    compare_runs = ['LoomFormerMediumP5M8x3C5WriteVNorm', 'LoomFormerMediumP5M8x3C5']
+
+
 class LoomFormerMediumDME16G6(LoomFormerMedium):
     """Segment ROM:6 x [50432,16,75], independent q/k/v/o ports, shared xr.
 

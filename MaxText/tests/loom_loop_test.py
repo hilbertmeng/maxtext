@@ -21,6 +21,7 @@ import train
 
 LOOP_EXP = "LoomFormerMediumP5M8x3C5"
 WRITE_V_NORM_EXP = "LoomFormerMediumP5M8x3C5WriteVNorm"
+MUDD_EXP = "LoomFormerMediumP5M8x3C5WriteVNormMudd"
 SMALL_LOOP = [
     f"exp_name={LOOP_EXP}",
     "base_emb_dim=128", "base_num_query_heads=4", "base_num_kv_heads=4", "head_dim=32",
@@ -57,13 +58,13 @@ class LoomLoopTest(unittest.TestCase):
 
   def test_formal_parameter_budget_and_weight_decay(self):
     for exp, total in (("LoomFormerMedium2X", 432_112_228), (LOOP_EXP, 432_113_060),
-                       (WRITE_V_NORM_EXP, 432_113_060)):
+                       (WRITE_V_NORM_EXP, 432_113_060), (MUDD_EXP, 432_114_716)):
       with self.subTest(exp=exp):
         cfg = _init_cfg(self.tmp, [
             f"exp_name={exp}", "per_device_batch_size=1", "max_target_length=128", "loom_pallas=False",
         ])
-        self.assertEqual(cfg.loom_ffn_write_v_norm, exp == WRITE_V_NORM_EXP)
-        if exp == WRITE_V_NORM_EXP:
+        self.assertEqual(cfg.loom_ffn_write_v_norm, exp in (WRITE_V_NORM_EXP, MUDD_EXP))
+        if exp in (WRITE_V_NORM_EXP, MUDD_EXP):
           self.assertIsNone(cfg.loom_embed_write_divisor)
         model, mesh = _make_model_and_mesh(cfg)
         args = model_args(make_batch())
@@ -76,6 +77,15 @@ class LoomLoopTest(unittest.TestCase):
         if exp == "LoomFormerMedium2X":
           self.assertEqual(dec["layers"]["loom_mha"]["m_write"]["W_w2"]["kernel"].shape, (256, 17, 16, 32))
           self.assertEqual(dec["layers"]["loom_mha"]["m_write"]["W_w2"]["bias"].shape, (16, 17, 32))
+          continue
+        if exp == MUDD_EXP:
+          mid = dec["middle_layer_0"]
+          self.assertEqual(mid["loom_mha"]["m_write"]["W_w2"]["kernel"].shape, (3, 256, 16, 32))
+          router = mid["vector_mudd"]["router"]
+          self.assertEqual(router["dynamic_dense_conn2"]["kernel"].shape, (68, 2, 34))
+          wd = train.get_wd_tree(cfg, params)["decoder"]["middle_layer_0"]["vector_mudd"]
+          self.assertEqual(wd["attn_postnorm"]["scale"], 0.0)
+          self.assertEqual(wd["ffn_residual_postnorm"]["scale"], 0.0)
           continue
         mid = dec["middle_layers"]
         self.assertEqual(mid["loom_mha"]["W_r1"]["kernel"].shape, (1200, 8, 256))
@@ -153,6 +163,31 @@ class LoomLoopTest(unittest.TestCase):
 
   def test_write_value_normalization_fused_forward_and_gradients(self):
     self.check_fused_adapter([f"exp_name={WRITE_V_NORM_EXP}", *SMALL_LOOP[1:]], "full", None)
+
+  def test_two_postnormalized_history_routes(self):
+    cfg = _init_cfg(self.tmp, [f"exp_name={MUDD_EXP}", *SMALL_LOOP[1:], "loom_pallas=False"])
+    _, mesh = _make_model_and_mesh(cfg)
+    router = lf.LoomVectorMudd(cfg, mesh, None, history_slots=4)
+    x = jax.random.normal(jax.random.PRNGKey(0), (1, 2, cfg.emb_dim))
+    history = (jnp.flip(x, axis=-1), x)
+    with mesh, nn_partitioning.axis_rules(cfg.logical_axis_rules):
+      params = router.init(jax.random.PRNGKey(1), x, history)["params"]
+      attn, ffn_residual = router.apply({"params": params}, x, history)
+      np.testing.assert_array_equal(attn, x)
+      np.testing.assert_array_equal(ffn_residual, x)
+
+      def for_route(p, route):
+        return router.apply({"params": p}, x, history)[route].sum()
+
+      for route in (0, 1):
+        grads = max_utils.unbox_logicallypartioned(jax.grad(for_route)(params, route))
+        bias_grad = np.asarray(grads["router"]["dense_proj2.bias"])
+        self.assertTrue(np.all(bias_grad[route, :2] != 0))
+        np.testing.assert_array_equal(bias_grad[1 - route], 0)
+        np.testing.assert_array_equal(bias_grad[:, 2:], 0)
+
+  def test_mudd_fused_forward_and_gradients(self):
+    self.check_fused_adapter([f"exp_name={MUDD_EXP}", *SMALL_LOOP[1:]], "full", None)
 
   def check_fused_adapter(self, overrides, remat, ffn_divisor):
     cfg = _init_cfg(self.tmp, overrides + ["loom_pallas=False", f"remat_policy={remat}"])

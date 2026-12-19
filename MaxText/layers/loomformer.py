@@ -28,6 +28,8 @@ from layers import dc_pallas
 from layers import embeddings
 from layers import linears
 from layers import loom_pallas
+from layers import mudd
+from layers import normalizations
 
 Array = jax.Array
 MODEL_MODE_TRAIN = common_types.MODEL_MODE_TRAIN
@@ -71,6 +73,7 @@ class LoomConfig:
   loom_write_eps: Optional[float] = None
   loom_embed_write_divisor: Optional[float] = None
   loom_ffn_write_v_norm: bool = False
+  loom_vector_mudd: bool = False
   loom_qk_scale_dim: str = "head_dim"  # 'head_dim' | 'qk_dim'
   loom_clone_vo_init: bool = True
   loom_init_std: float = 0.006
@@ -110,6 +113,8 @@ class LoomConfig:
                num_decoder_layers: Optional[int] = None, scan_layers: bool = True) -> None:
     if self.loom_backbone not in ("llama", "pythia"):
       raise ValueError(f"loom_backbone must be 'llama' or 'pythia', got {self.loom_backbone!r}")
+    if self.loom_vector_mudd and self.loom_backbone != "llama":
+      raise ValueError("Loom vector MUDD requires the Llama backbone")
     if num_heads * head_dim != emb_dim:
       raise ValueError(f"LoomFormer requires emb_dim == num_query_heads * head_dim ({emb_dim} != {num_heads} * {head_dim})")
     for name in ("loom_d_k", "loom_d_r", "loom_rope_dim", "loom_ffn_m_dim", "loom_last_ffn_x_dim"):
@@ -772,6 +777,32 @@ class LoomMHA(nn.Module):
     return dx, M_in, self.m_write.factors(o, x, xw, pass_idx)
 
 
+class LoomVectorMudd(nn.Module):
+  """Route one vector history to attention and to the shared FFN/residual stream."""
+
+  config: Any
+  mesh: Any
+  quant: Any
+  history_slots: int
+
+  @nn.compact
+  def __call__(self, x, history):
+    cfg = self.config
+    weights = mudd.Mlp(
+        cfg, self.mesh, self.quant, self.history_slots, C=2, force_router=True,
+        hidden_expand_override=1, name="router",
+    )(x)
+    # Use only the populated slots without materializing a stacked history.
+    weights = jnp.moveaxis(weights[..., :len(history)], -2, 0)[..., None]
+    mixed = mudd.wsum(weights, history)
+    return tuple(
+        x + normalizations.get_rmsnorm(
+            name, cfg, scale_init=nn.initializers.constant(0.001), direct_scale=True,
+        )(mixed[route])
+        for route, name in enumerate(("attn_postnorm", "ffn_residual_postnorm"))
+    )
+
+
 class LoomDecoderLayer(nn.Module):
   """Single LoomFormer block `(x, M) <- (x, M) + LoomMHA + FFN` (Paper Eqs. 9, 11)."""
 
@@ -782,6 +813,7 @@ class LoomDecoderLayer(nn.Module):
   write_M: bool = True
   is_last_layer: bool = False
   num_passes: int = 1
+  history_slots: int = 0
 
   def setup(self):
     cfg, lc = self.config, self.loom_cfg
@@ -837,12 +869,14 @@ class LoomDecoderLayer(nn.Module):
       )
 
     self.dropout = nn.Dropout(rate=cfg.dropout_rate, broadcast_dims=(-2,))
+    if self.history_slots:
+      self.vector_mudd = LoomVectorMudd(cfg, self.mesh, self.quant, self.history_slots, name="vector_mudd")
 
   def __call__(self, carry, decoder_segment_ids, decoder_positions,
                deterministic: bool = False, pass_idx: int = 0):
     cfg, lc = self.config, self.loom_cfg
     write_here = self.write_M and not self.is_last_layer
-    x, M = carry
+    x, M = carry[:2]
     was_flat = M.ndim == 3
     if was_flat:
       M = M.reshape(x.shape[:2] + (lc.loom_d_k, cfg.head_dim))
@@ -851,10 +885,11 @@ class LoomDecoderLayer(nn.Module):
     x = checkpoint_name(x, "decoder_layer_input")
 
     # 1. LoomMHA sub-layer
-    h1 = self.ln_1(x, pass_idx) if self.untie_norms else self.ln_1(x)
+    x_attn, x_base = self.vector_mudd(x, carry[2]) if self.history_slots else (x, x)
+    h1 = self.ln_1(x_attn, pass_idx) if self.untie_norms else self.ln_1(x_attn)
     h1 = nn.with_logical_constraint(h1, ("activation_batch", "activation_norm_length", "activation_embed"))
     dx, M, attn_write = self.loom_mha(h1, decoder_positions, decoder_segment_ids, M, cfg.max_target_length, pass_idx)
-    x_mid = x + nn.with_logical_constraint(dx, ("activation_batch", "activation_norm_length", "activation_embed"))
+    x_mid = x_base + nn.with_logical_constraint(dx, ("activation_batch", "activation_norm_length", "activation_embed"))
 
     # 2. Dual-branch FFN (`ffn_x` -> vector stream `x`; `ffn_m` -> matrix stream `M`, Paper Eq. 9)
     h2 = self.ln_2(x_mid, pass_idx) if self.untie_norms else self.ln_2(x_mid)
@@ -891,6 +926,8 @@ class LoomDecoderLayer(nn.Module):
           M.reshape(x_out.shape[:2] + (lc.loom_d_k * cfg.head_dim,)),
           ("activation_batch", "activation_norm_length", None),
       )
+    if self.history_slots:
+      return (x_out, M, carry[2] + (x_out,)), None
     return (x_out, M), None
 
 
@@ -958,7 +995,36 @@ class LoomDecoder(nn.Module):
       )
 
     RematLayer = remat_layer((3,))
-    if cfg.scan_layers and cfg.num_decoder_layers > 1:
+    if lc.loom_vector_mudd:
+      if not cfg.mudd_postnorm:
+        raise ValueError("Loom vector MUDD requires mudd_postnorm=True")
+      repeats = lc.loom_loop_repeats
+      prelude = lc.loom_loop_prelude if repeats > 1 else 0
+      middle = lc.loom_loop_middle if repeats > 1 else 0
+      coda = cfg.num_decoder_layers - prelude - middle - 1
+      history_slots = cfg.num_decoder_layers + (repeats - 1) * middle
+
+      def make_layers(prefix, count, passes=1):
+        Layer = remat_layer((3, 4)) if passes > 1 else RematLayer
+        return tuple(
+            Layer(config=cfg, mesh=self.mesh, quant=self.quant, loom_cfg=lc, name=f"{prefix}_{i}",
+                  num_passes=passes, history_slots=history_slots)
+            for i in range(count)
+        )
+
+      # With an explicit tuple of earlier outputs, remat receives references to
+      # those outputs instead of a dense history snapshot at every scan step.
+      self.prelude_layers = make_layers("prelude_layer", prelude)
+      self.middle_layers = make_layers("middle_layer", middle, repeats)
+      self.coda_layers = make_layers("coda_layer", coda)
+      self.loop_boundaries = tuple(
+          LoomLoopBoundary(cfg, lc, name=f"loop_boundary_{r}") for r in range(repeats - 1)
+      ) if lc.loom_loop_boundary_gate else ()
+      self.last_layer = RematLayer(
+          config=cfg, mesh=self.mesh, quant=self.quant, loom_cfg=lc, name="last_layer",
+          write_M=False, is_last_layer=True, history_slots=history_slots,
+      )
+    elif cfg.scan_layers and cfg.num_decoder_layers > 1:
       if lc.loom_loop_repeats == 1:
         self.layers = scan_loom_layers(
             self, cfg, RematLayer, cfg.num_decoder_layers - 1, "layers", self.mesh, self.quant, lc,
@@ -1030,7 +1096,21 @@ class LoomDecoder(nn.Module):
 
     del model_mode
     bcast = (decoder_segment_ids, decoder_positions, deterministic)
-    if cfg.scan_layers and cfg.num_decoder_layers > 1:
+    if self.loom_cfg.loom_vector_mudd:
+      carry = (x, M, (x,))
+      for layer in self.prelude_layers:
+        carry, _ = layer(carry, *bcast)
+      anchor = carry[:2]
+      for pass_idx in range(self.loom_cfg.loom_loop_repeats):
+        if pass_idx and self.loop_boundaries:
+          x, M = self.loop_boundaries[pass_idx - 1](carry[:2], anchor)
+          carry = (x, M, carry[2][:-1] + (x,))
+        for layer in self.middle_layers:
+          carry, _ = layer(carry, *bcast, pass_idx)
+      for layer in self.coda_layers:
+        carry, _ = layer(carry, *bcast)
+      carry, _ = self.last_layer(carry, *bcast)
+    elif cfg.scan_layers and cfg.num_decoder_layers > 1:
       if self.loom_cfg.loom_loop_repeats == 1:
         carry, _ = self.layers(carry, *bcast)
       else:

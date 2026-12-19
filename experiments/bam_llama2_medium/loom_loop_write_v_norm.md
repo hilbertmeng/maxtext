@@ -21,3 +21,38 @@ pass.
   operational diff in training, checkpointing, AOT, optimizer, or summary-writer
   code requiring a backport. The runtime enables TensorBoard rotation every
   500 steps and calls `begin_step` before writing scalars.
+
+## Two-route MUDD over the vector stream
+
+`LoomFormerMediumP5M8x3C5WriteVNormMudd` keeps the three normalized memory
+writers and the 15,600-step TruePile4096 schedule. The shared MUDD router
+mixes the embedding and earlier logical-layer vector outputs into two
+routes. Each route applies its own postnorm to the historical contribution
+before adding the current vector. Attention uses one route. The FFN and
+residual additions share the other. Middle layers reuse their router across
+passes, with a separate slot for each position in the logical history.
+
+The routers and postnorms add 1,596,456 parameters (1.109 `D²`).
+Reducing the ordinary vector FFNs by 25 and the last by 18 repays 1,594,800.
+The resulting model has 432,114,716 parameters, 1,656 above WriteVNorm.
+At equal steps, the added router and history mixing minus the FFN savings
+increase leading forward FLOPs by about 0.16%, excluding norm and elementwise
+overhead. Explicit rematerialized layer calls hold one logical vector history
+and preserve middle weight sharing. This changes the initial RNG path and
+execution layout of the comparison.
+
+The primary comparison is vs. WriteVNorm, with the original Loop as a
+secondary reference. Before launch, the expectation is a small final
+training-loss gain vs. WriteVNorm (target -0.002, plausible -0.008 to +0.004)
+with similar stability and slightly lower throughput (0.36 step/s, plausible
+0.32–0.40). Compare equal-step loss, raw gradient norms at startup and around
+steps 7,940 and 8,750, and late loss. Training loss measures the effect of
+the MUDD package and the width adjustment on the loop.
+
+- Runtime worktree `.auto-agent/worktrees/loomformer-medium-loop`, branch
+  `mqy/loomformer-medium-loop`.
+- TPU `xd-v5p-16-loom-write-vnorm-mudd-1219-maxtext`, UC1a primary and UE5a
+  backup. Use the existing regional TruePile4096 replicas.
+- The audit of `origin/refactor-bam` at `cae0255e8` found additional DME
+  changes in LoomFormer, with no new training, checkpointing, AOT, or
+  launch fixes in MaxText following the WriteVNorm audit.

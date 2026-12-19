@@ -53,6 +53,9 @@ the MUDD package and the width adjustment on the loop.
   `mqy/loomformer-medium-loop`.
 - TPU `xd-v5p-16-loom-write-vnorm-mudd-1219-maxtext`, UC1a primary and UE5a
   backup. Use the existing regional TruePile4096 replicas.
+- Runtime `cdc196d1` loaded the pinned v5p-16 AOT and started in UC1a.
+  The initial throughput gate reached step 18 at 0.357 step/s and loss
+  10.087153. WriteVNorm previously ran at about 0.396 step/s.
 - The audit of `origin/refactor-bam` at `cae0255e8` found additional DME
   changes in LoomFormer, with no new training, checkpointing, AOT, or
   launch fixes in MaxText following the WriteVNorm audit.

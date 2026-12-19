@@ -24443,6 +24443,7 @@ class LoomFormerMediumP5M8x3C5WriteVNorm(LoomFormerMediumP5M8x3C5):
 
 class LoomFormerMediumP5M8x3C5WriteVNormMudd(LoomFormerMediumP5M8x3C5WriteVNorm):
     """Two post-normalized history routes for the attention and FFN/residual streams."""
+    # code_commit: cdc196d1; v5p-16 in UC1a, startup 0.357 step/s.
     model_name = 'LoomFormerMediumP5M8x3C5WriteVNormMudd'
     loom_vector_mudd = True
     mudd_postnorm = True

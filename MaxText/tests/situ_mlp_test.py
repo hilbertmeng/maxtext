@@ -16,6 +16,7 @@ from layers.models import Transformer
 
 PARENT = 'BamXLPropV5FastKernelFullRemat'
 RUN = PARENT+'SiTU47'
+WRITE_V_NORM = 'BamXLPropV5SwiGLUWriteVNorm'
 
 
 class SiTUMLPTest(MLPWriteTest, unittest.TestCase):
@@ -57,7 +58,7 @@ class SiTUMLPTest(MLPWriteTest, unittest.TestCase):
 
   def test_full_shape_budget_and_formal_contract(self):
     totals=[]
-    for name in (PARENT,RUN):
+    for name in (PARENT,RUN,WRITE_V_NORM):
       c=pyconfig.initialize([None,'MaxText/configs/base.yml'],exp_class=name,run_name='audit',
           enable_checkpointing=False,base_output_directory=self.tmp.name+'/',jax_cache_dir='',
           log_config=False,dataset_type='synthetic',max_target_length=256,max_prefill_predict_length=256)
@@ -74,11 +75,16 @@ class SiTUMLPTest(MLPWriteTest, unittest.TestCase):
       if name==RUN:
         self.assertEqual((c.ordinary_mlp_situ_gate_limit,c.ordinary_mlp_situ_up_limit),(4.,7.))
         self.assertEqual(c.compare_runs,[PARENT])
-    self.assertEqual(totals,[1432396996,1432396996]);print('FORMAL_PARAMETER_COUNTS',totals,flush=True)
+      if name == WRITE_V_NORM:
+        self.assertEqual((c.ordinary_mlp_situ_gate_limit, c.ordinary_mlp_situ_up_limit), (0., 0.))
+        self.assertIsNone(c.bam_embedding_write_content_divisor)
+        self.assertIsNone(c.bam_mlp_write_content_divisor)
+        self.assertEqual(c.compare_runs, [RUN, PARENT])
+    self.assertEqual(totals,[1432396996,1432396996,1432396996]);print('FORMAL_PARAMETER_COUNTS',totals,flush=True)
 
   def test_scanned_ordinary_and_terminal_only_private_writer_unchanged(self):
     configs=[]
-    for name in (PARENT,RUN):
+    for name in (PARENT,RUN,WRITE_V_NORM):
       c=self.config(name,dtype='float32',weight_dtype='float32')
       c.get_keys().update(emb_dim=150,num_query_heads=2,num_kv_heads=2,head_dim=75,num_decoder_layers=3,
           mlp_dim=24,vocab_size=32,bam_k=75,bam_v=32,bam_abs_v_compression_dim=2,
@@ -111,8 +117,12 @@ class SiTUMLPTest(MLPWriteTest, unittest.TestCase):
         expected=(c.ordinary_mlp_situ_gate_limit,c.ordinary_mlp_situ_up_limit)
         self.assertTrue(all(x[1:]==expected for x in ordinary))
         self.assertTrue(all(x[1:]==(0.,0.) for x in private))
-    a,b=[flatten_dict(p) for p in parameter_sets];self.assertEqual(a.keys(),b.keys())
-    for name in a:np.testing.assert_array_equal(a[name],b[name],err_msg=str(name))
+    baseline = flatten_dict(parameter_sets[0])
+    for params in parameter_sets[1:]:
+      candidate = flatten_dict(params)
+      self.assertEqual(baseline.keys(), candidate.keys())
+      for name, expected in baseline.items():
+        np.testing.assert_array_equal(expected, candidate[name], err_msg=str(name))
 
 
 if __name__=='__main__':unittest.main()

@@ -20393,6 +20393,16 @@ class BamXLPropV5FastKernelFullRematSiTU47(BamXLPropV5FastKernelFullRemat):
     compare_runs = ['BamXLPropV5FastKernelFullRemat']
 
 
+class BamXLPropV5SwiGLUWriteVNorm(BamXLPropV5FastKernelFullRematSiTU47):
+    """XL SiTU 4/7 control with ordinary SwiGLU and per-head write-value RMSNorm."""
+    model_name = 'BamXLPropV5SwiGLUWriteVNorm'
+    ordinary_mlp_situ_gate_limit = 0.0
+    ordinary_mlp_situ_up_limit = 0.0
+    bam_embedding_write_content_divisor = None
+    bam_mlp_write_content_divisor = None
+    compare_runs = ['BamXLPropV5FastKernelFullRematSiTU47', 'BamXLPropV5FastKernelFullRemat']
+
+
 class _XLPropV5SpeedProfile(TrainStepProfile):
     """Paired speed arm: full 28 layers, formal 8/device, T4096, schedule and health."""
     # code_commit:fad395a (v5p-8), 708dcd2 (v5p-32); results in experiments/xlprop_v5.md.

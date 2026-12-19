@@ -61,8 +61,9 @@ class RoPEOverwriteTest(unittest.TestCase):
   def test_gqa_budget(self):
     with tempfile.TemporaryDirectory() as tmp:
       (Path(tmp) / "loom_merge_test").mkdir()
-      for kv, q, delta in [(6, 18, 1346), (4, 20, 1396), (8, 24, 200)]:
-        cfg = _init_cfg(tmp, [f'exp_name=LoomFormerMediumGQA{kv}', 'per_device_batch_size=1',
+      for kv, q, delta in [(6, 18, 1346), (4, 20, 1396), (8, 24, 200), (8, 32, -896)]:
+        suffix = "8Q32" if q == 32 else str(kv)
+        cfg = _init_cfg(tmp, [f'exp_name=LoomFormerMediumGQA{suffix}', 'per_device_batch_size=1',
                               'max_target_length=128'])
         self.assertEqual((cfg.num_query_heads, cfg.num_kv_heads, cfg.emb_dim, cfg.head_dim), (q, kv, 1200, 75))
         self.assertTrue(cfg.rope_overwrite and cfg.loom_pallas and cfg.loom_splash)
@@ -85,7 +86,7 @@ class RoPEOverwriteTest(unittest.TestCase):
     cases = [('LoomFormerMedium', []),
              ('LoomFormerMediumDC2G4R1', ['loom_attention=dc_ref', 'loom_dc_qk_norm=True']),
              ('LoomPythia2p8B', []), ('LoomFormerMediumGQA6', []), ('LoomFormerMediumGQA4', []),
-             ('LoomFormerMediumGQA8', [])]
+             ('LoomFormerMediumGQA8', []), ('LoomFormerMediumGQA8Q32', [])]
     with tempfile.TemporaryDirectory() as tmp:
       (Path(tmp) / "loom_merge_test").mkdir()
       for exp, extra in cases:

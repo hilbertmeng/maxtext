@@ -23980,6 +23980,10 @@ class LoomFormerMediumGQA8Q32(LoomFormerMediumRoPEOverwrite):
     # code_commit: edb0e25; xd-v5p-16-gqa8q32-1219-maxtext, UC1a, startup ~.540 step/s.
     """32 queries over 8 KV heads at the same total budget as the 24Q experiment."""
     # ledger only: codex/loom-medium-gqa, /home/xd/.codex/worktrees/loom-medium-dme/maxtext.
+    # Completed 13,500 on UC1a (P2). Took the lead after 1.4k, with modest late narrowing.
+    # Last five windows vs overwrite -.00417 / 1.0248x, vs 24Q/8KV -.00563 / 1.0338x,
+    # vs clean Loom +.00186 / .9893x (MHA reference). Params -896, KV -50%, throughput
+    # -25.5% vs overwrite. Same KV footprint as 24Q, ~13.5% lower throughput.
     model_name = 'LoomFormerMediumGQA8Q32'
     base_num_query_heads = 32
     base_num_kv_heads = 8

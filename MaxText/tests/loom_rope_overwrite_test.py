@@ -58,6 +58,22 @@ class RoPEOverwriteTest(unittest.TestCase):
       self.assertEqual(cfg.sa_block_kv_compute, 512)
       self.assertTrue(cfg.sa_use_fused_bwd_kernel)
 
+  def test_gqa_budget(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      (Path(tmp) / "loom_merge_test").mkdir()
+      for kv, q, delta in [(6, 18, 1346), (4, 20, 1396)]:
+        cfg = _init_cfg(tmp, [f'exp_name=LoomFormerMediumGQA{kv}', 'per_device_batch_size=1',
+                              'max_target_length=128'])
+        self.assertEqual((cfg.num_query_heads, cfg.num_kv_heads, cfg.emb_dim, cfg.head_dim), (q, kv, 1200, 75))
+        self.assertTrue(cfg.rope_overwrite and cfg.loom_pallas and cfg.loom_splash)
+        model, mesh = _make_model_and_mesh(cfg)
+        tok = jnp.ones((1, 128), jnp.int32)
+        with mesh, nn_partitioning.axis_rules(cfg.logical_axis_rules):
+          tree = jax.eval_shape(lambda key: model.init({'params': key}, tok, jnp.arange(128)[None],
+              tok, tok.astype(jnp.float32), tok, enable_dropout=False), jax.random.PRNGKey(0))
+        total = sum(np.prod(x.shape) for x in jax.tree.leaves(max_utils.unbox_logicallypartioned(tree['params'])))
+        self.assertEqual(total, 432112228 + delta)
+
   def test_native_and_fused_model_all_gradients(self):
     # CPU interpretation exercises the real packed read, shift, pre-norm and both writers.
     original_read, original_write = lp.read, lp.write
@@ -68,7 +84,7 @@ class RoPEOverwriteTest(unittest.TestCase):
       return original_write(*args, **kwargs, interpret=True)
     cases = [('LoomFormerMedium', []),
              ('LoomFormerMediumDC2G4R1', ['loom_attention=dc_ref', 'loom_dc_qk_norm=True']),
-             ('LoomPythia2p8B', [])]
+             ('LoomPythia2p8B', []), ('LoomFormerMediumGQA6', []), ('LoomFormerMediumGQA4', [])]
     with tempfile.TemporaryDirectory() as tmp:
       (Path(tmp) / "loom_merge_test").mkdir()
       for exp, extra in cases:
@@ -81,6 +97,8 @@ class RoPEOverwriteTest(unittest.TestCase):
               'max_target_length=128', 'per_device_batch_size=1', 'dtype=float32',
               'weight_dtype=float32', 'remat_policy=none', 'loom_splash=False',
               'logits_fp32_output_bf16_backward=False'] + extra
+          if 'GQA' in exp:
+            common = [a for a in common if not a.startswith(('base_num_query_heads=', 'base_num_kv_heads='))]
           cfg = _init_cfg(tmp, common + ['loom_pallas=False'])
           cfg_fused = _init_cfg(tmp, common + ['loom_pallas=True'])
           model, mesh = _make_model_and_mesh(cfg)

@@ -35,3 +35,8 @@ elimination. Both use the 13,500 step TruePile schedule, full remat and tuned Sp
 The 24Q/8KV follow-up (bea4dbb) uses xd-v5p-16-gqa8-1219-maxtext.
 It matches the group size of 18Q/6KV and exchanges 14,241,600 FFN parameters for
 14,241,800 attention parameters compared with the 16Q/16KV control.
+
+LoomFormerMediumGQA8Q32 (edb0e25 on codex/loom-medium-gqa, xd-v5p-16-gqa8q32-1219-maxtext)
+tests four queries per KV head at the same 8KV cache footprint. Widths
+2152/949/3404 give 432111332 parameters, 896 fewer than the control.
+Pre-run prediction was +.003 loss against 24Q/8KV and .54 steps/s.

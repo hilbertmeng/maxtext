@@ -23929,7 +23929,7 @@ class LoomFormerMediumRoPEOverwrite(LoomFormerMedium):
 class LoomFormerMediumGQA6(LoomFormerMediumRoPEOverwrite):
     """18Q/6KV, local O and attention writes follow Q. Other writers stay at 16."""
     # ledger only: codex/loom-medium-gqa, /home/xd/.codex/worktrees/loom-medium-dme/maxtext.
-    # Runtime source 7e00475, GQA implementation in the experiment worktree.
+    # code_commit: 7e00475; xd-v5p-16-gqa6-1219-maxtext, UC1a, startup ~.688 step/s.
     model_name = 'LoomFormerMediumGQA6'
     base_num_query_heads = 18
     base_num_kv_heads = 6
@@ -23943,7 +23943,7 @@ class LoomFormerMediumGQA6(LoomFormerMediumRoPEOverwrite):
 class LoomFormerMediumGQA4(LoomFormerMediumRoPEOverwrite):
     """20Q/4KV with the same residual width, head size and memory as Medium."""
     # ledger only: codex/loom-medium-gqa, /home/xd/.codex/worktrees/loom-medium-dme/maxtext.
-    # Runtime source 7e00475, GQA implementation in the experiment worktree.
+    # code_commit: 7e00475; xd-v5p-16-gqa4-1219-maxtext, UC1a, startup ~.671 step/s.
     model_name = 'LoomFormerMediumGQA4'
     base_num_query_heads = 20
     base_num_kv_heads = 4

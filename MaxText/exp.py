@@ -23964,6 +23964,8 @@ class LoomFormerMediumGQA8(LoomFormerMediumRoPEOverwrite):
     # code_commit: bea4dbb; xd-v5p-16-gqa8-1219-maxtext, UC1a, startup ~.624 step/s.
     """24Q/8KV at Medium's fixed width and total budget, three queries per KV."""
     # ledger only: codex/loom-medium-gqa, /home/xd/.codex/worktrees/loom-medium-dme/maxtext.
+    # Completed 13,500 on UC1a (P0). Near parity by 2k, then a small deficit vs overwrite.
+    # Final five +.00146 / .9913x (MHA reference). KV cache -50%, throughput -14%, params +200.
     model_name = 'LoomFormerMediumGQA8'
     base_num_query_heads = 24
     base_num_kv_heads = 8

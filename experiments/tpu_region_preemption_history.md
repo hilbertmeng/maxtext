@@ -1046,6 +1046,8 @@ active leases are censored, and manual migration releases are not preemptions.
 | `LoomFormerMediumGQA6` | v5p-16 (`xd-v5p-16-gqa6-1219-maxtext`) | `us-central1-a` | 2026-12-19 07:09:57 | 2026-12-19 13:15:59 | run_stop | UE5a primary queued, UC1a served training |
 | `LoomFormerMediumGQA4` | v5p-16 (`xd-v5p-16-gqa4-1219-maxtext`) | `us-east5-a` | 2026-12-19 06:59:43 | 2026-12-19 07:10:27 | resource_switch | UE5a primary queued, UC1a served training |
 | `LoomFormerMediumGQA4` | v5p-16 (`xd-v5p-16-gqa4-1219-maxtext`) | `us-central1-a` | 2026-12-19 07:10:27 | 2026-12-19 13:25:48 | run_stop | UE5a primary queued, UC1a served training |
+| `LoomFormerMediumGQA8` | v5p-16 (`xd-v5p-16-gqa8-1219-maxtext`) | `us-east5-a` | 2026-12-19 10:42:51 | 2026-12-19 10:54:38 | resource_switch | UE5a primary queued, UC1a served training |
+| `LoomFormerMediumGQA8` | v5p-16 (`xd-v5p-16-gqa8-1219-maxtext`) | `us-central1-a` | 2026-12-19 10:54:38 | 2026-12-19 17:05:22 | run_stop | UE5a primary queued, UC1a served training |
 
 ## READY leases
 
@@ -3093,6 +3095,7 @@ active leases are censored, and manual migration releases are not preemptions.
 | `LoomFormerMediumGQA4` | 1 | `us-central1-a` | 2026-12-19 07:10:30 | 2026-12-19 07:46:37 | 0:36:07 | preempted |
 | `LoomFormerMediumGQA6` | 2 | `us-central1-a` | 2026-12-19 08:14:45 | 2026-12-19 13:15:59 | 5:01:14 | completed 13,500, teardown verified |
 | `LoomFormerMediumGQA4` | 2 | `us-central1-a` | 2026-12-19 08:14:58 | 2026-12-19 13:25:48 | 5:10:50 | completed 13,500, teardown verified |
+| `LoomFormerMediumGQA8` | 1 | `us-central1-a` | 2026-12-19 10:54:41 | 2026-12-19 17:05:22 | 6:10:41 | completed 13,500, teardown verified |
 
 ### Medium depth-family MHA12 resource closeout (2026-11-13)
 

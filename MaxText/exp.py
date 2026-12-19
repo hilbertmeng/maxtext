@@ -23950,6 +23950,18 @@ class LoomFormerMediumGQA4(LoomFormerMediumRoPEOverwrite):
     compare_runs = ['LoomFormerMediumRoPEOverwrite']
 
 
+class LoomFormerMediumGQA8(LoomFormerMediumRoPEOverwrite):
+    """24Q/8KV at Medium's fixed width and total budget, three queries per KV."""
+    model_name = 'LoomFormerMediumGQA8'
+    base_num_query_heads = 24
+    base_num_kv_heads = 8
+    base_mlp_dim = 2363
+    loom_ffn_m_dim = 1054
+    loom_last_ffn_x_dim = 3705
+    eval_interval = 0
+    compare_runs = ['LoomFormerMediumRoPEOverwrite']
+
+
 class LoomFormerLarge(LoomArchitecture, Llama2LargeProp):
     """LoomFormer-Large (777,849,500 params; L=22, D=1536, n=16, d=96, T=4096) from Caiyun-AI/LoomFormer."""
     model_name = 'LoomFormerLarge'

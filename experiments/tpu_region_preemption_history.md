@@ -1042,6 +1042,10 @@ active leases are censored, and manual migration releases are not preemptions.
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleRawMLPWriteTruePile` | v5p-16 (`xd-v5p-16-310410-maxtext`) | `us-east5-a` | 2026-10-29 05:03:01 | 2026-10-29 10:49:31 | clean completion13500; CP13500 committed, TB SYNC_OK, node+QR absent; P0; runtimeddbb563 | EW4b backup policy; no active switch |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75AttentionWriteScaleRawWriteTruePile` | v5p-16 (`xd-v5p-16-310411-maxtext`) | `us-east5-a` | 2026-10-29 05:17:41 | 2026-10-29 05:49:23 | numerical-failure stop1047; first backwardNaN130/lossNaN131; savedCPinvalid; TB SYNC_OK; saved CP invalid, node+QR absent; P0; runtime28eb60f | EW4b backup policy; no active switch |
 | `BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75RawMLPWriteNoReadScaleTruePile` | v5p-16 (`xd-v5p-16-310412-maxtext`) | `us-east5-a` | 2026-10-29 07:40:16 | 2026-10-29 10:01:40 | review stop5514; CP5514 committed, TB SYNC_OK, node+QR absent; P0; runtime6df2a15 | EW4b backup policy; no active switch |
+| `LoomFormerMediumGQA6` | v5p-16 (`xd-v5p-16-gqa6-1219-maxtext`) | `us-east5-a` | 2026-12-19 06:59:27 | 2026-12-19 07:09:57 | resource_switch | UE5a primary queued, UC1a served training |
+| `LoomFormerMediumGQA6` | v5p-16 (`xd-v5p-16-gqa6-1219-maxtext`) | `us-central1-a` | 2026-12-19 07:09:57 | 2026-12-19 13:15:59 | run_stop | UE5a primary queued, UC1a served training |
+| `LoomFormerMediumGQA4` | v5p-16 (`xd-v5p-16-gqa4-1219-maxtext`) | `us-east5-a` | 2026-12-19 06:59:43 | 2026-12-19 07:10:27 | resource_switch | UE5a primary queued, UC1a served training |
+| `LoomFormerMediumGQA4` | v5p-16 (`xd-v5p-16-gqa4-1219-maxtext`) | `us-central1-a` | 2026-12-19 07:10:27 | 2026-12-19 13:25:48 | run_stop | UE5a primary queued, UC1a served training |
 
 ## READY leases
 
@@ -3085,6 +3089,10 @@ active leases are censored, and manual migration releases are not preemptions.
 | `LoomFormerMediumDMEv2U8N8G3NoWriteGateFast` | 12 | `us-central1-a` | 2026-12-10 07:25:01 | 2026-12-10 08:42:14 | 1h17m13s | preempted |
 | `LoomFormerMediumDMEv2U8N8G3NoWriteGateFast` | 13 | `us-central1-a` | 2026-12-10 09:16:32 | 2026-12-10 09:23:06 | 06m34s | preempted |
 | `LoomFormerMediumDMEv2U8N8G3NoWriteGateFast` | 14 | `us-central1-a` | 2026-12-10 09:43:34 | 2026-12-10 09:52:08 | 08m34s | completed 13,500; not a preemption; teardown verified |
+| `LoomFormerMediumGQA6` | 1 | `us-central1-a` | 2026-12-19 07:10:00 | 2026-12-19 07:46:25 | 0:36:25 | preempted |
+| `LoomFormerMediumGQA4` | 1 | `us-central1-a` | 2026-12-19 07:10:30 | 2026-12-19 07:46:37 | 0:36:07 | preempted |
+| `LoomFormerMediumGQA6` | 2 | `us-central1-a` | 2026-12-19 08:14:45 | 2026-12-19 13:15:59 | 5:01:14 | completed 13,500, teardown verified |
+| `LoomFormerMediumGQA4` | 2 | `us-central1-a` | 2026-12-19 08:14:58 | 2026-12-19 13:25:48 | 5:10:50 | completed 13,500, teardown verified |
 
 ### Medium depth-family MHA12 resource closeout (2026-11-13)
 

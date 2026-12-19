@@ -23930,6 +23930,9 @@ class LoomFormerMediumGQA6(LoomFormerMediumRoPEOverwrite):
     """18Q/6KV, local O and attention writes follow Q. Other writers stay at 16."""
     # ledger only: codex/loom-medium-gqa, /home/xd/.codex/worktrees/loom-medium-dme/maxtext.
     # code_commit: 7e00475; xd-v5p-16-gqa6-1219-maxtext, UC1a, startup ~.688 step/s.
+    # Completed 13,500 on UC1a (P1). vs RoPEOverwrite, MHA reference.
+    # Near parity early, then +.005 to +.006 after 2.6k. Final five windows +.00565 / .9664x.
+    # KV cache -62.5%, throughput -4.7% vs overwrite. Params +1346.
     model_name = 'LoomFormerMediumGQA6'
     base_num_query_heads = 18
     base_num_kv_heads = 6
@@ -23944,6 +23947,9 @@ class LoomFormerMediumGQA4(LoomFormerMediumRoPEOverwrite):
     """20Q/4KV with the same residual width, head size and memory as Medium."""
     # ledger only: codex/loom-medium-gqa, /home/xd/.codex/worktrees/loom-medium-dme/maxtext.
     # code_commit: 7e00475; xd-v5p-16-gqa4-1219-maxtext, UC1a, startup ~.671 step/s.
+    # Completed 13,500 on UC1a (P1). vs RoPEOverwrite, MHA reference.
+    # Gap plateaued near +.011 after 1k while relative gain fell. Final five +.01073 / .9362x.
+    # KV cache -75%, throughput -7.2% vs overwrite. Params +1396.
     model_name = 'LoomFormerMediumGQA4'
     base_num_query_heads = 20
     base_num_kv_heads = 4

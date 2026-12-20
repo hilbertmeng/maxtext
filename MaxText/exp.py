@@ -24200,10 +24200,10 @@ class OverheadLoomFormerMediumFusedDC2G4R1SaveResSpeedProfile(OverheadLoomFormer
 
 
 
-# Ledger only. Draft 3c466a20 on codex/loom-granite in /home/xd/.codex/worktrees/loom-granite/maxtext.
+# Ledger only. Implementation 674e9364 on codex/loom-granite in /home/xd/.codex/worktrees/loom-granite/maxtext.
 # See experiments/loom_granite.md. No first step or training assignment yet.
 # Granite 3.1 MoE adaptation. M = 64 x 32, R = 256 and 48+16 overwrite confirmed.
-# Remaining choices under review. No training RUN yet.
+# A/B width 1024 approved. Student residual scale 0.22. Paired CE trigger. No training RUN.
 class Granite31Base10B(LoomArchitecture, SplashTunedBlocks1024, Llama2Medium):
     """Full CPT control. Original inclusive-causal Granite GQA and MoE."""
     model_name = "Granite31Base10B"
@@ -24241,7 +24241,6 @@ class Granite31Base10B(LoomArchitecture, SplashTunedBlocks1024, Llama2Medium):
     adam_eps = 1e-8
     adam_weight_decay = 0.1
     gradient_clipping_threshold = 1.0
-    granite_distill_steps = 0
 
 
 class LoomGranite31A10B(Granite31Base10B):
@@ -24261,7 +24260,7 @@ class LoomGranite31A10B(Granite31Base10B):
     loom_dc_qk_norm = False
     loom_mha_head_gate = False
     loom_dme_enabled = False
-    loom_ffn_m_dim = 352              # Only A/B. D/E reuse 512-wide experts.
+    loom_ffn_m_dim = 1024             # Only A/B. D/E reuse 512-wide experts.
     loom_init_std = 0.006
     loom_clone_vo_init = True         # V starts at first local O up projection in its group
     loom_read_gate_init = 0.05
@@ -24277,7 +24276,11 @@ class LoomGranite31A10B(Granite31Base10B):
     remat_policy = "full"
     # Stage 1. Online full-vocab KL at T=1 + CE + all-layer normalized output MSE.
     learning_rate = 3e-4
-    granite_distill_steps = 9537
+    granite_recovery_window = 100     # Paired training CE, disjoint windows
+    granite_recovery_windows = 3
+    granite_recovery_gap = 0.02       # Student minus frozen teacher, nats per target
+    granite_fade_steps = 100          # Final KL fade after recovery
+    granite_ia3_lr_scale = 1.0
     granite_kl = 0.8                   # Cosine to 0.2
     granite_beta = 1.0                 # Cosine to zero over the first 80% of stage 1
     # Stage 2. CE + main load balance. No teacher. IA3 and RMS scales have no WD.
@@ -24285,7 +24288,7 @@ class LoomGranite31A10B(Granite31Base10B):
 
 
 class LoomGranite31B10B(LoomGranite31A10B):
-    """Serial new SwiGLU M writer from RMS(x_after_MoE)."""
+    """Serial new SwiGLU M writer after MoE, reusing the pretrained post-attention RMS scale."""
     model_name = "LoomGranite31B10B"
     granite_arm = "B"
 

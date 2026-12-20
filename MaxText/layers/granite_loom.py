@@ -92,9 +92,10 @@ class Block(nn.Module):
   quant: Any = None
   write_M: bool = True
   is_last_layer: bool = False
+  observe: Any = None  # Optional read-only layer probe, outside the training scan.
 
   @nn.compact
-  def __call__(self, carry, pos, seg, distill):
+  def __call__(self, carry, pos, seg, distill, attention_scale=0.22):
     cfg, lc = self.config, self.loom_cfg
     D, F, E = cfg.emb_dim, cfg.mlp_dim, cfg.num_experts
     arm = cfg.granite_arm
@@ -132,7 +133,7 @@ class Block(nn.Module):
     teacher, target_dx, target_top = jax.tree.map(lax.stop_gradient, lax.cond(distill, target, skip, teacher))
     delta, memory, attn_write = loom.LoomMHA(cfg, lc, self.mesh, write_M=self.write_M, name='loom_mha')(
         norm(x, ln1), pos, seg, memory, x.shape[1])
-    mid = x + 0.22 * delta
+    mid = x + jnp.asarray(attention_scale, delta.dtype) * delta
     h = norm(mid, ln2)
     router_m = matrix('router_m', D, E) if self.write_M and arm in ('D', 'E') else None
     alpha_x = weight('alpha_x', (E, F), (None, 'embed'))
@@ -150,8 +151,11 @@ class Block(nn.Module):
       values = values.reshape(*x.shape[:2], D//cfg.head_dim, cfg.head_dim)
       addresses = nn.gelu(loom.dense_proj(lc.loom_d_r, init, ('embed', None), cfg, name='ffn_W_w1')(src))
       writer = loom.MWrite(cfg, lc, up_lead_axis=None, name='ffn_m_write')
-      if lc.loom_pallas and loom.is_tpu_target(cfg, self.mesh):
-        memory = loom_pallas.write(memory, [attn_write, writer.factors(values, src, addresses)],
+      fused = lc.loom_pallas and loom.is_tpu_target(cfg, self.mesh)
+      if fused or self.observe is not None:
+        ffn_write = writer.factors(values, src, addresses)
+      if fused:
+        memory = loom_pallas.write(memory, [attn_write, ffn_write],
             epsilon=1e-6, content_divisors=(None, 1.), forward_tile=128, reverse_tile=128,
             vmem_mib=lc.loom_pallas_vmem_mib)
       else:
@@ -159,6 +163,10 @@ class Block(nn.Module):
         key = loom.rms_norm_unit(key, 1e-6) * jax.nn.sigmoid(gate)[..., None]
         write = jnp.einsum('btnk,btnd->btkd', key, loom.rms_norm_unit(content, 1e-6))
         memory = (memory + write + writer(values, src, addresses)).astype(cfg.dtype)
+    if self.observe is not None:
+      return (x, memory, teacher), self.observe(
+          carry, target_dx, delta, mid, x, teacher, memory, top, target_top,
+          attn_write, ffn_write if self.write_M else None, attention_scale)
     def measure(_):
       a = target_dx.astype(jnp.float32)
       feature = jnp.mean(jnp.square(delta.astype(jnp.float32)-a)) / (jnp.mean(a*a)+1e-8)

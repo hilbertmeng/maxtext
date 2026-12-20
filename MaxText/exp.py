@@ -24198,7 +24198,7 @@ class OverheadLoomFormerMediumFusedDC2G4R1SaveResSpeedProfile(OverheadLoomFormer
 
 
 # Granite 3.1 MoE adaptation. M = 64 x 32, R = 256 and 48+16 overwrite confirmed.
-# Remaining choices under review. No training RUN yet.
+# A/B width 1024 approved. Attention scaling and IA3 LR under review. No training RUN.
 class Granite31Base10B(LoomArchitecture, SplashTunedBlocks1024, Llama2Medium):
     """Full CPT control. Original inclusive-causal Granite GQA and MoE."""
     model_name = "Granite31Base10B"
@@ -24256,7 +24256,7 @@ class LoomGranite31A10B(Granite31Base10B):
     loom_dc_qk_norm = False
     loom_mha_head_gate = False
     loom_dme_enabled = False
-    loom_ffn_m_dim = 352              # Only A/B. D/E reuse 512-wide experts.
+    loom_ffn_m_dim = 1024             # Only A/B. D/E reuse 512-wide experts.
     loom_init_std = 0.006
     loom_clone_vo_init = True         # V starts at first local O up projection in its group
     loom_read_gate_init = 0.05

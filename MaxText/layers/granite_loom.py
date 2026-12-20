@@ -65,7 +65,8 @@ def experts(h, weights, router_m, cfg, mesh, alpha_x=None, alpha_m=None, frozen=
       ids = jnp.concatenate((main, chosen), -1)
 
   def local(x, indices, wi, wo, ax, am, frozen):
-    return dispatch(x, indices, wi, wo, tpu, ax, am, cfg.granite_arm == 'D', frozen)
+    # D retains shared gates and its phase-1 output reuse, using XLA ragged dot.
+    return dispatch(x, indices, wi, wo, tpu and cfg.granite_arm != 'D', ax, am, cfg.granite_arm == 'D', frozen)
 
   tpu = loom.is_tpu_target(cfg, mesh)
   if tpu:

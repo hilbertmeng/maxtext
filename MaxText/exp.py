@@ -24198,3 +24198,105 @@ class OverheadLoomFormerMediumFusedDC2G4R1SaveResSpeedProfile(OverheadLoomFormer
 
 
 
+
+
+# Ledger only. Draft 3c466a20 on codex/loom-granite in /home/xd/.codex/worktrees/loom-granite/maxtext.
+# See experiments/loom_granite.md. No first step or training assignment yet.
+# Granite 3.1 MoE adaptation. M = 64 x 32, R = 256 and 48+16 overwrite confirmed.
+# Remaining choices under review. No training RUN yet.
+class Granite31Base10B(LoomArchitecture, SplashTunedBlocks1024, Llama2Medium):
+    """Full CPT control. Original inclusive-causal Granite GQA and MoE."""
+    model_name = "Granite31Base10B"
+    granite_arm = "base"
+    granite_weights = "gs://newproject-1-data-xm4d5/models/ibm-granite/granite-3.1-1b-a400m-base/408b6e90baab8cf24f4aa9f8e19703ffa0a53b29"
+    vocab_size = 49152
+    pad_id = -1  # EOS=0 is a valid target.
+    base_num_decoder_layers = 24
+    base_emb_dim = 1024
+    base_num_query_heads = 16
+    base_num_kv_heads = 8
+    head_dim = 64
+    rope_max_timescale = 1500000
+    rope_theta = 1500000.0
+    normalization_layer_epsilon = 1e-6
+    base_mlp_dim = 512
+    num_experts = 32
+    num_experts_per_tok = 8
+    load_balance_loss_weight = 0.001
+    # Base and teacher use QK/64, embedding x12, residual x0.22, tied logits /6.
+    # All five use the same ingredient1 pack and no dropout.
+    max_target_length = 4096
+    per_device_batch_size = 8.0  # 8 chips, global 64 sequences
+    eval_per_device_batch_size = 4.0
+    eval_steps = 32
+    eval_interval = 2000
+    param_scan_axis = 0
+    steps = 38147
+    learning_rate_schedule_steps = steps
+    learning_rate = 4.5e-5
+    warmup_steps_fraction = 0.01
+    cosine_learning_rate_final_fraction = 0.1
+    adam_b1 = 0.9
+    adam_b2 = 0.95
+    adam_eps = 1e-8
+    adam_weight_decay = 0.1
+    gradient_clipping_threshold = 1.0
+    granite_distill_steps = 0
+
+
+class LoomGranite31A10B(Granite31Base10B):
+    """Parallel new SwiGLU M writer. Shared student settings for A/B/D/E."""
+    model_name = "LoomGranite31A10B"
+    granite_arm = "A"
+    # Replace QKVO in every layer. No teacher residual. Final layer only reads M.
+    base_num_query_heads = 16
+    base_num_kv_heads = 8
+    head_dim = 64
+    loom_d_k = 32                     # M = 64 x 32 (content x slots), stored [B, T, 32, 64]
+    loom_d_r = 256                    # Same bottleneck as Medium, approved parameter increase
+    loom_rope_dim = 16
+    rope_overwrite = True             # 48 NoPE + 16 RoPE, scores / sqrt(64)
+    loom_qk_scale_dim = "head_dim"
+    loom_attention = "splash"          # Strictly causal + local O
+    loom_dc_qk_norm = False
+    loom_mha_head_gate = False
+    loom_dme_enabled = False
+    loom_ffn_m_dim = 352              # Only A/B. D/E reuse 512-wide experts.
+    loom_init_std = 0.006
+    loom_clone_vo_init = True         # V starts at first local O up projection in its group
+    loom_read_gate_init = 0.05
+    loom_static_read_gate_init = 0.99 # Rescaled to effective 1 at init
+    loom_read_key_scale = 0.1
+    loom_read_key_eps = 1e-4
+    loom_write_gate_init = 0.1
+    loom_m_shift_init = 0.5
+    loom_write_eps = 1e-6
+    loom_embed_write_divisor = None   # RMS normalize the projected embedding per head
+    loom_pallas = True
+    loom_splash = True
+    remat_policy = "full"
+    # Stage 1. Online full-vocab KL at T=1 + CE + all-layer normalized output MSE.
+    learning_rate = 3e-4
+    granite_distill_steps = 9537
+    granite_kl = 0.8                   # Cosine to 0.2
+    granite_beta = 1.0                 # Cosine to zero over the first 80% of stage 1
+    # Stage 2. CE + main load balance. No teacher. IA3 and RMS scales have no WD.
+    granite_lr_scale = 0.15           # RMS gains only. IA3 at student LR, both ramp for 100 steps.
+
+
+class LoomGranite31B10B(LoomGranite31A10B):
+    """Serial new SwiGLU M writer from RMS(x_after_MoE)."""
+    model_name = "LoomGranite31B10B"
+    granite_arm = "B"
+
+
+class LoomGranite31D10B(LoomGranite31A10B):
+    """A second router reweights the main eight. Independent IA3 for M, then 1024x1024."""
+    model_name = "LoomGranite31D10B"
+    granite_arm = "D"
+
+
+class LoomGranite31E10B(LoomGranite31D10B):
+    """Independent 32-choose-2 for M. Shared expert IDs allowed, separate IA3."""
+    model_name = "LoomGranite31E10B"
+    granite_arm = "E"

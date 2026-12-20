@@ -454,3 +454,28 @@ into step 2600 recreated 1529/1530. Removing a random direction retained
 99.998% gate weight yet only 9/1530 above RMS 10. Removing the gate-46
 direction from the late state left 91.54% gate weight and zero above 10.
 This separates expert selection from the channel-specific amplification.
+
+### Token identity before the transition
+
+In those six prefixes E+KL2600 had 9 non-initial layer-6 outliers,
+including all 7 occurrences of token 1510. E1200 had 2 outliers, tokens
+6916 and 16239. A4200 had 2, tokens 2800 and 594. B3400 and B4200 had
+zero. Tokenization uses Granite Base's original byte-level BPE.
+
+With `er-instability/paired.py 16 STEP`, keep the first 15 tokens of
+each of rows 6–31 and set position 16 to one of seven fixed token IDs.
+Use the script from each corresponding directory containing capture.py.
+For each entry below, the same token gave layer-6 residual RMS > 10 on
+all 26 rows. Every other tested combination gave 0/26. IDs 322 and 688
+served as controls. The strings include leading spaces.
+
+| Snapshot | Triggering IDs | Token text |
+|---|---|---|
+| E1200 | 6916, 16239 | ` why`, ` Why` |
+| E+KL2600 | 1510, 594 | ` which`, ` j` |
+| A4200 | 2800, 594 | ` don`, ` j` |
+| B4200 and teacher | none among the seven | |
+
+This establishes token dependence before widespread failure. Trigger
+IDs were selected from a discovery cohort. Their frequency in this
+test cannot estimate population incidence or predict collapse time.

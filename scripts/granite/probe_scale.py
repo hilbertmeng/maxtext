@@ -66,7 +66,7 @@ def observe(carry, t, s, mid, x, teacher, memory, top, target_top, aw, fw, coeff
               m_rounding=rms(dm-wa-wf))
 
 
-def forward(params, row, scales, cfg, mesh):
+def forward(params, row, scales, cfg, mesh, final_observer=None):
   lc = lf.LoomConfig.from_config(cfg)
   d = params['decoder']
   table = params['token_embedder']['embedding'].astype(cfg.dtype)
@@ -76,15 +76,62 @@ def forward(params, row, scales, cfg, mesh):
   memory = lf.LoomEmbedWrite(cfg, lc).apply({'params':d['embed_write']}, lf.rms_norm_unit(x, 1e-6))
   def layer(carry, pair, last=False):
     p, scale = pair
-    block = g.Block(cfg, mesh, lc, write_M=not last, is_last_layer=last, observe=observe)
+    block = g.Block(cfg, mesh, lc, write_M=not last, is_last_layer=last,
+                    observe=final_observer if last and final_observer else observe)
     return block.apply({'params':p}, carry, pos, seg, True, scale)
   carry, stats = jax.lax.scan(layer, (x, memory, x), (d['layers'], scales[:-1]))
   (x, _, teacher), end = layer(carry, (d['last_layer'], scales[-1]), last=True)
+  if final_observer:
+    return end
   metrics = jax.tree.map(lambda a,b:jnp.concatenate((a,b[None])), stats, end)
   y = row[:, 1:]
   ce, kl, _, tce = g.logit_loss(g.norm(x, d['final_norm']), g.norm(teacher, d['final_norm']),
                                 table, y, jnp.ones_like(y, jnp.float32), True) / y.size
   return dict(ce=ce, teacher_ce=tce, kl=kl, **metrics)
+
+
+def check_direct(args, rows, meta, init, model, cfg, mesh):
+  """No layer instrumentation. Scale only W_o, which feeds the residual and is downstream of the M write."""
+  @jax.jit
+  def run(p, r):
+    pos = jnp.arange(args.length)[None]
+    seg = jnp.ones_like(pos)
+    ce, kl, _, tce, feat, _, overlap = model.apply(p, r[:, :-1], pos, r[:, 1:], seg,
+                                                 decoder_segment_ids=seg, granite_step=0)
+    return jnp.stack((ce/args.length, tce/args.length, kl/args.length, overlap))
+
+  def last(carry, t, s, mid, x, teacher, memory, top, target_top, aw, fw, coeff):
+    del memory, aw, fw, coeff
+    def per_token(z):
+      return jnp.sqrt(jnp.mean(z.astype(jnp.float32)**2, axis=-1))[0]
+    return dict(s=per_token(x), t=per_token(teacher), mid=per_token(mid), prev=per_token(carry[0]),
+                s_att=per_token(s), t_att=per_token(t), top=top[0], target_top=target_top[0])
+
+  detail = jax.jit(lambda p,r: forward(p['params'],r,jnp.full((24,),.22),cfg,mesh,last))
+  initialize = jax.jit(init)
+  for seed in args.direct_seeds:
+    tree = max_utils.unbox_logicallypartioned(initialize(jax.random.PRNGKey(seed)))
+    params = granite_checkpoint.load(tree, args.base)
+    del tree
+    for scale in args.scales:
+      # Exact for powers of 2 in BF16. Other scale ratios have one weight rounding difference.
+      def rescale(path, v):
+        if tuple(getattr(k,'key',None) for k in path[-3:]) == ('loom_mha','W_o','kernel'):
+          return v*(scale/.22)
+        return v
+      p = jax.tree_util.tree_map_with_path(rescale, params)
+      if scale != .22:
+        assert sum(a is not b for a,b in zip(jax.tree.leaves(p),jax.tree.leaves(params))) == 2
+      stats = np.stack([np.asarray(run(p,r[None])) for r in rows])
+      assert np.isfinite(stats).all()
+      print("DIRECT",seed,scale,stats.mean(0),flush=True)
+      meta[f'{seed}:{scale}'] = stats.tolist()
+      args.out.write_text(json.dumps(meta))
+      del p
+    if seed == args.direct_seeds[0]:
+      values = [jax.device_get(detail(params,r[None])) for r in rows]
+      np.savez_compressed(args.out.with_suffix('.npz'),**jax.tree.map(lambda *a:np.stack(a),*values))
+    del params
 
 
 def main():
@@ -98,6 +145,7 @@ def main():
   parser.add_argument('--seed', type=int, default=9876)
   parser.add_argument('--scales', type=float, nargs='+', default=[.22, .11, .44, 1., .055, 0.])
   parser.add_argument('--verify', action='store_true', help='Cross-check original decoder on first sequence')
+  parser.add_argument('--direct-seeds', type=int, nargs='+', help='Run direct decoder CE checks and per-token final probe')
   args = parser.parse_args()
   import tensorflow as tf
   records = list(tf.compat.v1.io.tf_record_iterator(str(args.data)))
@@ -121,6 +169,8 @@ def main():
       def init(key):
         tok = jnp.ones((1, args.length), jnp.int32)
         return model.init({'params':key,'dropout':key,'aqt':key}, tok, tok, tok, tok)
+      if args.direct_seeds:
+        return check_direct(args, rows, meta, init, model, cfg, mesh)
       tree = max_utils.unbox_logicallypartioned(jax.jit(init)(jax.random.PRNGKey(args.seed)))
       params = granite_checkpoint.load(tree, args.base)
       del tree

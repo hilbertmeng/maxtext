@@ -78,6 +78,34 @@ class GraniteTest(unittest.TestCase):
         expected = jnp.einsum('btkf,btkfd->btkd', jax.nn.silu(gate)*up*(1+a[selected]), wo[selected])
         np.testing.assert_allclose(y, expected, atol=5e-6, rtol=1e-5)
 
+  def test_adapter_schedule_and_zero_decay(self):
+    # Nonzero parameters expose weight decay even when all gradients are zero.
+    with tempfile.TemporaryDirectory() as tmp:
+      (Path(tmp) / 'loom_merge_test').mkdir()
+      cfg = _init_cfg(tmp, ['exp_name=LoomGranite31D10B', 'only_eval=True'])
+      schedule = max_utils.create_learning_rate_schedule(cfg)
+      start = cfg.granite_distill_steps
+      p = {k:jnp.array([.5], jnp.float32) for k in ('alpha_x', 'alpha_m', 'ln1', 'kernel', 'router')}
+      tx = g.optimizer(cfg, schedule, train.get_wd_tree(cfg, p))
+
+      def updates(first):
+        def one(state, i):
+          grads = jax.tree.map(lambda v: jnp.full_like(v, (i < start) | (i >= first)), p)
+          delta, state = tx.update(grads, state, p)
+          return state, delta
+        return jax.lax.scan(one, tx.init(p), jnp.arange(start+101))[1]
+
+      zeros = updates(start+101)
+      actual = updates(start)
+      for name in ('alpha_x', 'alpha_m', 'ln1'):
+        np.testing.assert_array_equal(zeros[name], 0.)
+        np.testing.assert_array_equal(actual[name][:start], 0.)
+        multiplier = cfg.granite_lr_scale if name == 'ln1' else 1.
+        expected = -multiplier * jax.vmap(schedule)(jnp.arange(start, start+101)) * jnp.minimum(1., jnp.arange(1,102)/100.)
+        np.testing.assert_allclose(actual[name][start:,0], expected, rtol=2e-5)
+      np.testing.assert_array_equal(actual['router'], 0.)
+      self.assertGreater(float(jnp.max(jnp.abs(zeros['kernel']))), 0.)
+
   def test_transition(self):
     with tempfile.TemporaryDirectory() as path:
       os.mkdir(path+'/loom_merge_test')

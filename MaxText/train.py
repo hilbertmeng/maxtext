@@ -282,6 +282,16 @@ def write_metrics_to_tensorboard(writer, metrics, step, config, is_training=True
                     if bool(metrics['scalar']['learning/eval_loss_valid']) else 'unmeasured')
       print_messages.append(f'eval_loss: {comparison}')
 
+    if getattr(config, "granite_arm", "") and (step == 0 or (step+1) % 10 == 0):
+      scalar = metrics["scalar"]
+      names = ("distill/active", "distill/teacher_ce", "distill/kl", "distill/feature", "distill/alpha",
+               "distill/beta", "distill/route_overlap", "distill/window_gap", "distill/progress",
+               "distill/streak", "distill/switch_step", "last/rms", "last/peak", "last/tail",
+               "last/tail_power", "last/e21_rate", "last/e21_tail", "last/e21_rms",
+               "last/without21_rms", "last/without21_tail")
+      values = " ".join(f"{k}={float(scalar[k]):.8g}" for k in names if k in scalar)
+      max_logging.log(f"GRANITE step={step} ce={float(scalar['learning/loss']):.8g} {values}")
+
     if config.mtp_num_layers > 0 and config.mtp_eval_target_module > 0:
       print_messages.append(f"mtp_loss: {metrics['scalar']['learning/mtp_loss']:.3f}")
       print_messages.append(f"mtp_accept_rate: {metrics['scalar']['learning/mtp_accept_rate']:.3f}")

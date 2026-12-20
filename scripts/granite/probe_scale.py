@@ -98,7 +98,7 @@ def check_direct(args, rows, meta, init, model, cfg, mesh):
   def run(p, r):
     pos = jnp.arange(args.length)[None]
     seg = jnp.ones_like(pos)
-    ce, kl, _, tce, feat, _, overlap = model.apply(p, r[:, :-1], pos, r[:, 1:], seg,
+    ce, kl, _, tce, feat, _, overlap, _ = model.apply(p, r[:, :-1], pos, r[:, 1:], seg,
                                                  decoder_segment_ids=seg, granite_distill=True)
     return jnp.stack((ce/args.length, tce/args.length, kl/args.length, overlap))
 
@@ -199,7 +199,7 @@ def main():
               pos = jnp.arange(args.length)[None]
               seg = jnp.ones_like(pos)
               return model.apply(p, r[:, :-1], pos, r[:, 1:], seg, decoder_segment_ids=seg, granite_distill=True)
-            ce, kl, _, tce, feat, _, overlap = jax.device_get(jax.jit(direct)(params, row[None]))
+            ce, kl, _, tce, feat, _, overlap, _ = jax.device_get(jax.jit(direct)(params, row[None]))
             actual = [result['ce'], result['teacher_ce'], result['kl'], result['feature'].mean(), result['route'].mean()]
             ref = [ce/args.length, tce/args.length, kl/args.length, feat, overlap]
             print('PROBE vs ORIGINAL', actual, ref, flush=True)

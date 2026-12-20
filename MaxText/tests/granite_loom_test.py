@@ -65,6 +65,17 @@ class GraniteTest(unittest.TestCase):
     for a, b in zip(actual, expected):
       np.testing.assert_allclose(a, b, rtol=1e-5, atol=1e-8)
 
+  def test_last_health(self):
+    x = jnp.array([[[12., 12.], [1., 1.]]])
+    top = jnp.array([[[21, 3], [4, 2]]])
+    contribution = jnp.array([[[50., 50.], [0., 0.]]])
+    m = g.last_health(x, top, contribution)
+    for key in ('tail', 'e21_rate', 'e21_tail'):
+      self.assertEqual(float(m['last/'+key]), .5)
+    self.assertAlmostEqual(float(m['last/tail_power']), 144/145, places=6)
+    self.assertAlmostEqual(float(m['last/without21_rms']), 1., places=6)
+    self.assertEqual(float(m['last/without21_tail']), 0.)
+
   def test_overlapping_experts(self):
     r = np.random.default_rng(3)
     h, wi, wo, ax, am = [jnp.asarray(r.normal(size=shape), jnp.float32) for shape in
@@ -173,6 +184,8 @@ class GraniteTest(unittest.TestCase):
       state, metrics = step(state)
       m = metrics['scalar']
       assert np.isfinite(m['learning/loss'])
+      self.assertEqual(float(m['last/e21_rate']), 0.)  # Toy shape has only 8 experts.
+      self.assertAlmostEqual(float(m['last/rms']), float(m['last/without21_rms']), places=5)
       after = flatten_dict(state.params)
       changed = {p[-1] for p in flat if not np.array_equal(after[p], flat[p])}
       if arm == 'X':

@@ -13,6 +13,11 @@ SHARDS = {
     'model-00001-of-00002.safetensors': '6933b6375074dc6cc4c0b98c9e126cd5fc899ef0cd80db0a932a232c6393c9cd',
     'model-00002-of-00002.safetensors': '271870f88e36f28ca87e86e11fa971b0b3e268fb9ac4495d42c66fdd1bc9d060',
 }
+# ibm-granite/granite-3.1-3b-a800m-base at d4dd87aa3a6c201bc374851d7d7ff4cf39a0b82a.
+A800M_SHARDS = {
+    'model-00001-of-00002.safetensors': 'bc37c61db3b08c0ea0fe5df20cef994060ee84801c2c843d920b88d616e1f425',
+    'model-00002-of-00002.safetensors': '13ea399d25de5d60cef80a58e3c7e490f8b317542e0967735d0d425bcc588369',
+}
 KEYS = {
     'wi': 'block_sparse_moe.input_linear',
     'wo': 'block_sparse_moe.output_linear',
@@ -24,7 +29,7 @@ KEYS = {
 
 
 @contextlib.contextmanager
-def model_files(root):
+def model_files(root, shards=SHARDS):
   if not str(root).startswith('gs://'):
     yield Path(root)
     return
@@ -32,14 +37,14 @@ def model_files(root):
   bucket, prefix = root[5:].split('/', 1)
   source = storage.Client().bucket(bucket)
   with tempfile.TemporaryDirectory(prefix='granite31-') as work:
-    for shard in SHARDS:
+    for shard in shards:
       source.blob(prefix+'/'+shard).download_to_filename(str(Path(work)/shard))
     yield Path(work)
 
 
-def read_shards(directory):
+def read_shards(directory, shards=SHARDS):
   arrays = {}
-  for name, sha in SHARDS.items():
+  for name, sha in shards.items():
     path = directory / name
     with path.open('rb') as f:
       digest = hashlib.sha256()
@@ -56,13 +61,15 @@ def read_shards(directory):
   return arrays
 
 
-def load(params, root):
+def load(params, root, *, a800m=False):
   """Replace pretrained leaves, preserving sharding. Router_m starts equal but independently trainable."""
   from flax.traverse_util import flatten_dict, unflatten_dict
   flat = flatten_dict(params)
   used = set()
-  with model_files(root) as directory:
-    tensors = read_shards(directory)
+  shards = A800M_SHARDS if a800m else SHARDS
+  last_index = 31 if a800m else 23
+  with model_files(root, shards) as directory:
+    tensors = read_shards(directory, shards)
     def fetch(key):
       used.add(key)
       return tensors[key]
@@ -77,7 +84,7 @@ def load(params, root):
         def get(i):
           x = fetch(f'model.layers.{i}.{suffix}.weight')
           return x if x.ndim == 1 else x.swapaxes(-1, -2)
-        value = np.stack([get(i) for i in range(23)]) if path[-2] == 'layers' else get(23)
+        value = np.stack([get(i) for i in range(last_index)]) if path[-2] == 'layers' else get(last_index)
       else:
         continue
       if value.shape != leaf.shape:

@@ -53,7 +53,7 @@ tpu-ag 主仓库不是运行时源码分发源：worker从Git取RUN指定commit�
 | 阶段 | 脚本入口（用法见相应skill） |
 |---|---|
 | 本地验证 | diagnostics skill 的 `scripts/run_bam_unit_tests.sh WORKTREE`，使用已固定的CPU环境 |
-| 准备AOT | tpu-ag `prepare_train_aot.py` |
+| 准备AOT | 环境匹配时优先本机 `prepare_train_aot_local.py`，也可用 tpu-ag `prepare_train_aot.py` 和预留 FLEX 编译机 |
 | 正式启动/续训 | tpu-ag `run_exp_xd.sh` → `auto_train_xd_maxtext.sh` |
 | 监控 | tpu-ag `run_registry.py status` / `report-all`；当前RUN及 `compare_runs` 登记在 `run_registry/<RUN>.json` |
 | TB健康指标 | 本机 training skill 的 `scripts/sync_tensorboard_incremental.py` + `report_bam_read_health.py` |
@@ -63,6 +63,14 @@ tpu-ag 主仓库不是运行时源码分发源：worker从Git取RUN指定commit�
 [区域/抢占经验](experiments/tpu_region_preemption_history.md) 是选区依据，不把历史默认区当作固定最优区。
 大产物走 worker → GCS → 本机；tpu-ag只编排，不中转/解析XPlane。
 本地诊断数据在 `/data0/xd/bam_diagnostics`，TB在 `/data0/xd/tensorboard_logs`。
+
+## 训练监控与跨会话接手
+
+- **先恢复现场。** 新会话先读主干 `MaxText/exp.py` 和该组实验记录，在 tpu-ag 用 `run_registry.py group list`、`group status GROUP` 和指定 RUN 的 `status` 核对在训状态、实际 commit、直接对照、已报到哪一步及下一报告点。沿用已有组和监控进程，缺失时才补建。用户明确要求优先，不因换会话重置节奏、重复开训或把讨论中的建议当成启动指令。
+- **按组、按固定里程碑报。** 常规 Medium 探索默认每 2k 步，近期 Medium 消融和 scaling 组通常每 4k 步一起报、不判停；已有组以登记设置为准。2k 报到 2.2k，下一次仍在 4k。临时加报不顺延。由组内指定 RUN 触发，晚加入的路报各自最新成熟窗口，注明实际终点。触发路先结束时及时换到仍在训的路。汇报、判停、底层 loss 采样是三个独立设置。
+- **默认短评＋一张可放大的走势图。** 先说趋势、关键差距和对跑前判断的修正。新路首次稳定后主动报 step/s、相对父路增减及是否符合下注。图里已有的数字不再逐窗列长表。用 `report-all --json` 和 training skill 的 `scripts/plot_training_report.py`，从 600 步起画累计走势，上图 loss gap，下图收益倍数。同组同基线多路叠画，基线不同则分面，避免重复画可直接读出的两两差值。用唯一文件名、绝对路径 Markdown 展示 PNG，保留源 JSON，不嵌 HTML。
+- **对照要回答研究问题。** 以直接父路和用户指定对照为主。gap 为实验减对照，越低越好。收益倍数默认用匹配的 MHA 作共同参照，按同一步窗口算 `(L_MHA − L_实验) / (L_MHA − L_对照)`。用 registry 原生序列，缺数据就截到共同终点。交付后再按各路实际展示步数和本组计划里程碑分别确认。
+- **持续监控时安静等待。** 用组 watcher 和有超时的复查，避免反复翻训练日志或每次同步整份 TB。回答插问后继续监控；连接断开、抢占恢复异常、失稳或明显反转要主动核查，优先看是否影响 loss。训练中的进度留在 registry 和报告文件，主干 `exp.py` 只登记配置、启动信息及收尾结论。交接时把研究问题、实验分支、结果文件和待决事项留在对应实验记录中。
 
 ## 项目约定与历史陷阱
 

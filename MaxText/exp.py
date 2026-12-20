@@ -24298,3 +24298,15 @@ class LoomGranite31E10B(LoomGranite31D10B):
     """Independent 32-choose-2 for M. Shared expert IDs allowed, separate IA3."""
     model_name = "LoomGranite31E10B"
     granite_arm = "E"
+
+
+class LoomGranite31BRouterKL10B(LoomGranite31B10B):
+    """Distill the full main router at T=1, fading with the layer feature loss."""
+    model_name = "LoomGranite31BRouterKL10B"
+    granite_router_kl = 1.0
+
+
+class LoomGranite31ERouterKL10B(LoomGranite31E10B):
+    """Same auxiliary main-router KL as B. The independent M router has no alignment target."""
+    model_name = "LoomGranite31ERouterKL10B"
+    granite_router_kl = 1.0

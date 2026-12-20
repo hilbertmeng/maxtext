@@ -65,6 +65,17 @@ class GraniteTest(unittest.TestCase):
     for a, b in zip(actual, expected):
       np.testing.assert_allclose(a, b, rtol=1e-5, atol=1e-8)
 
+  def test_router_kl(self):
+    # Student and teacher differ even outside the selected top-8.
+    t = jnp.linspace(-2., 2., 32)[None,None,:]
+    s = t.at[..., 0].add(1.)
+    value, (gs, gt) = jax.value_and_grad(g.router_kl, argnums=(0,1))(s, t)
+    self.assertGreater(float(value), 0.)
+    np.testing.assert_allclose(gs, jax.nn.softmax(s)-jax.nn.softmax(t), atol=5e-8)
+    np.testing.assert_array_equal(gt, 0.)
+    np.testing.assert_allclose(g.router_kl(s, s), 0., atol=1e-7)
+    np.testing.assert_allclose(g.router_kl(jnp.tile(s,(2,4,1)),jnp.tile(t,(2,4,1))),value,atol=1e-7)
+
   def test_last_health(self):
     x = jnp.array([[[12., 12.], [1., 1.]]])
     top = jnp.array([[[21, 3], [4, 2]]])
@@ -152,12 +163,15 @@ class GraniteTest(unittest.TestCase):
   def test_transition(self):
     with tempfile.TemporaryDirectory() as path:
       os.mkdir(path+'/loom_merge_test')
-      for arm in os.environ.get('GRANITE_ARMS', 'DEABX'):
+      for arm in os.environ.get('GRANITE_ARMS', 'DEABXbe'):
         with self.subTest(arm=arm):
           self.transition(path, arm)
 
   def transition(self, path, arm):
-    name = 'Granite31Base10B' if arm == 'X' else f'LoomGranite31{arm}10B'
+    use_kl = arm.islower()
+    arm = arm.upper()
+    name = 'Granite31Base10B' if arm == 'X' else f"LoomGranite31{arm}{'RouterKL' if use_kl else ''}10B"
+
     cfg = _init_cfg(path, ['exp_name='+name, 'base_emb_dim=64', 'base_num_query_heads=4',
         'base_num_kv_heads=2', 'base_mlp_dim=32', 'head_dim=16', 'base_num_decoder_layers=3',
         'num_experts=8', 'num_experts_per_tok=4', 'loom_d_r=16', 'loom_d_k=8', 'loom_rope_dim=4',
@@ -197,6 +211,15 @@ class GraniteTest(unittest.TestCase):
         self.assertEqual('alpha_x' in changed, bool(i))
         self.assertEqual('alpha_m' in changed, bool(i) and arm in 'DE')
         self.assertEqual(float(m['distill/kl']) > 0, not i)
+        if use_kl:
+          self.assertEqual(float(m['distill/router_weight']), float(not i))
+          self.assertEqual(float(m['distill/router_kl']) > 0, not i)
+          if not i:
+            expected = (.2*m['learning/loss'] + .8*m['distill/kl'] + m['distill/feature']
+                        + m['distill/router_kl'])
+            np.testing.assert_allclose(m['distill/objective'], expected, atol=1e-6)
+        else:
+          self.assertEqual(float(m['distill/router_kl']), 0.)
       flat = after
       print(name, i, float(m['learning/loss']), float(m['distill/kl']), flush=True)
 

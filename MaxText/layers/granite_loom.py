@@ -45,6 +45,13 @@ def router_logits(h, router):
   return jnp.matmul(h.astype(jnp.float32), router.astype(jnp.float32), precision=lax.Precision.HIGHEST)
 
 
+def router_kl(student_logits, teacher_logits):
+  """T=1 KL(teacher || student) on every expert before top-k. All packed tokens are valid."""
+  t = jax.nn.log_softmax(lax.stop_gradient(teacher_logits).astype(jnp.float32), axis=-1)
+  s = jax.nn.log_softmax(student_logits.astype(jnp.float32), axis=-1)
+  return jnp.mean(jnp.sum(jnp.exp(t) * (t - s), axis=-1))
+
+
 def routing_stats(logits, selected):
   # Every packed token is valid. Reduce before leaving the scan to avoid storing L*B*T*E logits.
   count = jnp.bincount(selected.reshape(-1), length=logits.shape[-1])
@@ -87,7 +94,7 @@ def experts(h, weights, router_m, cfg, mesh, alpha_x=None, alpha_m=None, frozen=
     # Reuse the dispatched expert outputs. Preserve the actual mixture weights, including IA3.
     coeff = jnp.where(main == 21, jax.nn.softmax(vals).astype(h.dtype), 0)
     contribution = jnp.einsum('btk,btkd->btd', coeff, outputs[..., :main.shape[-1], :])
-  return dx, dm, routing_stats(logits, main), main, contribution
+  return dx, dm, routing_stats(logits, main), main, contribution, logits
 
 
 def last_health(x, top, contribution):
@@ -144,22 +151,24 @@ class Block(nn.Module):
     def original(z):
       delta = base_attention(norm(z, ln1), pos, seg, attn, cfg, lc, self.mesh)
       mid = z + 0.22 * delta
-      y, _, lb, top, e21 = experts(norm(mid, ln2), weights, None, cfg, self.mesh,
+      y, _, lb, top, e21, logits = experts(norm(mid, ln2), weights, None, cfg, self.mesh,
                                     monitor=self.is_last_layer and arm == 'base')
-      return mid + 0.22 * y, delta, lb, top, e21
+      return mid + 0.22 * y, delta, lb, top, e21, logits
 
     zero = jnp.zeros((), jnp.float32)
     if arm == 'base':
-      x, _, balance, top, e21 = original(x)
-      stats = zero, balance, zero
+      x, _, balance, top, e21, _ = original(x)
+      stats = zero, balance, zero, zero
       return (x, memory, teacher), ((stats, last_health(x, top, e21)) if self.is_last_layer else stats)
 
     def target(z):
-      out, delta, _, top, _ = original(z)
-      return out, delta, top
+      out, delta, _, top, _, logits = original(z)
+      return out, delta, top, logits if cfg.granite_router_kl else None
     def skip(z):
-      return z, jnp.zeros_like(z), jnp.zeros((*z.shape[:2], cfg.num_experts_per_tok), jnp.int32)
-    teacher, target_dx, target_top = jax.tree.map(lax.stop_gradient, lax.cond(distill, target, skip, teacher))
+      dummy = jnp.zeros((*z.shape[:2], E), jnp.float32) if cfg.granite_router_kl else None
+      return z, jnp.zeros_like(z), jnp.zeros((*z.shape[:2], cfg.num_experts_per_tok), jnp.int32), dummy
+    teacher, target_dx, target_top, target_logits = jax.tree.map(
+        lax.stop_gradient, lax.cond(distill, target, skip, teacher))
     delta, memory, attn_write = loom.LoomMHA(cfg, lc, self.mesh, write_M=self.write_M, name='loom_mha')(
         norm(x, ln1), pos, seg, memory, x.shape[1])
     mid = x + jnp.asarray(attention_scale, delta.dtype) * delta
@@ -167,7 +176,7 @@ class Block(nn.Module):
     router_m = matrix('router_m', D, E) if self.write_M and arm in ('D', 'E') else None
     alpha_x = weight('alpha_x', (E, F), (None, 'embed'))
     alpha_m = weight('alpha_m', (E, F), (None, 'embed')) if router_m is not None else None
-    dx, dm, balance, top, e21 = experts(h, weights, router_m, cfg, self.mesh, alpha_x, alpha_m, distill,
+    dx, dm, balance, top, e21, main_logits = experts(h, weights, router_m, cfg, self.mesh, alpha_x, alpha_m, distill,
                                       monitor=self.is_last_layer and self.observe is None)
     x = mid + 0.22 * dx
     if self.write_M:
@@ -201,9 +210,10 @@ class Block(nn.Module):
       a = target_dx.astype(jnp.float32)
       feature = jnp.mean(jnp.square(delta.astype(jnp.float32)-a)) / (jnp.mean(a*a)+1e-8)
       overlap = jnp.mean(jnp.any(top[..., :, None] == target_top[..., None, :], -1))
-      return feature, overlap
-    feature, overlap = lax.cond(distill, measure, lambda _: (zero, zero), None)
-    stats = feature, balance, overlap
+      route_loss = router_kl(main_logits, target_logits) if cfg.granite_router_kl else zero
+      return feature, overlap, route_loss
+    feature, overlap, route_loss = lax.cond(distill, measure, lambda _: (zero, zero, zero), None)
+    stats = feature, balance, overlap, route_loss
     return (x, memory, teacher), ((stats, last_health(x, top, e21)) if self.is_last_layer else stats)
 
 
@@ -263,7 +273,7 @@ class Decoder(nn.Module):
     carry, stats = layers(carry, *args)
     last = layer(cfg, self.mesh, lc, write_M=False, is_last_layer=True, name='last_layer')
     (x, _, teacher), (end, health) = last(carry, *args)
-    feat, (counts, prob), overlap = jax.tree.map(
+    feat, (counts, prob), overlap, route_loss = jax.tree.map(
         lambda a, b: (a.sum(axis=0) + b) / cfg.num_decoder_layers, stats, end)
     # HF/M3: dot product after reducing over ALL layers. Uniform routing yields top_k.
     lb = cfg.num_experts * jnp.dot(counts, prob)
@@ -275,6 +285,7 @@ class Decoder(nn.Module):
     teacher = lax.stop_gradient(norm(teacher, scale))
     mask = (decoder_target_mask != 0).astype(jnp.float32)
     ce, kl, correct, teacher_ce = logit_loss(x, teacher, table, decoder_target_tokens, mask, active)
+    health['distill/router_kl'] = route_loss
     return ce, kl, correct, teacher_ce, feat, lb, overlap, health
 
 
@@ -410,6 +421,12 @@ def loss_fn(model, cfg, data, rng, params, step=0, is_train=True, recovery=None)
   weight = jnp.maximum(jnp.sum(data['targets_segmentation'] != 0), 1)
   balance = jnp.where(active | (not is_train), 0., cfg.load_balance_loss_weight*lb)
   loss = ((1-alpha)*ce + alpha*kl) / weight + beta*feat + balance
+  if cfg.granite_router_kl:
+    if cfg.granite_beta <= 0:
+      raise ValueError('Router KL shares the positive feature loss decay schedule')
+    gamma = (cfg.granite_router_kl / cfg.granite_beta) * beta
+    loss = loss + gamma * health['distill/router_kl']
+    health['distill/router_weight'] = gamma
   return loss, dict(total_loss=ce, total_weights=weight, paired_gap_sum=ce-teacher_ce, correct=correct, accuracy=correct/weight,
                     intermediate_outputs={}, moe_lb_loss=balance, mtp_loss=0., mtp_accept_rate=0.,
                     granite_metrics={**health, 'distill/kl': kl/weight, 'distill/feature': feat, 'distill/alpha': alpha,

@@ -286,7 +286,7 @@ def write_metrics_to_tensorboard(writer, metrics, step, config, is_training=True
       scalar = metrics["scalar"]
       names = ("distill/active", "distill/teacher_ce", "distill/kl", "distill/feature", "distill/alpha",
                "distill/beta", "distill/route_overlap", "distill/window_gap", "distill/progress",
-               "distill/streak", "distill/switch_step", "last/rms", "last/peak", "last/tail",
+               "distill/streak", "distill/switch_step", "distill/router_kl", "distill/router_weight", "last/rms", "last/peak", "last/tail",
                "last/tail_power", "last/e21_rate", "last/e21_tail", "last/e21_rms",
                "last/without21_rms", "last/without21_tail")
       values = " ".join(f"{k}={float(scalar[k]):.8g}" for k in names if k in scalar)

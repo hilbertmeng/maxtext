@@ -819,7 +819,8 @@ def train_step(model, config, state_mesh_shardings, state, data, dropout_rng):
   reference_params, reference_params_sharding, extra_dpo_args, _loss_fn = [], [], [], loss_fn
   if getattr(config, "granite_arm", ""):
     from layers import granite_loom
-    _loss_fn = functools.partial(granite_loom.loss_fn, step=state.step)
+    _loss_fn = functools.partial(granite_loom.loss_fn, step=state.step,
+                                 recovery=getattr(state.opt_state, "recovery", None))
     if config.gradient_accumulation_steps != 1:
       raise ValueError("Granite requires a single microbatch")
   if config.use_dpo:
@@ -881,6 +882,13 @@ def train_step(model, config, state_mesh_shardings, state, data, dropout_rng):
   if getattr(config, "granite_arm", ""):
     scalar_metrics["learning/loss"] = aux["total_loss"] / aux["total_weights"]
     scalar_metrics.update(aux["granite_metrics"])
+    if config.granite_arm != "base":
+      rec = granite_loom.observe_gap(state.opt_state.recovery, state.step, aux["paired_gap_sum"],
+                                     aux["total_weights"], config)
+      new_state = new_state.replace(opt_state=new_state.opt_state._replace(recovery=rec))
+      scalar_metrics.update({"distill/window_gap": rec.last_gap, "distill/streak": rec.streak,
+                             "distill/progress": rec.progress, "distill/switch_step": rec.switch_step,
+                             "distill/active": rec.active(state.step).astype(jnp.float32)})
   probe_interval = config.train_no_dropout_loss_interval
   if probe_interval:
     # state.params are PRE-update, exactly as used for the optimization loss.
@@ -1337,7 +1345,7 @@ def train_loop(config, state=None):
         )
     eval_due = config.eval_interval > 0 and step > start_step and step % config.eval_interval == 0
     if getattr(config, "granite_arm", "") and config.eval_interval > 0:
-      eval_due = (step+1) % config.eval_interval == 0 or step+1 in (1, config.granite_distill_steps, config.steps)
+      eval_due = (step+1) % config.eval_interval == 0 or step+1 in (1, config.steps)
       if eval_due:
         eval_data_iterator.reset()
     if eval_due or config.only_eval:

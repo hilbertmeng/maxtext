@@ -24198,7 +24198,7 @@ class OverheadLoomFormerMediumFusedDC2G4R1SaveResSpeedProfile(OverheadLoomFormer
 
 
 # Granite 3.1 MoE adaptation. M = 64 x 32, R = 256 and 48+16 overwrite confirmed.
-# A/B width 1024 approved. Attention scaling and IA3 LR under review. No training RUN.
+# A/B width 1024 approved. Student residual scale 0.22. Paired CE trigger. No training RUN.
 class Granite31Base10B(LoomArchitecture, SplashTunedBlocks1024, Llama2Medium):
     """Full CPT control. Original inclusive-causal Granite GQA and MoE."""
     model_name = "Granite31Base10B"
@@ -24236,7 +24236,6 @@ class Granite31Base10B(LoomArchitecture, SplashTunedBlocks1024, Llama2Medium):
     adam_eps = 1e-8
     adam_weight_decay = 0.1
     gradient_clipping_threshold = 1.0
-    granite_distill_steps = 0
 
 
 class LoomGranite31A10B(Granite31Base10B):
@@ -24272,7 +24271,11 @@ class LoomGranite31A10B(Granite31Base10B):
     remat_policy = "full"
     # Stage 1. Online full-vocab KL at T=1 + CE + all-layer normalized output MSE.
     learning_rate = 3e-4
-    granite_distill_steps = 9537
+    granite_recovery_window = 100     # Paired training CE, disjoint windows
+    granite_recovery_windows = 3
+    granite_recovery_gap = 0.02       # Student minus frozen teacher, nats per target
+    granite_fade_steps = 100          # Final KL fade after recovery
+    granite_ia3_lr_scale = 1.0
     granite_kl = 0.8                   # Cosine to 0.2
     granite_beta = 1.0                 # Cosine to zero over the first 80% of stage 1
     # Stage 2. CE + main load balance. No teacher. IA3 and RMS scales have no WD.
@@ -24280,7 +24283,7 @@ class LoomGranite31A10B(Granite31Base10B):
 
 
 class LoomGranite31B10B(LoomGranite31A10B):
-    """Serial new SwiGLU M writer from RMS(x_after_MoE)."""
+    """Serial new SwiGLU M writer after MoE, reusing the pretrained post-attention RMS scale."""
     model_name = "LoomGranite31B10B"
     granite_arm = "B"
 

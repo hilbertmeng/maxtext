@@ -37,8 +37,9 @@ def table(path, rows):
 def report(root):
   base = None
   summary, layers, plotted = [], [], {}
-  for name in 'ABDE':
-    path = root/(name+'.json')
+  bgain = root.parent/'bgain/bg.json'
+  for name in ['A','B','D','E','B + gain']:
+    path = bgain if name == 'B + gain' else root/(name+'.json')
     if not path.is_file():
       continue
     data = json.loads(path.read_text())
@@ -54,11 +55,11 @@ def report(root):
       if scale == .22:
         plotted[name] = q
       for j in range(24):
-        layers.append(dict(exp=data['exp'], scale=scale, layer=j+1, **{k:v[j] for k,v in q.items()}))
+        layers.append(dict(exp=data['exp'], variant=name, scale=scale, layer=j+1, **{k:v[j] for k,v in q.items()}))
       ce, tce, kl, route = [np.array([r[k] for r in items]) for k in ('ce','teacher_ce','kl','route')]
       diff = ce - ref
       se = diff.std(ddof=1)/np.sqrt(len(diff))
-      summary.append(dict(exp=data['exp'],scale=scale,ce=ce.mean(),ce_delta=diff.mean(),paired_se=se,
+      summary.append(dict(exp=data['exp'],variant=name,scale=scale,ce=ce.mean(),ce_delta=diff.mean(),paired_se=se,
                           teacher_ce=tce.mean(),kl=kl.mean(),route=route.mean(),feature=q['feature'].mean(),
                           residual_cos_tail=q['residual_cos_tail'].mean(),last_out_tail=q['s_out_tail'][-1],
                           early_out_tail=q['s_out_tail'][4],m_final=q['m_out'][-1],
@@ -73,6 +74,10 @@ def report(root):
                        'axes.spines.right':False,'axes.spines.left':False,'axes.spines.bottom':False})
   fig, axes = plt.subplots(3,2,figsize=(13,10))
   colors = dict(Teacher='#142838',A='#2279c7',B='#ce7410',D='#198758',E='#9b55b7')
+  if 'B + gain' in plotted:
+    colors['B (unit RMS)'] = '#a7a7a7'
+    plotted['B (unit RMS)'] = plotted['B']
+    plotted['B'] = plotted.pop('B + gain')
   series = [('att','Attention output before residual scaling',True),
             ('out_tail','Block output, positions 17–4096',True),
             ('out','Block output, all positions',True),
@@ -88,8 +93,8 @@ def report(root):
       lines[arm]=q[('s_' if 'Teacher' in lines else '')+k][:23 if k.startswith('m_') else 24]
     for i,(label,v) in enumerate(lines.items()):
       ax.plot(np.arange(1,len(v)+1),v,color=colors[label],label=label,linewidth=2.2 if i==0 else 1.5,
-              linestyle={'Teacher':'-','A':'-','B':'--','D':'-.','E':':' }[label],
-              marker={'Teacher':'o','A':'o','B':'s','D':'^','E':'D'}[label],markersize=3.1,markevery=(i%3,3))
+              linestyle={'Teacher':'-','A':'-','B':'--','D':'-.','E':':','B (unit RMS)':(0,(2,3))}[label],
+              marker={'Teacher':'o','A':'o','B':'s','D':'^','E':'D','B (unit RMS)':'x'}[label],markersize=3.1,markevery=(i%3,3))
     if log:
       ax.set_yscale('log')
       ax.yaxis.set_major_formatter(FuncFormatter(lambda x,_: f'{x:g}'))
@@ -105,9 +110,10 @@ def report(root):
   fig.suptitle('Granite 3.1 Base and Loom students at initialization',x=.068,y=.979,ha='left',weight='bold',fontsize=17)
   fig.text(.068,.94,f"Attention multiplier 0.22  /  {len(base['ids'])} × {base['length']} held-out tokens  /  seed {base['seed']}  /  BF16",color='#45566c')
   fig.legend(*axes[0,0].get_legend_handles_labels(),loc='upper right',bbox_to_anchor=(.984,.957),
-             ncol=5,frameon=False,columnspacing=1.3)
+             ncol=6,frameon=False,columnspacing=.85,fontsize=9)
   fig.subplots_adjust(top=.88,left=.072,right=.98,bottom=.066,hspace=.44,wspace=.19)
-  fig.savefig(root/'granite-scale-77351b71.png',dpi=165)
+  output = 'granite-scale-a3270e5f.png' if bgain.exists() else 'granite-scale-77351b71.png'
+  fig.savefig(root/output,dpi=165)
   plt.close(fig)
 
 

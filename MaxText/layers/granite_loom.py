@@ -1,5 +1,5 @@
 """Granite 3.1 Base GQA and Loom replacement with shared, frozen online teacher."""
-from typing import Any
+from typing import Any, NamedTuple
 
 import flax.linen as nn
 import jax
@@ -142,7 +142,7 @@ class Block(nn.Module):
     x = mid + 0.22 * dx
     if self.write_M:
       init = nn.initializers.normal(lc.loom_init_std)
-      src = loom.rms_norm_unit(x, 1e-6) if arm == 'B' else h
+      src = norm(x, ln2) if arm == 'B' else h
       if arm in ('A', 'B'):
         gate, up = jnp.split(loom.dense_proj(2*lc.loom_ffn_m_dim, init, ('embed', None), cfg,
                                             name='memory_up')(src), 2, -1)
@@ -215,7 +215,7 @@ class Decoder(nn.Module):
   @nn.compact
   def __call__(self, decoder_input_tokens, decoder_positions, decoder_target_tokens=None,
                decoder_target_mask=None, decoder_segment_ids=None, deterministic=False,
-               model_mode=None, granite_step=None):
+               model_mode=None, granite_distill=False):
     cfg = self.config
     lc = loom.LoomConfig.from_config(cfg)
     lc.validate(cfg.num_query_heads, cfg.head_dim, cfg.emb_dim, cfg.num_kv_heads)
@@ -223,7 +223,7 @@ class Decoder(nn.Module):
       raise ValueError('Invalid Granite arm or scan configuration')
     x = self.shared_embedding(decoder_input_tokens) * 12.
     base = cfg.granite_arm == 'base'
-    active = jnp.asarray(False if granite_step is None or base else granite_step < cfg.granite_distill_steps)
+    active = jnp.asarray(False if base else granite_distill)
     memory = None if base else loom.LoomEmbedWrite(cfg, lc, name='embed_write')(loom.rms_norm_unit(x, 1e-6))
     carry = (x, memory, lax.stop_gradient(x))
     layer = nn.remat(Block, prevent_cse=False) if cfg.remat_policy == 'full' else Block
@@ -267,6 +267,61 @@ def labels(tree, arm):
   return unflatten_dict({p: group(p, arm) for p in flatten_dict(tree)})
 
 
+class Recovery(NamedTuple):
+  # Scalars in the optimizer checkpoint. A negative switch step means "still observing".
+  ce_sum: Any
+  tokens: Any
+  initial_gap: Any
+  last_gap: Any
+  progress: Any
+  streak: Any
+  switch_step: Any
+
+  @classmethod
+  def initial(cls):
+    z = jnp.float32(0.)
+    return cls(z, z, z, z, z, jnp.int32(0), jnp.int32(-1))
+
+  def active(self, step):
+    return (self.switch_step < 0) | (step < self.switch_step)
+
+
+class GraniteOptState(NamedTuple):
+  inner: Any
+  recovery: Recovery
+
+
+def observe_gap(state, step, ce_difference_sum, tokens, cfg):
+  """Update a token-weighted, non-overlapping window after a training batch."""
+  next_step = jnp.asarray(step, jnp.int32) + 1
+  total = state.ce_sum + ce_difference_sum
+  count = state.tokens + tokens
+  complete = (next_step % cfg.granite_recovery_window) == 0
+  gap = total / jnp.maximum(count, 1.)
+  target = cfg.granite_recovery_gap
+  # A recovery may precede the end of warmup. Never take a log of a negative gap.
+  initial = jnp.where(state.initial_gap > 0., state.initial_gap, jnp.maximum(gap, 2.*target))
+  progress = jnp.clip(jnp.log(initial / jnp.maximum(gap, target)) / jnp.log(initial / target), 0., 1.)
+  streak = jnp.where((count > 0) & (gap <= target), state.streak+1, 0)
+  switch = jnp.where(streak >= cfg.granite_recovery_windows, next_step+cfg.granite_fade_steps, -1)
+  finished = Recovery(jnp.float32(0.), jnp.float32(0.), initial, gap,
+                      jnp.maximum(state.progress, progress), streak, switch)
+  partial = state._replace(ce_sum=total, tokens=count)
+  return jax.tree.map(lambda old,a,b: jnp.where(state.switch_step >= 0, old, jnp.where(complete,a,b)),
+                      state, finished, partial)
+
+
+def distill_weights(state, step, cfg):
+  """Cosine by best completed log-gap progress, then fade the final KL weight to zero."""
+  def anneal(initial, final, duration):
+    return m3_distill.compute_schedule(state.progress, duration, initial, final, "cosine")
+  alpha = anneal(cfg.granite_kl, .2, 1.)
+  beta = anneal(cfg.granite_beta, 0., .8)
+  remaining = (state.switch_step - step) / max(1, cfg.granite_fade_steps)
+  fade = jnp.where(state.switch_step < 0, 1., jnp.clip(remaining, 0., 1.))
+  return alpha*fade, beta*fade
+
+
 def optimizer(cfg, schedule, wd):
   import optax
   from flax.traverse_util import flatten_dict, unflatten_dict
@@ -277,23 +332,38 @@ def optimizer(cfg, schedule, wd):
                        weight_decay=cfg.adam_weight_decay, mask=decay)
   if cfg.granite_arm == 'base':
     return adam(schedule)
-  start = cfg.granite_distill_steps
-  # Mask both Adam state and decoupled weight decay. Bias correction starts on unfreeze.
+  if min(cfg.granite_recovery_window, cfg.granite_recovery_windows, cfg.granite_recovery_gap) <= 0 or cfg.granite_fade_steps < 0:
+    raise ValueError("Invalid Granite recovery policy")
+
   def delayed(scale):
-    tx = adam(lambda t: scale * schedule(t+start) * jnp.minimum((t+1)/100., 1.))
-    return optax.conditionally_mask(tx, lambda t: t >= start)
-  return optax.partition({'teacher': optax.set_to_zero(), 'frozen': optax.set_to_zero(),
-                          'new': adam(schedule), 'adapter': delayed(1.0), 'norm': delayed(cfg.granite_lr_scale)},
-                         lambda tree: labels(tree, cfg.granite_arm))
+    # The inner counter and moments start at unfreeze. The outer LR always follows global time.
+    inner = optax.chain(optax.scale_by_adam(b1=cfg.adam_b1, b2=cfg.adam_b2, eps=cfg.adam_eps),
+                        optax.scale_by_schedule(lambda t: scale * jnp.minimum((t+1)/100., 1.)))
+    masked = optax.conditionally_mask(inner, lambda t, recovery: ~recovery.active(t), forward_extra_args=True)
+    return optax.chain(masked, optax.scale_by_learning_rate(schedule))
+
+  tx = optax.partition({'teacher': optax.set_to_zero(), 'frozen': optax.set_to_zero(),
+                        'new': adam(schedule), 'adapter': delayed(cfg.granite_ia3_lr_scale),
+                        'norm': delayed(cfg.granite_lr_scale)}, lambda tree: labels(tree, cfg.granite_arm))
+
+  def init(params):
+    return GraniteOptState(tx.init(params), Recovery.initial())
+
+  def update(grads, state, params=None):
+    updates, inner = tx.update(grads, state.inner, params, recovery=state.recovery)
+    return updates, GraniteOptState(inner, state.recovery)
+
+  return optax.GradientTransformation(init, update)
 
 
-def loss_fn(model, cfg, data, rng, params, step=None, is_train=True):
+def loss_fn(model, cfg, data, rng, params, step=0, is_train=True, recovery=None):
   n = cfg.micro_batch_size_to_train_on if is_train else cfg.micro_batch_size_to_eval_on
   data = {k: v[:n] for k, v in data.items()}
-  if step is None:
-    step = cfg.granite_distill_steps
-  stage = cfg.granite_distill_steps
-  active = jnp.asarray(step < stage)
+  if is_train and cfg.granite_arm != 'base':
+    active = recovery.active(step)
+    alpha, beta = distill_weights(recovery, step, cfg)
+  else:
+    active, alpha, beta = jnp.asarray(False), jnp.float32(0.), jnp.float32(0.)
   if cfg.granite_arm != 'base':
     def freeze(path, value):
       tag = group(tuple(k.key for k in path), cfg.granite_arm)
@@ -305,16 +375,11 @@ def loss_fn(model, cfg, data, rng, params, step=None, is_train=True):
     params = jax.tree_util.tree_map_with_path(freeze, params)
   ce, kl, correct, teacher_ce, feat, lb, overlap = model.apply(
       params, data['inputs'], data['inputs_position'], data['targets'], data['targets_segmentation'],
-      decoder_segment_ids=data['inputs_segmentation'], granite_step=step)
+      decoder_segment_ids=data['inputs_segmentation'], granite_distill=active)
   weight = jnp.maximum(jnp.sum(data['targets_segmentation'] != 0), 1)
-  def anneal(initial, final, duration):
-    value = m3_distill.compute_schedule(jnp.asarray(step), max(1, duration), initial, final, "cosine")
-    return jnp.where(active, value, 0.)
-  alpha = anneal(cfg.granite_kl, .2, stage)
-  beta = anneal(cfg.granite_beta, 0., int(stage*.8))
   balance = jnp.where(active | (not is_train), 0., cfg.load_balance_loss_weight*lb)
   loss = ((1-alpha)*ce + alpha*kl) / weight + beta*feat + balance
-  return loss, dict(total_loss=ce, total_weights=weight, correct=correct, accuracy=correct/weight,
+  return loss, dict(total_loss=ce, total_weights=weight, paired_gap_sum=ce-teacher_ce, correct=correct, accuracy=correct/weight,
                     intermediate_outputs={}, moe_lb_loss=balance, mtp_loss=0., mtp_accept_rate=0.,
                     granite_metrics={'distill/kl': kl/weight, 'distill/feature': feat, 'distill/alpha': alpha,
                                      'distill/beta': beta, 'distill/route_overlap': overlap,

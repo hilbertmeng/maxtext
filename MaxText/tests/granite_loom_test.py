@@ -84,7 +84,7 @@ class GraniteTest(unittest.TestCase):
       (Path(tmp) / 'loom_merge_test').mkdir()
       cfg = _init_cfg(tmp, ['exp_name=LoomGranite31D10B', 'only_eval=True'])
       schedule = max_utils.create_learning_rate_schedule(cfg)
-      start = cfg.granite_distill_steps
+      start = 437  # Arbitrary switch, deliberately off the old schedule.
       p = {k:jnp.array([.5], jnp.float32) for k in ('alpha_x', 'alpha_m', 'ln1', 'kernel', 'router')}
       tx = g.optimizer(cfg, schedule, train.get_wd_tree(cfg, p))
 
@@ -93,7 +93,9 @@ class GraniteTest(unittest.TestCase):
           grads = jax.tree.map(lambda v: jnp.full_like(v, (i < start) | (i >= first)), p)
           delta, state = tx.update(grads, state, p)
           return state, delta
-        return jax.lax.scan(one, tx.init(p), jnp.arange(start+101))[1]
+        state = tx.init(p)
+        state = state._replace(recovery=state.recovery._replace(switch_step=jnp.int32(start)))
+        return jax.lax.scan(one, state, jnp.arange(start+101))[1]
 
       zeros = updates(start+101)
       actual = updates(start)
@@ -105,6 +107,36 @@ class GraniteTest(unittest.TestCase):
         np.testing.assert_allclose(actual[name][start:,0], expected, rtol=2e-5)
       np.testing.assert_array_equal(actual['router'], 0.)
       self.assertGreater(float(jnp.max(jnp.abs(zeros['kernel']))), 0.)
+
+  def test_recovery_resume_and_relapse(self):
+    from flax import serialization
+    from types import SimpleNamespace
+    cfg = SimpleNamespace(granite_recovery_window=2, granite_recovery_windows=3,
+                          granite_recovery_gap=.02, granite_fade_steps=4, granite_kl=.8, granite_beta=1.)
+    rec = g.Recovery.initial()
+    # Second window's arithmetic mean is .025, its paired token mean is .01.
+    gaps = [5., 5., .05, 0., .01, .01, .04, .04, .01, .01, .01, .01, .01, .01]
+    weights = [1,1,1,4] + [1]*10
+    update = jax.jit(lambda r, i, v, n:g.observe_gap(r,i,v*n,n,cfg))
+    for i,(gap,n) in enumerate(zip(gaps,weights)):
+      if i == 0:
+        np.testing.assert_allclose(g.distill_weights(rec,i,cfg), [.8,1.])
+      rec = update(rec, i, gap, n)
+      if i == 3:
+        self.assertEqual(int(rec.streak), 1)
+      if i == 7:
+        self.assertEqual(int(rec.streak), 0)
+      if i == 10:
+        rec = serialization.from_bytes(g.Recovery.initial(),serialization.to_bytes(rec))
+      if i != 13:
+        self.assertEqual(int(rec.switch_step), -1)
+    self.assertEqual(int(rec.switch_step), 18)
+    rec = serialization.from_bytes(g.Recovery.initial(),serialization.to_bytes(rec))
+    for i,coef in enumerate([.2,.15,.1,.05,0.,0.],14):
+      self.assertEqual(bool(rec.active(i)), i < 18)
+      np.testing.assert_allclose(g.distill_weights(rec,i,cfg), [coef,0.],atol=1e-7)
+      rec=update(rec,i,20.,1)
+      self.assertEqual(int(rec.switch_step),18)
 
   def test_transition(self):
     with tempfile.TemporaryDirectory() as path:
@@ -119,7 +151,8 @@ class GraniteTest(unittest.TestCase):
         'base_num_kv_heads=2', 'base_mlp_dim=32', 'head_dim=16', 'base_num_decoder_layers=3',
         'num_experts=8', 'num_experts_per_tok=4', 'loom_d_r=16', 'loom_d_k=8', 'loom_rope_dim=4',
         'loom_ffn_m_dim=32', 'max_target_length=64', 'vocab_size=256', 'per_device_batch_size=1',
-        'dtype=float32', 'loom_splash=False', 'loom_pallas=False', 'granite_distill_steps='+str(int(arm!='X'))])
+        'dtype=float32', 'loom_splash=False', 'loom_pallas=False', 'granite_recovery_window=1', 'granite_recovery_windows=1', 'granite_recovery_gap=2.0',
+        'granite_fade_steps=0'])
     model, mesh = _make_model_and_mesh(cfg)
     k = jax.random.PRNGKey(4)
     tx = train.create_model_optimizer(cfg, model, lambda _: .001, k)

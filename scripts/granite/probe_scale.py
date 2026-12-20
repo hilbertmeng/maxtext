@@ -146,6 +146,7 @@ def main():
   parser.add_argument('--scales', type=float, nargs='+', default=[.22, .11, .44, 1., .055, 0.])
   parser.add_argument('--verify', action='store_true', help='Cross-check original decoder on first sequence')
   parser.add_argument('--direct-seeds', type=int, nargs='+', help='Run direct decoder CE checks and per-token final probe')
+  parser.add_argument('--b-gain', action='store_true', help='Fold pretrained RMS gains into B writer inputs for diagnosis')
   args = parser.parse_args()
   import tensorflow as tf
   records = list(tf.compat.v1.io.tf_record_iterator(str(args.data)))
@@ -174,6 +175,22 @@ def main():
       tree = max_utils.unbox_logicallypartioned(jax.jit(init)(jax.random.PRNGKey(args.seed)))
       params = granite_checkpoint.load(tree, args.base)
       del tree
+      if args.b_gain:
+        # A read-only counterfactual. No change to the trainable architecture or checkpoint.
+        # B uses unit RMS after the MoE residual. Fold the layer's pretrained RMS
+        # gain into the rows of each input matrix. The write gate starts at zero.
+        assert args.arm == 'B'
+        layers = params['params']['decoder']['layers']
+        gain = layers['ln2']
+        def apply_gain(path, v):
+          names = tuple(getattr(k, 'key', None) for k in path)
+          if names in (('memory_up','kernel'), ('ffn_W_w1','kernel'), ('ffn_m_write','W_wg','kernel')):
+            return v*gain[...,None]
+          return v
+        scaled = jax.tree_util.tree_map_with_path(apply_gain, layers)
+        assert sum(a is not b for a,b in zip(jax.tree.leaves(layers),jax.tree.leaves(scaled))) == 3
+        params['params']['decoder']['layers'] = scaled
+        meta['b_gain'] = True
       run = jax.jit(lambda p,r,s:forward(p['params'],r,s,cfg,mesh))
       for scale in args.scales:
         start = time.monotonic()

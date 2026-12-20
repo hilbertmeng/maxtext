@@ -31,6 +31,7 @@ active leases are censored, and manual migration releases are not preemptions.
 
 | RUN | TPU | Zone | Start UTC | End UTC | End reason | Passive candidates |
 |---|---|---|---|---|---|---|
+| `LoomGranite31D10B` | v5p-16 (`xd-v5p-16-granite-d-1220-maxtext`) | `us-east5-a` | 2026-12-20 14:34:47 | 2026-12-20 16:30:06 | user pause at 1055, CP and cursor verified, release confirmed 16:33:45 | us-central1-a passive, no active switch |
 | `LoomFormerMediumDMEv2U8N8G3NoWriteGateFast` | v5p-16 (`xd-v5p-16-dmev2ng-g3-1209-maxtext`) | `us-east5-a` | 2026-12-09 06:03:27 | 2026-12-09 09:34:34 | resource_switch | UE5a primary; UC1a/EW4b backups; bounded standby timeline below |
 | `LoomFormerMediumDMEv2U8N8G3NoWriteGateFast` | v5p-16 (`xd-v5p-16-dmev2ng-g3-1209-maxtext`) | `us-central1-a` | 2026-12-09 09:34:34 | 2026-12-09 23:58:14 | resource_switch | UE5a primary; UC1a/EW4b backups; bounded standby timeline below |
 | `LoomFormerMediumDMEv2U8N8G3NoWriteGateFast` | v5p-16 (`xd-v5p-16-dmev2ng-g3-1209-maxtext`) | `europe-west4-b` | 2026-12-09 23:58:14 | 2026-12-10 03:56:45 | resource_switch | UE5a primary; UC1a/EW4b backups; bounded standby timeline below |
@@ -3101,6 +3102,8 @@ active leases are censored, and manual migration releases are not preemptions.
 | `LoomFormerMediumGQA8Q32` | 1 | `us-central1-a` | 2026-12-19 14:12:19 | 2026-12-19 17:17:32 | 3:05:13 | preempted |
 | `LoomFormerMediumGQA8Q32` | 2 | `us-central1-a` | 2026-12-19 17:30:13 | 2026-12-19 20:48:26 | 3:18:13 | preempted |
 | `LoomFormerMediumGQA8Q32` | 3 | `us-central1-a` | 2026-12-19 21:02:20 | 2026-12-19 21:57:35 | 0:55:15 | completed 13,500, teardown verified |
+| `LoomGranite31D10B` | 1 | `us-east5-a` | 2026-12-20 15:04:22 | 2026-12-20 15:30:00 | 0:25:38 | preempted, shared regional event |
+| `LoomGranite31D10B` | 2 | `us-east5-a` | 2026-12-20 15:44:44 | 2026-12-20 16:30:06 | 0:45:22 | user pause, released |
 
 ### Medium depth-family MHA12 resource closeout (2026-11-13)
 

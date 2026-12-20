@@ -24309,6 +24309,8 @@ class LoomGranite31D10B(LoomGranite31A10B):
     """A second router reweights the main eight. Independent IA3 for M, then 1024x1024."""
     # code_commit: 45c3864; xd-v5p-16-granite-d-1220-maxtext, UE5a v5p-16, startup 0.394 step/s !? below prediction.
     # Only D uses codex/loom-granite-d with XLA ragged_dot after a first-step hang on Megablox.
+    # Paused 1055, P1, UE5a only, released. Provisional: +0.063 vs A at 600 to +1.464 at 1000
+    # after L6 expert 4 saturation. vs continuing Base +0.765 to +1.898, 8% slower than A.
     model_name = "LoomGranite31D10B"
     granite_arm = "D"
 

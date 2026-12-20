@@ -368,3 +368,55 @@ Both new runs loaded their exact compiled steps, verified the pinned Base
 and started on UE5a. Step-zero CE and initial fixed-set CE reproduced
 the parents. Router KL was 0.53723 / 0.53659, weight 1.0. B+KL measured
 0.4234 steps/s and E+KL 0.3628 on steps 10–14, within 1% of the parents.
+
+## D pause and diagnosis
+
+User paused LoomGranite31D10B at committed checkpoint 1055, global cursor
+2×512 + 32 = 1056 updates, 2026-12-20. UE5a only, one service preemption.
+The two READY leases in UTC were 15:04:22–15:30:00 and 15:44:44–16:30:06.
+After the pause helper verified worker exit, the release guard could not
+find the already paused RUN in active status. Independently verified the
+saved cursor and exclusive ownership and released the TPU and queue with
+delete_tpu_xd.sh. Release verified at 16:33:45 UTC. The other six continue.
+
+Provisional gaps from the last mature D window at 1,000 were +1.898 vs
+continuing Base and +1.464 vs A. At 600 those were +0.765 and +0.063.
+Snapshots 600 and 800 are in `gs://newproject-1-data-xm4d5/diagnostics/loom-granite-1220/d-instability/`.
+E snapshots 1200 and 1400 are in the adjacent `e-instability/` prefix.
+Read-only CPU replay artifacts under `/data0/xd/bam_diagnostics/loom-granite/train/`
+include `d-instability/{replay,capture,who,trigger,exact,chain}.py`, captured
+residuals, `counterfactuals.csv`, `exact.log`, and E's equivalent captures.
+Use the original Granite weights plus only the 98,749,728 new parameters,
+zero IA³ and frozen gains. D is still in stage 1 and the representations
+are BF16, with CPU-native attention and top-8 replay. Expert IDs and
+channels use zero-based indices. Block numbers start at one.
+
+In D, expert 21 output RMS increased from 4.68 at step 640 to 7.84 at 660
+before a recorded raw gradient norm of 24.71 at 670 (clipped to 1). The large
+early-layer gradients were concentrated at embedding write and the first
+few Loom W_r1 projections. At 700 mean top-8 overlap dropped to 43.7%,
+and by 730 last-layer expert 21 was selected for 99.69% of tokens. Its
+contribution then cancelled a massive upstream residual, making the
+tail rate of the final output alone a misleading recovery indicator.
+
+In three 128-token input prefixes, swapping only the first three W_o from
+800 into 600 recreated layer-6 RMS > 10 on 69.5% of positions. In the reverse
+direction, swapping back the first five W_o reduced the affected fraction
+from 99.2% to 4.4%. Neither replacing the last layer nor replacing just
+the FFN-M writer modules in layers 1–23 restored normal behavior. In
+three 512-token prefixes, the 800 snapshot affected 99.8% of positions.
+
+The six 256-token captures use the first six rows of the same diagnostic
+cohort. Use the normalized mean of the other five teachers' first-position
+pre-MoE residual directions in layer 6. Exclude the first token of the test
+row. Recompute all expert routes and outputs locally in FP32 with this
+component removed, or inject its change from the later checkpoint into the
+earlier state. The fraction above 10 fell from 99.93% to zero for D and
+26.54% to zero for E. Transplant into the early state induced 99.93% and
+26.60% respectively. A fixed random-direction control left the anomaly
+intact. D's expert 4 took 99.76% of the gate mass. Subtracting the fixed
+contributions of channels 46, 355, 306, 115 reduced its average token RMS
+from 88.38 to 6.98. Removing just the gate-46 input direction left 98.24%
+of the mass on expert 4 but lowered RMS to 1.45. Routing and activation
+both matter. These probes identify the immediate forward amplification
+mechanism, without proving why optimization first drifts into that state.

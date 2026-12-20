@@ -24209,12 +24209,13 @@ class OverheadLoomFormerMediumFusedDC2G4R1SaveResSpeedProfile(OverheadLoomFormer
 
 
 
-# Ledger only. Implementation 674e9364 on codex/loom-granite in /home/xd/.codex/worktrees/loom-granite/maxtext.
-# See experiments/loom_granite.md. No first step or training assignment yet.
+# Ledger only. Runtime 0352fa2 on codex/loom-granite in /home/xd/.codex/worktrees/loom-granite/maxtext.
+# See experiments/loom_granite.md, report group loom-granite31-1220.
 # Granite 3.1 MoE adaptation. M = 64 x 32, R = 256 and 48+16 overwrite confirmed.
-# A/B width 1024 approved. Student residual scale 0.22. Paired CE trigger. No training RUN.
+# A/B width 1024. Student residual scale 0.22. Paired CE trigger.
 class Granite31Base10B(LoomArchitecture, SplashTunedBlocks1024, Llama2Medium):
     """Full CPT control. Original inclusive-causal Granite GQA and MoE."""
+    # code_commit: 0352fa2; xd-v5p-16-granite-base-1220-maxtext, UE5a v5p-16, startup 0.640 step/s !? below prediction.
     model_name = "Granite31Base10B"
     granite_arm = "base"
     granite_weights = "gs://newproject-1-data-xm4d5/models/ibm-granite/granite-3.1-1b-a400m-base/408b6e90baab8cf24f4aa9f8e19703ffa0a53b29"
@@ -24254,6 +24255,7 @@ class Granite31Base10B(LoomArchitecture, SplashTunedBlocks1024, Llama2Medium):
 
 class LoomGranite31A10B(Granite31Base10B):
     """Parallel new SwiGLU M writer. Shared student settings for A/B/D/E."""
+    # code_commit: 0352fa2; xd-v5p-16-granite-a-1220-maxtext, UE5a v5p-16, startup 0.428 step/s !? below prediction.
     model_name = "LoomGranite31A10B"
     granite_arm = "A"
     # Replace QKVO in every layer. No teacher residual. Final layer only reads M.
@@ -24298,17 +24300,21 @@ class LoomGranite31A10B(Granite31Base10B):
 
 class LoomGranite31B10B(LoomGranite31A10B):
     """Serial new SwiGLU M writer after MoE, reusing the pretrained post-attention RMS scale."""
+    # code_commit: 0352fa2; xd-v5p-16-granite-b-1220-maxtext, UE5a v5p-16, startup 0.426 step/s !? below prediction.
     model_name = "LoomGranite31B10B"
     granite_arm = "B"
 
 
 class LoomGranite31D10B(LoomGranite31A10B):
     """A second router reweights the main eight. Independent IA3 for M, then 1024x1024."""
+    # code_commit: 45c3864; xd-v5p-16-granite-d-1220-maxtext, UE5a v5p-16, startup 0.394 step/s !? below prediction.
+    # Only D uses codex/loom-granite-d with XLA ragged_dot after a first-step hang on Megablox.
     model_name = "LoomGranite31D10B"
     granite_arm = "D"
 
 
 class LoomGranite31E10B(LoomGranite31D10B):
     """Independent 32-choose-2 for M. Shared expert IDs allowed, separate IA3."""
+    # code_commit: 0352fa2; xd-v5p-16-granite-e-1220-maxtext, UE5a v5p-16, startup 0.365 step/s !? below prediction.
     model_name = "LoomGranite31E10B"
     granite_arm = "E"

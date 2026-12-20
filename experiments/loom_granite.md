@@ -1,9 +1,8 @@
 # Granite 3.1 Base adaptation with Loom attention
 
-**Read-only diagnostics. No training RUN or assigned training TPU.** Wait for explicit
-confirmation before launching. The implementation lives in
+**Five RUNs launched on 2026-12-20.** See the launch and recovery notes below. The implementation lives in
 `/home/xd/.codex/worktrees/loom-granite/maxtext` on `codex/loom-granite`,
-branched from `219bb322`. Current implementation `674e9364`. See the five classes at the end of `MaxText/exp.py`.
+branched from `219bb322`. Initial implementation `674e9364`. See the five classes at the end of `MaxText/exp.py`.
 The model is in `MaxText/layers/granite_loom.py`. The local training stack uses
 Linen, JAX 0.8.1 and the existing checkpoint and AOT infrastructure.
 
@@ -228,4 +227,92 @@ unscaled feature-matching target when the student eventually matches it.
   The A/B/D/E local compile-only checks for the CE-triggered models use
   the v5p-16 topology. A small CPU Orbax round trip preserved a partially
   completed window and the optimizer state. The diagnostic TPU and both
-  backup queues were verified absent. There is no active training job.
+  backup queues were verified absent. These probes preceded the authorized training launch.
+
+## Five-way launch, 2026-12-20
+
+Authorized for 38,147 steps each. Base, A, B and E runtime `0352fa2abe09e1338547ae19fade72f423c651c0`
+on `codex/loom-granite` in `/home/xd/.codex/worktrees/loom-granite/maxtext`.
+Audit against main e9e75e48 found only the experiment ledger, documentation
+and an AGENTS change since 219bb322. No missing operational fixes. All five
+use the pinned JAX 0.8.1 environment, TB rotation every 500 steps and the
+existing rotating writer. Health metrics are enabled throughout.
+Use UE5a first with a UC1a backup after 300 seconds per recent GQA leases
+and station policy. The explicitly registered ingredient1 path is common
+to both zones. Each v5p-16 uses eight chips times eight 4096-token rows
+with no accumulation. This halves the previous Medium batch to allow
+for dropless top-8 (up to ten slots in E) and teacher memory. No batch sweep.
+The tied embedding has 50,331,648 parameters. Excluding it, the control
+uses 1,284,293,632 parameters, A/B 1,355,419,936 and D/E 1,308,315,936.
+The frozen Granite teacher is the paired recovery target on the same labels.
+The full continuation control is the moving equal-token comparison.
+
+| EXP and RUN | TPU | Predicted stage 1 steps/s | First 3 passing windows by step | Final validation CE gap vs continuation |
+|---|---|---:|---:|---:|
+| Granite31Base10B | xd-v5p-16-granite-base-1220-maxtext | 0.95 | 0 | 0 |
+| LoomGranite31A10B | xd-v5p-16-granite-a-1220-maxtext | 0.70 | 6000 | 0.00 |
+| LoomGranite31B10B | xd-v5p-16-granite-b-1220-maxtext | 0.68 | 7000 | +0.01 |
+| LoomGranite31D10B | xd-v5p-16-granite-d-1220-maxtext | 0.72 | 3500 | −0.02 |
+| LoomGranite31E10B | xd-v5p-16-granite-e-1220-maxtext | 0.62 | 4500 | −0.01 |
+
+D starts with the same eight experts and aligned mixture. E has a narrower
+memory selection and two more assignments. A and B learn their content
+writers from scratch. Recovery time is the third passing window, followed
+by the 100-step KL fade. Report as a group every 500 steps in stage 1.
+Measure the fraction of pre-final-norm token RMS above 10, its energy share,
+expert 21 routing and RMS of the residual with its weighted output subtracted
+at fixed top-8. Compare with the control and the initial anomaly. Use
+the same definitions through stage 2.
+
+### Larger frozen anchor
+
+The larger reference is IBM Granite 3.1 3B-A800M Base revision
+`d4dd87aa3a6c201bc374851d7d7ff4cf39a0b82a` under
+`gs://newproject-1-data-xm4d5/models/ibm-granite/granite-3.1-3b-a800m-base/`.
+Both HF weight shards were verified by SHA-256 and GCS CRC32C. Tokenizer JSON
+matches 1B byte for byte. The 3B model has 32 layers, width 1536, 24 query
+heads, eight KV heads, 40 experts, top-8 and RoPE theta 1e7.
+Read-only MaxText evaluator `scripts/granite/eval_reference.py` at 0378a114
+checks both models against the 16-token HF golden. Max absolute logit
+error was 4.15e-5 and 3.81e-5 respectively, with every top-1 matching.
+
+Prior prediction for the mean 1B CE minus 3B CE was +0.09 nats per token.
+With torch 2.8.0, Transformers 4.55.4, SDPA and float32, eval-only HF on
+the identical permutation of 32 × 4096 validation targets gave 1.501639
+and 1.392568 nats. The paired difference is 0.109071 (3B wins all 32,
+sequence bootstrap 95% interval 0.09616–0.12204, 20,000 draws, seed 1125).
+The 1B BF16 teacher probe on those rows measured 1.50180. Keep the full
+1024-row evaluation distinct from this subset. Artifacts including
+`granite31-paired32.csv`, row inputs, runner and per-model results live in
+`/data0/xd/bam_diagnostics/loom-granite/ref/`.
+
+For the two Granite models, the leading token projection + causal attention
+FLOPs at length T are 2 times the active matrix entries including the tied
+vocabulary projection, plus 2 (T+1) L D. For T=4096 the ratio is 2.0483.
+This is a single-context forward proxy, without kernels, optimizer, distillation
+or the long-context training schedule. A matched held-out CE is an ability
+anchor for this distribution. Do not extrapolate to a universal compute gain.
+
+
+### First step and diagnostic collection
+
+All five RUNs acquired UE5a v5p-16. A is the clock for group
+`loom-granite31-1220`, cadence 500 in stage 1. Training health snapshots live
+on tpu-ag in `~/xd/projects/logs/granite-1220/`. Local copies and plots are
+under `/data0/xd/bam_diagnostics/loom-granite/train/`.
+The observed 10–14 step throughputs are Base 0.640, A 0.428, B 0.426,
+D 0.394, E 0.365 steps/s. All are below the predictions. The control
+also missed the prediction, so isolate shared runtime overhead before
+attributing performance to any one MoE design. Generic dense model TFLOPs
+from the launcher do not account for the online teacher.
+
+D stalled before the first Orbax submission on both hosts with 0352fa2
+twice and d29bf98 once. Both Python threads were awaiting the checkpoint
+status all-gather, downstream of asynchronous accelerator dispatch. A
+separate three-round distributed matmul and all-gather completed on that
+same TPU. Runtime `45c38644e7cc2e54be0cd977aee6492f9a9aa223` on
+`codex/loom-granite-d`, worktree `/home/xd/.codex/worktrees/loom-granite-d/maxtext`,
+succeeded on the same hosts. The only change relative to 0352fa2 selects
+XLA ragged_dot for D, keeping shared down projection in stage 1. The
+backend is a timing and rounding confound. All five loaded their pinned
+base checkpoint and exact AOT with 262,144 valid targets per update.

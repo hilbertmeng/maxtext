@@ -24318,3 +24318,17 @@ class LoomGranite31E10B(LoomGranite31D10B):
     # code_commit: 0352fa2; xd-v5p-16-granite-e-1220-maxtext, UE5a v5p-16, startup 0.365 step/s !? below prediction.
     model_name = "LoomGranite31E10B"
     granite_arm = "E"
+
+
+class LoomGranite31BRouterKL10B(LoomGranite31B10B):
+    """Distill the full main router at T=1, fading with the layer feature loss."""
+    # code_commit: a105cff; xd-v5p-16-granite-br-1220-maxtext UE5a, 0.423 step/s, ~0.6% below parent.
+    model_name = "LoomGranite31BRouterKL10B"
+    granite_router_kl = 1.0
+
+
+class LoomGranite31ERouterKL10B(LoomGranite31E10B):
+    """Same auxiliary main-router KL as B. The independent M router has no alignment target."""
+    # code_commit: a105cff; xd-v5p-16-granite-er-1220-maxtext UE5a, 0.363 step/s, ~0.6% below parent.
+    model_name = "LoomGranite31ERouterKL10B"
+    granite_router_kl = 1.0

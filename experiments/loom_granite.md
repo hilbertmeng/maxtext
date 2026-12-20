@@ -316,3 +316,55 @@ succeeded on the same hosts. The only change relative to 0352fa2 selects
 XLA ragged_dot for D, keeping shared down projection in stage 1. The
 backend is a timing and rounding confound. All five loaded their pinned
 base checkpoint and exact AOT with 262,144 valid targets per update.
+
+### Paired CE and generalization check
+
+First 500-update report artifacts are in
+`/data0/xd/bam_diagnostics/loom-granite/train/granite-500-1220-152933/`.
+Compute teacher CE from student CE minus the recorded full 100-step gap.
+This is a paired statistic because every batch has 262,144 valid targets.
+A/B/E inferred teacher means agreed within 1.5e-6 on common complete windows.
+Frozen 1B minus continuing 1B CE by window was +0.06719, +0.10411, +0.10417,
++0.09560, +0.08750. The apparent early gain leveled off and narrowed.
+
+For an independent check, snapshot the committed control checkpoint 600
+(state step 601) under `gs://newproject-1-data-xm4d5/diagnostics/loom-granite-1220/reference-cpt600/600/`.
+The CPU helper `ref/eval600.py` loaded the OCDBT parameter arrays with
+TensorStore on the data VM and reconstructed the tied HF weights, checking
+all keys. Same 32 rows and FP32 settings. CE 1.426199, a reduction of
+0.075440 versus frozen 1B, but only 19/32 improved. Paired bootstrap 95%
+interval [−0.00617, +0.15222]. The difference versus frozen 3B was +0.03363.
+The 17 rows with at least 6 EOS targets improved by 0.17365 on average,
+whereas the other 15 deteriorated by 0.03587. This split is exploratory.
+The distribution-specific improvement does not establish compute equivalence.
+See `ref/granite31-paired32-cpt600.csv` and `ref/coverage32-cpt600.png`.
+
+### Main router supervision, B and E
+
+Add two independent 10B runs on user instruction. Same inputs, seeds, masks,
+LR and recovery criterion as their respective parents. Use full main router
+KL at T=1 before top-8 selection with a stop-gradient teacher. The main
+router weights remain frozen and the gradient reaches the student through
+the input to that projection. No explicit target is applied to router_m.
+Average KL across all tokens and layers, with initial coefficient 1.0 and
+the same decay as the feature loss. No new parameters. The initial four
+128-token CPU probes gave 0.55738 and 0.55674. On the first row the new loss
+matched independent SciPy evaluation of saved logits (0.550988 and 0.551554).
+
+| EXP and RUN | TPU | Direct parent | Predicted recovery by step |
+|---|---|---|---:|
+| LoomGranite31BRouterKL10B | xd-v5p-16-granite-br-1220-maxtext | LoomGranite31B10B | 5500 |
+| LoomGranite31ERouterKL10B | xd-v5p-16-granite-er-1220-maxtext | LoomGranite31E10B | 3500 |
+
+Runtime `a105cffe547816bd04f75b18f37693b8fe910a89` on `codex/loom-granite`.
+Compared with main 4f352fd8, no post-219bb322 operational fixes were missing.
+The additional eval-only A800M loader keeps the original A400M default. Use
+UE5a and UC1a, target throughput within 3% of the direct parent. The paired
+CE recovery curve, then CE after distillation, decide success. A rise in
+top-8 overlap alone cannot demonstrate better adaptation.
+
+Group `loom-granite31-router-1220` has a separate 500-step phase clock.
+Both new runs loaded their exact compiled steps, verified the pinned Base
+and started on UE5a. Step-zero CE and initial fixed-set CE reproduced
+the parents. Router KL was 0.53723 / 0.53659, weight 1.0. B+KL measured
+0.4234 steps/s and E+KL 0.3628 on steps 10–14, within 1% of the parents.

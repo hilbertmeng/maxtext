@@ -63,8 +63,9 @@ The last layer omits both writes. C is excluded.
   `gs://newproject-1-data-xm4d5/diagnostics/loom-granite-1220/data-3536520007792619089/`.
   The pack passed the 151-shard size and CRC check. Manifest SHA256
   `d4067f80eade1625a489d3872c4a6402e69a198870ee8e0ee491692f7e3c355b`.
-  The complete raw mirror has a separate complete.json marker. The tpu-ag tmux session
-  `granite-1220-release` releases that specific VM after verification.
+  The final mirror check counted 142,252 files and 339,878,765,610 bytes.
+  See `/data0/xd/bam_diagnostics/loom-granite/data-final/complete.json`.
+  The guarded release removed the data VM at 17:12:36 UTC on 2026-12-20.
 - Same-token CE cannot establish 2× equivalent compute. Before interpreting
   results, calibrate a matched loss-versus-compute curve with sufficient range
   and account for teacher forward, rematerialization and arm-specific MoE work.
@@ -420,3 +421,14 @@ from 88.38 to 6.98. Removing just the gate-46 input direction left 98.24%
 of the mass on expert 4 but lowered RMS to 1.45. Routing and activation
 both matter. These probes identify the immediate forward amplification
 mechanism, without proving why optimization first drifts into that state.
+
+In a separate end-to-end test on four other 128-token prefixes, remove only
+the positive projection onto that direction before expert selection and
+activation at layer 6, preserving the first token and reapplying normalization.
+D800 mean CE worsened from 4.667 to 8.610 even as tail incidence at layer 6
+dropped from 99.2% to zero. E1400 went from 3.346 to 3.833 and from 22.3%
+to 0.2%. Removing it across layers 4–6 gave 5.119 and 3.216 respectively.
+These are short-prefix diagnostic losses. The already adapted downstream
+layers can depend on cancellation. A late hard clamp at layer 6 has no
+support as a recovery strategy. See `intervention.py` in `d-instability/`
+and the two `intervention.json` files.

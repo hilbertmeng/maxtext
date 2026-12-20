@@ -1,4 +1,4 @@
-# BAM 研究工作入口
+# LoomFormer 与 BAM 研究工作入口
 
 本文件记录项目特有的入口与约定；具体操作在对应 skill 中维护。
 
@@ -12,6 +12,22 @@
 - 自己判断错了就直接承认并修正，不找理由维护原结论。简洁不等于省略用户要求的数据、报告格式或关键证据。
 - 主动完成研究推理：综合新旧证据更新认识，提炼可迁移的规律，并提出最值得验证的下一步，说明依据、预期和可推翻判断的结果。不能止于汇报输赢或解释现象，也不能等用户逐步提示才把已有证据转成方案；整体失败中仍要辨认有价值的局部优势。
 - 同一研究方向的新实验，一般保留该方向当前 SOTA 作为直接基线，对照 loss、速度和相关健康走势。方向内改进与跨架构竞争力是两个问题，外部强基线不能替代方向内 SOTA；不能因后者输给其他架构就删掉它。
+
+## LoomFormer 架构研究入口
+
+后续架构改进和训练实验默认基于 **LoomFormer**。未指定尺寸时从 `LoomFormerMedium` 查起，延续已有实验时以该实验的直接父类和实际运行版本为准。旧 BAM V5 用于追溯设计与历史结果，不能直接替代 LoomFormer 的同配方对照。
+
+| 要查什么 | 从哪里开始 |
+|---|---|
+| 配置与尺寸 | [MaxText/exp.py](MaxText/exp.py) 的 `LoomArchitecture` 定义公共开关和初始化。`LoomFormerMedium` 同时继承 `SplashTunedBlocks1024`、`Llama2MediumProp`。其他尺寸查 `LoomFormerLarge`、`LoomFormerXL`、`LoomPythia2p8B`。 |
+| 训练实现 | [models.py](MaxText/layers/models.py) 通过 `decoder_block='loom'` 选择解码器。[loomformer.py](MaxText/layers/loomformer.py) 中按 `LoomConfig.from_config`、`LoomDecoder`、`LoomDecoderLayer`、`LoomMHA` 追前传，读写查 `MShift`、`MRead`、`MWrite`、`LoomEmbedWrite`。Pythia 骨干见 [loompythia.py](MaxText/layers/loompythia.py)。 |
+| 加速与验证 | [loom_pallas.py](MaxText/layers/loom_pallas.py) 负责融合读写及 Splash 路径。每次改动主动判断是否影响这些路径，核对实际启用的开关。原生与融合前向、梯度对拍参考 [loomformer_merge_test.py](MaxText/tests/loomformer_merge_test.py) 和 [loom_rope_overwrite_test.py](MaxText/tests/loom_rope_overwrite_test.py)。 |
+| 论文与实验数据 | [Rewirable Circuits in Transformers with Loom Attention](https://arxiv.org/abs/2611.30634) 的 Method → Architecture 介绍计算流程。主工作树有 [正文源码](/home/xd/projects/maxtext/loomformer_paper/icml2027/main.tex)、[本地 PDF](/home/xd/projects/maxtext/loomformer_paper/icml2027/main.pdf) 和 [实验结果表](/home/xd/projects/maxtext/loomformer_paper/LoomFormer实验结果.xlsx)。 |
+| 论文伪代码 | 先读 [逐模块伪代码](/home/xd/projects/maxtext/loomformer_paper/loomformer_pseudo.py)，再看 [融合读写伪代码](/home/xd/projects/maxtext/loomformer_paper/loomformer_fused_pseudo.py)。两者由论文直接引用。`loomformer_paper` 是独立仓库，其他工作树中目录可能为空。 |
+| 开源训练与推理 | [Caiyun-AI/LoomFormer](https://github.com/Caiyun-AI/LoomFormer) 的 [本地副本](/data0/xd/LoomFormer/README.md) 含 `jax/` 和 `pytorch/`。本项目 TPU 实验以 MaxText 封存的运行提交为准。 |
+| 对照与交接 | [Medium 基线](experiments/bam_llama2_medium/loom_clean_parent_medium.md)、[RoPE overwrite](experiments/bam_llama2_medium/loom_rope_overwrite_medium.md)、[GQA 四路交接](experiments/bam_llama2_medium/loom_medium_gqa.md)。GQA 的运行实现位于 `codex/loom-medium-gqa`，主干配置为台账。 |
+
+**Medium 记号与口径**：18 层，模型宽 1200，16 头，每头 75 维，读写瓶颈 256。习惯说的 M 为 75×32，在 LoomFormer JAX 中按 `[batch, time, slots, head_dim]` 存放，末两维为 **32×75**。论文伪代码中的 `D` 指头维。默认 Q/K 为 75 维 NoPE 加 18 维 RoPE，共 93 维；`LoomFormerMediumRoPEOverwrite` 改为 57＋18，共 75 维。已完成的四路 GQA 都用 overwrite，直接父路为 16Q/16KV 的 overwrite 版。
 
 ## 代码与实验台账
 
@@ -39,7 +55,7 @@
 `BamLlama2XLHead16x128V2C256PartialRoPELocalQKRank2`（历史XL16 Rank2）。
 `V2`、旧 `ScanAotControl` 和 `CleanControl` 的数值/WD谱系不同。
 
-术语按运算理解：`M[k,v]` 的 k/U 是 data，v/P_loc 是 address；列读 `M @ r_v → k`，
+旧 BAM 术语按运算理解：`M[k,v]` 的 k/U 是 data，v/P_loc 是 address；列读 `M @ r_v → k`，
 行读 `Mᵀ @ r_k → v`。LocalQK可读完整M而fetch读压缩M；BAM fetched读头数也可独立于MHA头数。
 
 ## 工作流入口

@@ -1051,6 +1051,8 @@ active leases are censored, and manual migration releases are not preemptions.
 | `LoomFormerMediumGQA8` | v5p-16 (`xd-v5p-16-gqa8-1219-maxtext`) | `us-central1-a` | 2026-12-19 10:54:38 | 2026-12-19 17:05:22 | run_stop | UE5a primary queued, UC1a served training |
 | `LoomFormerMediumGQA8Q32` | v5p-16 (`xd-v5p-16-gqa8q32-1219-maxtext`) | `us-east5-a` | 2026-12-19 13:59:16 | 2026-12-19 14:12:16 | resource_switch | UE5a primary queued, UC1a served training |
 | `LoomFormerMediumGQA8Q32` | v5p-16 (`xd-v5p-16-gqa8q32-1219-maxtext`) | `us-central1-a` | 2026-12-19 14:12:16 | 2026-12-19 21:57:35 | run_stop | UE5a primary queued, UC1a served training |
+| `LoomFormerMediumRoPEOverwriteSerialFFNM` | v5p-16 (`xd-v5p-16-sffnm-1220-maxtext`) | `us-east5-a` | 2026-12-20 14:21:32 | 2026-12-20 16:59:20 | resource_switch | UE5a primary, UC1a backup |
+| `LoomFormerMediumRoPEOverwriteSerialFFNM` | v5p-16 (`xd-v5p-16-sffnm-1220-maxtext`) | `us-central1-a` | 2026-12-20 16:59:20 | 2026-12-20 21:04:03 | run_stop | completed 13,500 |
 
 ## READY leases
 
@@ -3102,6 +3104,10 @@ active leases are censored, and manual migration releases are not preemptions.
 | `LoomFormerMediumGQA8Q32` | 1 | `us-central1-a` | 2026-12-19 14:12:19 | 2026-12-19 17:17:32 | 3:05:13 | preempted |
 | `LoomFormerMediumGQA8Q32` | 2 | `us-central1-a` | 2026-12-19 17:30:13 | 2026-12-19 20:48:26 | 3:18:13 | preempted |
 | `LoomFormerMediumGQA8Q32` | 3 | `us-central1-a` | 2026-12-19 21:02:20 | 2026-12-19 21:57:35 | 0:55:15 | completed 13,500, teardown verified |
+| `LoomFormerMediumRoPEOverwriteSerialFFNM` | 1 | `us-east5-a` | 2026-12-20 14:26:11 | 2026-12-20 14:29:45 | 3m34s | preempted |
+| `LoomFormerMediumRoPEOverwriteSerialFFNM` | 2 | `us-east5-a` | 2026-12-20 15:04:40 | 2026-12-20 15:30:12 | 25m32s | preempted |
+| `LoomFormerMediumRoPEOverwriteSerialFFNM` | 3 | `us-east5-a` | 2026-12-20 15:44:42 | 2026-12-20 16:42:29 | 57m47s | preempted |
+| `LoomFormerMediumRoPEOverwriteSerialFFNM` | 4 | `us-central1-a` | 2026-12-20 16:59:23 | 2026-12-20 21:04:03 | 4h04m40s | completed 13,500, teardown verified |
 | `LoomGranite31D10B` | 1 | `us-east5-a` | 2026-12-20 15:04:22 | 2026-12-20 15:30:00 | 0:25:38 | preempted, shared regional event |
 | `LoomGranite31D10B` | 2 | `us-east5-a` | 2026-12-20 15:44:44 | 2026-12-20 16:30:06 | 0:45:22 | user pause, released |
 

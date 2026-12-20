@@ -23930,6 +23930,10 @@ class LoomFormerMediumRoPEOverwriteSerialFFNM(LoomFormerMediumRoPEOverwrite):
     """FFN_m content, address and gate use a separate RMSNorm after the FFN_x residual update."""
     # ledger only: codex/loom-serial-ffnm, /home/xd/.codex/worktrees/loom-serial-ffnm/maxtext.
     # code_commit: 9d5e482; xd-v5p-16-sffnm-1220-maxtext, UE5a, startup ~.730 step/s.
+    # Completed 13,500, UE5a -> UC1a, P3. ~.72 steps/s vs .7244 parent (unpaired).
+    # Serial minus parallel overwrite gap widened from -.00568 at 4k to -.00723 final
+    # (last five through 13.4k, 1.0430x vs MHA). vs full-NoPE LoomFormerMedium -.00120 / 1.0069x.
+    # Independent RMSNorm on 17 layers adds 20,400 params. No FFN width or kernel change.
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNM'
     loom_serial_ffn_m = True
     compare_runs = ['LoomFormerMediumRoPEOverwrite']

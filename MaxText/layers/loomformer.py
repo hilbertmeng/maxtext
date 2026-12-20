@@ -116,10 +116,15 @@ class LoomConfig:
   def qk_nope_dim(self, head_dim: int) -> int:
     return head_dim - self.loom_rope_dim if self.rope_overwrite else head_dim
 
-  def validate(self, num_heads: int, head_dim: int, emb_dim: int) -> None:
+  def validate(self, num_heads: int, head_dim: int, emb_dim: int, kv_heads: Optional[int] = None) -> None:
     if self.loom_backbone not in ("llama", "pythia"):
       raise ValueError(f"loom_backbone must be 'llama' or 'pythia', got {self.loom_backbone!r}")
-    if num_heads * head_dim != emb_dim:
+    if kv_heads is not None and kv_heads != num_heads:
+      if kv_heads <= 0 or num_heads % kv_heads or emb_dim % head_dim:
+        raise ValueError("GQA requires uniform query groups and whole residual write heads")
+      if self.loom_attention != "splash" or self.loom_dme_enabled or self.loom_backbone != "llama":
+        raise ValueError("Loom GQA supports the standard Llama Loom attention path only")
+    elif num_heads * head_dim != emb_dim:
       raise ValueError(f"LoomFormer requires emb_dim == num_query_heads * head_dim ({emb_dim} != {num_heads} * {head_dim})")
     for name in ("loom_d_k", "loom_d_r", "loom_rope_dim", "loom_ffn_m_dim", "loom_last_ffn_x_dim"):
       val = getattr(self, name)
@@ -309,6 +314,10 @@ def strict_causal_attention(query: Array, key: Array, value: Array, segment_ids,
     seq_minor = seq_minor_default if lc.loom_splash_seq_minor is None else bool(lc.loom_splash_seq_minor)
     return loom_pallas.strict_causal_splash(query, key, value, segment_ids, cfg, lc, mesh, window=window, seq_minor=seq_minor)
 
+  # Splash consumes compact KV directly. Expand only for the reference einsums.
+  if query.shape[2] != key.shape[2]:
+    group = query.shape[2] // key.shape[2]
+    key, value = (jnp.repeat(z, group, axis=2) for z in (key, value))
   cs = min(256, t)
   float32_logits = getattr(cfg, "float32_logits", False)
   outs = []
@@ -404,12 +413,13 @@ class MRead(nn.Module):
   config: Any
   loom_cfg: LoomConfig
   up_lead_axis: Optional[str] = "embed"
+  port_heads: Optional[int] = None
   is_value_arm: bool = False
   up_init_override: Any = None
 
   def setup(self):
     cfg, lc = self.config, self.loom_cfg
-    n, d_k, d_r = cfg.num_query_heads, lc.loom_d_k, lc.loom_d_r
+    n, d_k, d_r = self.port_heads or cfg.num_query_heads, lc.loom_d_k, lc.loom_d_r
     loom_init = nn.initializers.normal(lc.loom_init_std)
     zeros_init = nn.initializers.zeros
     up_init = self.up_init_override if self.up_init_override is not None else loom_init
@@ -464,10 +474,11 @@ class MWrite(nn.Module):
   config: Any
   loom_cfg: LoomConfig
   up_lead_axis: Optional[str] = "embed"
+  port_heads: Optional[int] = None
 
   def setup(self):
     cfg, lc = self.config, self.loom_cfg
-    n, d_k, d_r = cfg.num_query_heads, lc.loom_d_k, lc.loom_d_r
+    n, d_k, d_r = self.port_heads or cfg.num_query_heads, lc.loom_d_k, lc.loom_d_r
     loom_init = nn.initializers.normal(lc.loom_init_std)
 
     self.W_w2 = dense_proj((n, d_k), loom_init, (self.up_lead_axis, "q_heads", "kv"), cfg,
@@ -501,12 +512,12 @@ class LoomEmbedWrite(nn.Module):
 
   def setup(self):
     cfg, lc = self.config, self.loom_cfg
-    n, d, d_r = cfg.num_query_heads, cfg.head_dim, lc.loom_d_r
+    n, d, d_r = cfg.emb_dim // cfg.head_dim, cfg.head_dim, lc.loom_d_r
     loom_init = nn.initializers.normal(lc.loom_init_std)
 
     self.W_e = dense_proj((n, d), loom_init, ("embed", "q_heads", "kv"), cfg, name="W_e")
     self.W_w1 = dense_proj(d_r, loom_init, ("embed", None), cfg, name="W_w1")
-    self.m_write = MWrite(config=cfg, loom_cfg=lc, up_lead_axis="embed", name="m_write")
+    self.m_write = MWrite(config=cfg, loom_cfg=lc, up_lead_axis=None if getattr(cfg, "granite_arm", None) else "embed", port_heads=n, name="m_write")
 
   def __call__(self, x: Array) -> Array:
     cfg, lc = self.config, self.loom_cfg
@@ -754,14 +765,15 @@ class LoomMHA(nn.Module):
     parent = self
     def vo_clone_init(_key, shape, dtype):
       src = nn.meta.unbox(parent.variables["params"]["read_o"]["W_r2"]["kernel"])
-      return jnp.reshape(src, shape).astype(dtype)
+      # Clone the first O address of each contiguous query group.
+      return jnp.reshape(src[:, ::n // cfg.num_kv_heads, :], shape).astype(dtype)
 
     v_up_init = vo_clone_init if lc.loom_clone_vo_init else None
     self.read_q = MRead(config=cfg, loom_cfg=lc, up_lead_axis=up_lead, name="read_q")
-    self.read_k = MRead(config=cfg, loom_cfg=lc, up_lead_axis=up_lead, name="read_k")
+    self.read_k = MRead(config=cfg, loom_cfg=lc, up_lead_axis=up_lead, port_heads=cfg.num_kv_heads, name="read_k")
     self.read_o = MRead(config=cfg, loom_cfg=lc, up_lead_axis=up_lead, name="read_o")
     self.read_v = MRead(config=cfg, loom_cfg=lc, up_lead_axis=up_lead, is_value_arm=True,
-                        up_init_override=v_up_init, name="read_v")
+                        up_init_override=v_up_init, port_heads=cfg.num_kv_heads, name="read_v")
     self.c_qk = self.param("c_qk", nn.with_logical_partitioning(nn.initializers.ones, (None,)), (1,), cfg.weight_dtype)
     self.c_vo = self.param("c_vo", nn.with_logical_partitioning(nn.initializers.ones, (None,)), (1,), cfg.weight_dtype)
 
@@ -780,7 +792,7 @@ class LoomMHA(nn.Module):
         setattr(self, f"dme_read_{arm}", reader)
 
     self.W_q = dense_proj((n, r_dim), loom_init, ("embed", "q_heads", "kv"), cfg, name="W_q")
-    self.W_k = dense_proj((n, r_dim), loom_init, ("embed", "kv_heads", "kv_head_dim"), cfg, name="W_k")
+    self.W_k = dense_proj((cfg.num_kv_heads, r_dim), loom_init, ("embed", "kv_heads", "kv_head_dim"), cfg, name="W_k")
     self.rotary_q = rotary_layer(cfg, r_dim, name="rotary_q")
     self.rotary_k = rotary_layer(cfg, r_dim, name="rotary_k")
     self.W_o = dense_proj(cfg.emb_dim, loom_init, ("heads", "kv", "embed"), cfg,
@@ -1053,7 +1065,7 @@ class LoomDecoderLayer(nn.Module):
     )
 
     if write_here:
-      n, d_r = cfg.num_query_heads, lc.loom_d_r
+      n, d_r = cfg.emb_dim // cfg.head_dim, lc.loom_d_r
       up_lead = None if replicate_rank_up(lc, n, cfg.num_decoder_layers, self.mesh, d_r) else "embed"
       self.ffn_m = linears.MlpBlock(
           config=cfg,
@@ -1068,7 +1080,7 @@ class LoomDecoderLayer(nn.Module):
           name="ffn_m",
       )
       self.ffn_W_w1 = dense_proj(d_r, loom_init, ("embed", None), cfg, quant=self.quant, name="ffn_W_w1")
-      self.ffn_m_write = MWrite(config=cfg, loom_cfg=lc, up_lead_axis=up_lead, name="ffn_m_write")
+      self.ffn_m_write = MWrite(config=cfg, loom_cfg=lc, up_lead_axis=up_lead, port_heads=n, name="ffn_m_write")
 
     self.dropout = nn.Dropout(rate=cfg.dropout_rate, broadcast_dims=(-2,))
 
@@ -1102,7 +1114,7 @@ class LoomDecoderLayer(nn.Module):
     df_x = nn.with_logical_constraint(df_x, ("activation_batch", "activation_norm_length", "activation_embed"))
 
     if write_here:
-      n, d = cfg.num_query_heads, cfg.head_dim
+      n, d = cfg.emb_dim // cfg.head_dim, cfg.head_dim
       write_eps = float(lc.loom_write_eps if lc.loom_write_eps is not None else cfg.normalization_layer_epsilon)
       o_ffn = self.ffn_m(h2, deterministic=deterministic).reshape(h2.shape[:2] + (n, d))  # bt(nd)->btnd
       xw_f = nn.gelu(self.ffn_W_w1(h2))                                       # btD,Dm->btm
@@ -1144,7 +1156,7 @@ class LoomDecoder(nn.Module):
 
     cfg = self.config
     lc = LoomConfig.from_config(cfg)
-    lc.validate(cfg.num_query_heads, cfg.head_dim, cfg.emb_dim)
+    lc.validate(cfg.num_query_heads, cfg.head_dim, cfg.emb_dim, cfg.num_kv_heads)
     self.loom_cfg = lc
 
     self.emb_dropout = nn.Dropout(rate=cfg.dropout_rate, broadcast_dims=(-2,))

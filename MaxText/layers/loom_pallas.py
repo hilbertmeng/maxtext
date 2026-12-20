@@ -1363,7 +1363,7 @@ write = write_tm
 # High-Level TPU Splash & Fused-Projection Adapters for `LoomMHA` / `LoomPythiaMHA`
 # ==============================================================================
 
-def strict_causal_splash(query, key, value, segment_ids, cfg, lc, mesh, window=None, seq_minor=False):
+def strict_causal_splash(query, key, value, segment_ids, cfg, lc, mesh, window=None, seq_minor=False, *, include_self=False):
   """Strictly causal (`s < t`) TPU Splash Attention wrapper."""
   from flax import linen as nn
   from jax.experimental.pallas.ops.tpu.splash_attention import splash_attention_kernel
@@ -1394,7 +1394,7 @@ def strict_causal_splash(query, key, value, segment_ids, cfg, lc, mesh, window=N
         k_layout=splash_attention_kernel.QKVLayout["SEQ_MINOR" if seq_minor else cfg.sa_k_layout],
         v_layout=splash_attention_kernel.QKVLayout["SEQ_MINOR" if seq_minor else cfg.sa_v_layout],
     )
-    mask = splash_attention_mask.CausalMask(shape=(t, t), offset=-1)
+    mask = splash_attention_mask.CausalMask(shape=(t, t), offset=0 if include_self else -1)
     if window is not None and window < t:
       mask &= splash_attention_mask.LocalMask(shape=(t, t), window_size=(window - 1, 0), offset=0)
     mask = splash_attention_mask.MultiHeadMask(masks=(mask,) * q.shape[1])
@@ -1408,7 +1408,8 @@ def strict_causal_splash(query, key, value, segment_ids, cfg, lc, mesh, window=N
         attn_logits_soft_cap=soft_cap,
         **({"residual_checkpoint_name": res_name} if res_name else {}),
     )
-    kernel = make_strict_causal_splash(kernel)
+    if not include_self:
+      kernel = make_strict_causal_splash(kernel)
     return jax.vmap(kernel)(q, k, v, segment_ids=segments)
 
   def _smap(fn, in_specs, *xs):
@@ -1472,6 +1473,14 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
   share_xr_dc = bool(use_dc and lc.loom_dc_share_xr)
   fuse_dc_dd = bool(share_xr_dc and lc.loom_dc_use_dd)
   fuse_ram_rom = bool(lc.loom_dme_enabled and getattr(lc, "loom_dme_fused_ram_rom", False))
+
+  # The read kernel has four equal-width slabs. Only pad its temporary
+  # inputs. Projections, parameters and Splash keep their true KV width.
+  nk = cfg.num_kv_heads
+  def pad_kv(z, axis):
+    pads = [(0, 0)] * z.ndim
+    pads[axis] = (0, n - nk)
+    return jnp.pad(z, pads)
 
   fused = not mha.is_initializing()
   dc_args = None
@@ -1570,6 +1579,8 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
     k_key, k_dyn, k_stat = mha.read_k.raw_ports(x, xr)
     dyn = {"q": q_dyn, "k": k_dyn, "v": v_dyn, "o": o_dyn}
     stat = {"q": q_stat, "k": k_stat, "v": v_stat, "o": o_stat}
+    if nk != n:
+      k_key, v_key = pad_kv(k_key, 2), pad_kv(v_key, 2)
     vo_key = jnp.concatenate((v_key, o_key), axis=-2)
     packed_qkvo = None
     shift_logits = mha.m_shift.logits(x)
@@ -1600,6 +1611,14 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
   q_bar_k = nn.meta.unbox(params["read_k"]["q_bar"])
   q_bar_v = nn.meta.unbox(params["read_v"]["q_bar"])
   q_bar_o = nn.meta.unbox(params["read_o"]["q_bar"])
+  if nk != n:
+    kr = pad_kv(kr, 2)
+    q_bar_k, q_bar_v = pad_kv(q_bar_k, 0), pad_kv(q_bar_v, 0)
+    for arm in ("k", "v"):
+      dyn[arm], stat[arm] = pad_kv(dyn[arm], 2), pad_kv(stat[arm], 2)
+    if fused:
+      q_raw, k_raw, v_raw, o_raw = jnp.split(packed_qkvo, (n, n + nk, n + 2 * nk), axis=2)
+      packed_qkvo = jnp.concatenate((q_raw, pad_kv(k_raw, 2), pad_kv(v_raw, 2), o_raw), axis=2)
   sw = static_weight(
       (q_bar_q * c_qk.astype(q_bar_q.dtype)).T,
       (q_bar_k * c_qk.astype(q_bar_k.dtype)).T,
@@ -1655,6 +1674,8 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
       rom=rom_arg,
   )
   q, k, v, o_m, M_pass = outs[:5]
+  if nk != n:
+    k, v = k[:, :, :nk], v[:, :, :nk]
   if lc.loom_dme_enabled and not (fused and fuse_ram_rom):
     if E is None:
       raise ValueError("DME-enabled Pallas wrapper requires its segment ROM")

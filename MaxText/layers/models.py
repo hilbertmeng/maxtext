@@ -1323,7 +1323,10 @@ class Transformer(nn.Module):
     else:
       self.deep_embedding = None
       
-    if cfg.decoder_block == "loom":
+    if getattr(cfg, "granite_arm", ""):
+      from layers import granite_loom
+      decoder_cls = granite_loom.Decoder
+    elif cfg.decoder_block == "loom":
       from layers import loomformer
       decoder_cls = loomformer.LoomDecoder
     elif cfg.decoder_block == "loom_pythia":
@@ -1349,6 +1352,7 @@ class Transformer(nn.Module):
       decoder_segment_ids=None,
       enable_dropout=True,
       model_mode=common_types.MODEL_MODE_TRAIN,
+      granite_step=None,
   ):
     """Applies Transformer decoder-branch on encoded-input and target."""
 
@@ -1366,6 +1370,7 @@ class Transformer(nn.Module):
         decoder_target_mask=decoder_target_mask,
         deterministic=not enable_dropout,
         model_mode=model_mode,
+        **({"granite_step": granite_step} if getattr(self.config, "granite_arm", "") else {}),
     )
     return logits
 

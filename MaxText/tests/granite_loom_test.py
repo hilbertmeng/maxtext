@@ -1,0 +1,131 @@
+"""Phase boundary, routed IA3, and Granite integration tests on CPU."""
+import dataclasses
+import os
+import runpy
+from pathlib import Path
+import tempfile
+import unittest
+from unittest import mock
+
+import jax
+import jax.numpy as jnp
+import numpy as np
+from flax.linen import partitioning as nn_partitioning
+from flax.traverse_util import flatten_dict, unflatten_dict
+from loomformer_merge_test import _init_cfg, _make_model_and_mesh
+from layers import granite_loom as g
+import max_utils
+import train
+
+
+class GraniteTest(unittest.TestCase):
+  def test_gqa_fused_read(self):
+    from layers import loomformer as lf, loom_pallas as lp
+    with tempfile.TemporaryDirectory() as tmp:
+      (Path(tmp) / 'loom_merge_test').mkdir()
+      cfg = _init_cfg(tmp, ['exp_name=LoomGranite31A10B', 'max_target_length=128', 'per_device_batch_size=1',
+                            'dtype=float32', 'weight_dtype=float32', 'remat_policy=none',
+                            'loom_splash=False', 'loom_pallas=False'])
+      _, mesh = _make_model_and_mesh(cfg)
+      lc = lf.LoomConfig.from_config(cfg)
+      self.assertEqual((lc.loom_d_k, lc.loom_d_r, lc.qk_nope_dim(cfg.head_dim)), (32, 256, 48))
+      native = lf.LoomMHA(cfg, lc, mesh)
+      fused = lf.LoomMHA(cfg, dataclasses.replace(lc, loom_pallas=True), mesh)
+      x = jax.random.normal(jax.random.key(1), (1, 128, 1024))
+      pos = jnp.arange(128)[None]
+      mem = jax.random.normal(jax.random.key(2), (1, 128, 32, 64))
+      seg = jnp.ones_like(pos)
+      params = native.init(jax.random.key(0), x, pos, seg, mem, 128)
+
+      def run(model):
+        def loss(p, h, m):
+          dx, carry, factors = model.apply(p, h, pos, seg, m, 128)
+          return (dx**2).mean() + sum((a**2).mean() for a in factors) + (carry**2).mean()
+        return jax.jit(jax.value_and_grad(loss, argnums=(0, 1, 2)))(params, x, mem)
+
+      with mesh, nn_partitioning.axis_rules(cfg.logical_axis_rules):
+        expected, g_ref = run(native)
+        read = lp.read
+        with mock.patch.object(lf, 'is_tpu_target', return_value=True), mock.patch.object(
+            lp, 'read', side_effect=lambda *a, **k: read(*a, **k, interpret=True)):
+          actual, grads = run(fused)
+      np.testing.assert_allclose(actual, expected, atol=1e-6, rtol=1e-5)
+      for (path, ref), grad in zip(jax.tree.leaves_with_path(g_ref), jax.tree.leaves(grads)):
+        np.testing.assert_allclose(grad, ref, rtol=5e-4, atol=2e-7, err_msg=jax.tree_util.keystr(path))
+
+  def test_m3_balance(self):
+    ref = runpy.run_path(str(Path(__file__).resolve().parents[2]/'scripts/granite/m3_reference.py'))
+    x = jax.random.normal(jax.random.key(99), (3, 2, 64, 32))
+    def loss(x):
+      _, top = jax.lax.top_k(x, 8)
+      f, p = jax.vmap(g.routing_stats)(x, top)
+      return 32*jnp.dot(f.mean(0), p.mean(0))
+    expected = jax.value_and_grad(lambda x: ref['compute_granitemoe_lb_loss'](x, 32, 8))(x)
+    actual = jax.value_and_grad(loss)(x)
+    for a, b in zip(actual, expected):
+      np.testing.assert_allclose(a, b, rtol=1e-5, atol=1e-8)
+
+  def test_overlapping_experts(self):
+    r = np.random.default_rng(3)
+    h, wi, wo, ax, am = [jnp.asarray(r.normal(size=shape), jnp.float32) for shape in
+                           [(1, 2, 8), (4, 8, 12), (4, 6, 8), (4, 6), (4, 6)]]
+    main = jnp.array([[[2, 3], [1, 3]]])
+    for shared in (True, False):
+      ids = main if shared else jnp.concatenate((main, main[..., ::-1]), -1)
+      x, m = g.dispatch(h, ids, wi, wo, False, ax, am, shared)
+      for a, y, selected in [(ax, x, main), (am, m, ids[..., -2:])]:
+        gate, up = jnp.split(jnp.einsum('btd,btkdf->btkf', h, wi[selected]), 2, -1)
+        expected = jnp.einsum('btkf,btkfd->btkd', jax.nn.silu(gate)*up*(1+a[selected]), wo[selected])
+        np.testing.assert_allclose(y, expected, atol=5e-6, rtol=1e-5)
+
+  def test_transition(self):
+    with tempfile.TemporaryDirectory() as path:
+      os.mkdir(path+'/loom_merge_test')
+      for arm in os.environ.get('GRANITE_ARMS', 'DEABX'):
+        with self.subTest(arm=arm):
+          self.transition(path, arm)
+
+  def transition(self, path, arm):
+    name = 'Granite31Base10B' if arm == 'X' else f'LoomGranite31{arm}10B'
+    cfg = _init_cfg(path, ['exp_name='+name, 'base_emb_dim=64', 'base_num_query_heads=4',
+        'base_num_kv_heads=2', 'base_mlp_dim=32', 'head_dim=16', 'base_num_decoder_layers=3',
+        'num_experts=8', 'num_experts_per_tok=4', 'loom_d_r=16', 'loom_d_k=8', 'loom_rope_dim=4',
+        'loom_ffn_m_dim=32', 'max_target_length=64', 'vocab_size=256', 'per_device_batch_size=1',
+        'dtype=float32', 'loom_splash=False', 'loom_pallas=False', 'granite_distill_steps='+str(int(arm!='X'))])
+    model, mesh = _make_model_and_mesh(cfg)
+    k = jax.random.PRNGKey(4)
+    tx = train.create_model_optimizer(cfg, model, lambda _: .001, k)
+    state, _, _, _ = max_utils.setup_training_state(model, None, tx, cfg, k, mesh, None)
+    flat = flatten_dict(state.params)
+    for p, v in flat.items():
+      if p[-1] in ('wi','wo','router','router_m') or p[-1].startswith('original_'):
+        k, sub = jax.random.split(k)
+        flat[p] = jax.random.normal(sub, v.shape)*.1
+      elif p[-1].startswith('alpha_'):
+        np.testing.assert_array_equal(v, 0.)
+    state = state.replace(params=unflatten_dict(flat))
+    tok = jax.random.randint(k, (1,64), 0, 256)
+    batch = dict(inputs=tok, inputs_position=jnp.arange(64)[None], inputs_segmentation=jnp.ones_like(tok),
+                 targets=jnp.roll(tok,-1), targets_segmentation=jnp.ones_like(tok))
+    step = jax.jit(lambda s: train.train_step(model, cfg, None, s, batch, k))
+    for i in range(2):
+      state, metrics = step(state)
+      m = metrics['scalar']
+      assert np.isfinite(m['learning/loss'])
+      after = flatten_dict(state.params)
+      changed = {p[-1] for p in flat if not np.array_equal(after[p], flat[p])}
+      if arm == 'X':
+        self.assertIn('wi', changed)
+      else:
+        self.assertFalse(changed & {'wi','wo','router','embedding','original_q'})
+        self.assertIn('c_vo', changed)
+        self.assertEqual('ln1' in changed, bool(i))
+        self.assertEqual('alpha_x' in changed, bool(i))
+        self.assertEqual('alpha_m' in changed, bool(i) and arm in 'DE')
+        self.assertEqual(float(m['distill/kl']) > 0, not i)
+      flat = after
+      print(name, i, float(m['learning/loss']), float(m['distill/kl']), flush=True)
+
+
+if __name__ == '__main__':
+  unittest.main()

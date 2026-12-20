@@ -840,3 +840,11 @@ loom_dc_fuse_qknorm: True
 loom_dc_share_xr: False
 loom_dc_use_dd: True
 
+
+# Granite 3.1 MoE continuation and Loom transfer.
+granite_arm: ""
+granite_distill_steps: 0
+granite_weights: ""
+granite_beta: 1.0
+granite_kl: 0.8
+granite_lr_scale: 0.15

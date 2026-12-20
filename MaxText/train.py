@@ -140,6 +140,9 @@ def create_model_optimizer(config, model, learning_rate_schedule, init_rng):
     params_shape = jax.eval_shape(functools.partial(model_init, model, config), init_rng)
     wd_tree = get_wd_tree(config, params_shape)
     max_logging.log(f'wd_mults is not None, -> {config.wd_mults}', debug=config.debug)
+  if getattr(config, "granite_arm", ""):
+    from layers import granite_loom
+    return granite_loom.optimizer(config, learning_rate_schedule, wd_tree)
   return optimizers.get_optimizer(config, learning_rate_schedule, wd_tree)
 
 
@@ -814,6 +817,11 @@ def train_step(model, config, state_mesh_shardings, state, data, dropout_rng):
 
   """
   reference_params, reference_params_sharding, extra_dpo_args, _loss_fn = [], [], [], loss_fn
+  if getattr(config, "granite_arm", ""):
+    from layers import granite_loom
+    _loss_fn = functools.partial(granite_loom.loss_fn, step=state.step)
+    if config.gradient_accumulation_steps != 1:
+      raise ValueError("Granite requires a single microbatch")
   if config.use_dpo:
     state, reference_params = _split_dpo_state(state)
     state_mesh_shardings, reference_params_sharding = _split_dpo_state(state_mesh_shardings)
@@ -870,6 +878,9 @@ def train_step(model, config, state_mesh_shardings, state, data, dropout_rng):
       "learning/total_weights": aux["total_weights"], # sum
       "learning/accuracy": accuracy, # mean
   }
+  if getattr(config, "granite_arm", ""):
+    scalar_metrics["learning/loss"] = aux["total_loss"] / aux["total_weights"]
+    scalar_metrics.update(aux["granite_metrics"])
   probe_interval = config.train_no_dropout_loss_interval
   if probe_interval:
     # state.params are PRE-update, exactly as used for the optimization loss.
@@ -923,6 +934,11 @@ def eval_step(model, config, state, data, dropout_rng):
   """eval_step no backprop and new state compared with train_step."""
 
   reference_params, extra_dpo_args, _loss_fn = [], [], loss_fn
+  if getattr(config, "granite_arm", ""):
+    from layers import granite_loom
+    _loss_fn = granite_loom.loss_fn
+    if config.gradient_accumulation_steps != 1:
+      raise ValueError("Granite requires a single microbatch")
   if config.use_dpo:
     state, reference_params = _split_dpo_state(state)
     extra_dpo_args = [reference_params]
@@ -1074,12 +1090,21 @@ def setup_train_loop(config):
     state: the initialized train state
   """
   init_rng, writer, checkpoint_manager, mesh, model, learning_rate_schedule, tx = setup_mesh_and_model(config)
+  if getattr(config, "granite_arm", "") and config.dataset_type == "pile":
+    import granite_checkpoint
+    granite_checkpoint.check_data(config)
   data_iterator, eval_data_iterator = create_data_iterator(config, mesh)
 
   state, _, state_mesh_shardings, data_iterator = max_utils.setup_training_state(
       model, data_iterator, tx, config, init_rng, mesh, checkpoint_manager
   )
 
+  if getattr(config, "granite_arm", "") and int(jax.device_get(state.step)) == 0:
+    import granite_checkpoint
+    if config.load_parameters_path or config.load_full_state_path:
+      raise ValueError("Fresh Granite runs use granite_weights")
+    state = state.replace(params=granite_checkpoint.load(state.params, config.granite_weights))
+    max_logging.log("Verified Granite Base checkpoint loaded")
   if not config.using_pipeline_parallelism:
     # The vocab tensor(s) of shape [vocab, embed] (and transpose) are not sharded by stage
     maxtext_utils.assert_params_sufficiently_sharded(state.params, mesh, config.sharding_tolerance,
@@ -1310,7 +1335,12 @@ def train_loop(config, state=None):
             delete_local_after=config.dump_hlo_delete_local_after,
             all_host_upload=config.dump_hlo_upload_all,
         )
-    if config.eval_interval > 0 and step > start_step and step % config.eval_interval == 0 or config.only_eval:
+    eval_due = config.eval_interval > 0 and step > start_step and step % config.eval_interval == 0
+    if getattr(config, "granite_arm", "") and config.eval_interval > 0:
+      eval_due = (step+1) % config.eval_interval == 0 or step+1 in (1, config.granite_distill_steps, config.steps)
+      if eval_due:
+        eval_data_iterator.reset()
+    if eval_due or config.only_eval:
       assert eval_data_iterator
       step_in_file = eval_data_iterator.step_in_file
       max_logging.log(f'eval_data_iterator: {eval_data_iterator} step_in_file: {step_in_file}', debug=config.debug)
@@ -1330,7 +1360,6 @@ def train_loop(config, state=None):
       eval_start_time = time.time()
       eval_steps = config.eval_steps if config.eval_steps != -1 else 1000000
       correct, accuracy, mean_b_loss, mtp_loss, mtp_accept_rate = 0, 0, 0, 0, 0
-      start_step = step_in_file
       for _ in range(eval_steps):
         try: eval_batch = next(eval_data_iterator)
         except:
@@ -1338,7 +1367,7 @@ def train_loop(config, state=None):
             'ERROR: next(eval_data_iterator) exceed max iter length, please check valid dataset.')
           eval_data_iterator.reset()
           # -1 means eval whole dataset, otherwise must eval eval_steps examples
-          if config.eval_steps == -1 or start_step == 0: break # 意味着从头到尾都评测完了，不需要继续了。
+          if config.eval_steps == -1 or step_in_file == 0: break # 意味着从头到尾都评测完了，不需要继续了。
           else: eval_batch = next(eval_data_iterator)
         with mesh, nn_partitioning.axis_rules(config.logical_axis_rules):
           if config.only_eval: # lsp

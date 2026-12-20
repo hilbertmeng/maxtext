@@ -1,0 +1,313 @@
+"""Granite 3.1 Base GQA and Loom replacement with shared, frozen online teacher."""
+from typing import Any
+
+import flax.linen as nn
+import jax
+from jax import lax
+import jax.numpy as jnp
+from jax.sharding import PartitionSpec as P
+
+from layers import loomformer as loom
+from layers import loom_pallas, m3_distill
+from layers.granite_moe import dispatch
+
+
+def norm(x, scale):
+  y = x.astype(jnp.float32)
+  return (y * lax.rsqrt(jnp.mean(y*y, -1, keepdims=True) + 1e-6) * scale).astype(x.dtype)
+
+
+def base_attention(h, position, segments, params, cfg, lc, mesh):
+  """HF split-half RoPE and inclusive causal attention with Granite's 1/64 multiplier."""
+  d = cfg.head_dim
+  angle = position[..., None, None] * cfg.rope_theta ** (-jnp.arange(0, d, 2, dtype=jnp.float32) / d)
+
+  def project(name):
+    y = (h @ params[name].astype(h.dtype)).reshape(*h.shape[:2], -1, d)
+    if name == 'v':
+      return y
+    a, b = jnp.split(y, 2, -1)
+    c, s = jnp.cos(angle), jnp.sin(angle)
+    return jnp.concatenate((a*c-b*s, b*c+a*s), -1).astype(h.dtype)
+
+  q, k, v = map(project, ('q', 'k', 'v'))
+  q = q * 0.015625
+  if lc.loom_splash and loom.is_tpu_target(cfg, mesh):
+    out = loom_pallas.strict_causal_splash(q, k, v, segments, cfg, lc, mesh, include_self=True)
+  else:
+    out = jax.nn.dot_product_attention(q, k, v, scale=1., is_causal=True,
+        mask=None if segments is None else segments[:, None, :, None] == segments[:, None, None, :])
+  return out.reshape(h.shape) @ params['o'].astype(h.dtype)
+
+
+def router_logits(h, router):
+  # M3 GraniteMoeTopKRouter. BF16 dots can change which experts make the cut.
+  return jnp.matmul(h.astype(jnp.float32), router.astype(jnp.float32), precision=lax.Precision.HIGHEST)
+
+
+def routing_stats(logits, selected):
+  # Every packed token is valid. Reduce before leaving the scan to avoid storing L*B*T*E logits.
+  count = jnp.bincount(selected.reshape(-1), length=logits.shape[-1])
+  return count / logits[..., 0].size, jnp.mean(jax.nn.softmax(logits), axis=(0, 1))
+
+
+def experts(h, weights, router_m, cfg, mesh, alpha_x=None, alpha_m=None, frozen=False):
+  """D reweights all eight. E independently selects two out of 32, overlap permitted."""
+  logits = router_logits(h, weights['router'])
+  vals, main = lax.top_k(logits, cfg.num_experts_per_tok)
+  ids = main
+  if router_m is not None:
+    ml = router_logits(h, router_m)
+    if cfg.granite_arm == 'D':
+      mv = jnp.take_along_axis(ml, main, axis=-1)
+    else:
+      mv, chosen = lax.top_k(ml, 2)
+      ids = jnp.concatenate((main, chosen), -1)
+
+  def local(x, indices, wi, wo, ax, am, frozen):
+    return dispatch(x, indices, wi, wo, tpu, ax, am, cfg.granite_arm == 'D', frozen)
+
+  tpu = loom.is_tpu_target(cfg, mesh)
+  if tpu:
+    from jax.experimental.shard_map import shard_map
+    batch = nn.logical_to_mesh_axes(('activation_batch',))
+    local = shard_map(local, mesh=mesh, in_specs=(batch, batch, P(), P(), P() if alpha_x is not None else None,
+                      P() if alpha_m is not None else None, P()),
+                      out_specs=(batch, batch if alpha_m is not None else None), check_rep=False)
+  outputs, memory_outputs = local(h, ids, weights['wi'].astype(h.dtype), weights['wo'].astype(h.dtype),
+                                  alpha_x, alpha_m, jnp.asarray(frozen))
+  def combine(v, y):
+    return jnp.einsum('btk,btkd->btd', jax.nn.softmax(v).astype(h.dtype), y)
+  dx = combine(vals, outputs[..., :main.shape[-1], :])
+  dm = None
+  if router_m is not None:
+    dm = combine(mv, memory_outputs)
+  return dx, dm, routing_stats(logits, main), main
+
+
+class Block(nn.Module):
+  config: Any
+  mesh: Any
+  loom_cfg: Any
+  quant: Any = None
+  write_M: bool = True
+  is_last_layer: bool = False
+
+  @nn.compact
+  def __call__(self, carry, pos, seg, distill):
+    cfg, lc = self.config, self.loom_cfg
+    D, F, E = cfg.emb_dim, cfg.mlp_dim, cfg.num_experts
+    arm = cfg.granite_arm
+    x, memory, teacher = carry
+
+    def weight(name, shape, axes, init=nn.initializers.zeros):
+      return self.param(name, nn.with_logical_partitioning(init, axes), shape, cfg.weight_dtype)
+
+    def matrix(name, a, b):
+      return weight(name, (a, b), ('embed', None))
+
+    kv = cfg.num_kv_heads * cfg.head_dim
+    attn = {s: matrix('original_'+s, D, kv if s in ('k', 'v') else D) for s in 'qkvo'}
+    weights = dict(router=matrix('router', D, E),
+                   wi=weight('wi', (E, D, F*2), (None, 'embed', None)),
+                   wo=weight('wo', (E, F, D), (None, None, 'embed')))
+    ln1, ln2 = [weight(s, (D,), ('norm',), nn.initializers.ones) for s in ('ln1', 'ln2')]
+
+    def original(z):
+      delta = base_attention(norm(z, ln1), pos, seg, attn, cfg, lc, self.mesh)
+      mid = z + 0.22 * delta
+      y, _, lb, top = experts(norm(mid, ln2), weights, None, cfg, self.mesh)
+      return mid + 0.22 * y, delta, lb, top
+
+    zero = jnp.zeros((), jnp.float32)
+    if arm == 'base':
+      x, _, balance, _ = original(x)
+      return (x, memory, teacher), (zero, balance, zero)
+
+    def target(z):
+      out, delta, _, top = original(z)
+      return out, delta, top
+    def skip(z):
+      return z, jnp.zeros_like(z), jnp.zeros((*z.shape[:2], cfg.num_experts_per_tok), jnp.int32)
+    teacher, target_dx, target_top = jax.tree.map(lax.stop_gradient, lax.cond(distill, target, skip, teacher))
+    delta, memory, attn_write = loom.LoomMHA(cfg, lc, self.mesh, write_M=self.write_M, name='loom_mha')(
+        norm(x, ln1), pos, seg, memory, x.shape[1])
+    mid = x + 0.22 * delta
+    h = norm(mid, ln2)
+    router_m = matrix('router_m', D, E) if self.write_M and arm in ('D', 'E') else None
+    alpha_x = weight('alpha_x', (E, F), (None, 'embed'))
+    alpha_m = weight('alpha_m', (E, F), (None, 'embed')) if router_m is not None else None
+    dx, dm, balance, top = experts(h, weights, router_m, cfg, self.mesh, alpha_x, alpha_m, distill)
+    x = mid + 0.22 * dx
+    if self.write_M:
+      init = nn.initializers.normal(lc.loom_init_std)
+      src = loom.rms_norm_unit(x, 1e-6) if arm == 'B' else h
+      if arm in ('A', 'B'):
+        gate, up = jnp.split(loom.dense_proj(2*lc.loom_ffn_m_dim, init, ('embed', None), cfg,
+                                            name='memory_up')(src), 2, -1)
+        dm = jax.nn.silu(gate) * up
+      values = loom.dense_proj(D, init, (None, 'embed'), cfg, name='memory_out')(dm)
+      values = values.reshape(*x.shape[:2], D//cfg.head_dim, cfg.head_dim)
+      addresses = nn.gelu(loom.dense_proj(lc.loom_d_r, init, ('embed', None), cfg, name='ffn_W_w1')(src))
+      writer = loom.MWrite(cfg, lc, up_lead_axis=None, name='ffn_m_write')
+      if lc.loom_pallas and loom.is_tpu_target(cfg, self.mesh):
+        memory = loom_pallas.write(memory, [attn_write, writer.factors(values, src, addresses)],
+            epsilon=1e-6, content_divisors=(None, 1.), forward_tile=128, reverse_tile=128,
+            vmem_mib=lc.loom_pallas_vmem_mib)
+      else:
+        content, gate, key = attn_write
+        key = loom.rms_norm_unit(key, 1e-6) * jax.nn.sigmoid(gate)[..., None]
+        write = jnp.einsum('btnk,btnd->btkd', key, loom.rms_norm_unit(content, 1e-6))
+        memory = (memory + write + writer(values, src, addresses)).astype(cfg.dtype)
+    def measure(_):
+      a = target_dx.astype(jnp.float32)
+      feature = jnp.mean(jnp.square(delta.astype(jnp.float32)-a)) / (jnp.mean(a*a)+1e-8)
+      overlap = jnp.mean(jnp.any(top[..., :, None] == target_top[..., None, :], -1))
+      return feature, overlap
+    feature, overlap = lax.cond(distill, measure, lambda _: (zero, zero), None)
+    return (x, memory, teacher), (feature, balance, overlap)
+
+
+def logit_loss(student, teacher, table, labels, mask, active):
+  """Chunk over time, preserving the sharded batch dimension. T=1 full-vocabulary forward KL."""
+  b, length, d = student.shape
+  chunk = min(64, length)
+  assert length % chunk == 0
+
+  def chunks(x):
+    return x.reshape(b, -1, chunk, *x.shape[2:]).swapaxes(0, 1)
+
+  def logits(h):
+    return (h @ table.T).astype(jnp.float32) / 6.
+
+  def step(tensors):
+    xs, xt, y, w = tensors
+    s = logits(xs)
+    def distill(_):
+      kl, _, ce, teacher_ce = m3_distill._logit_loss_sums(
+          s, logits(xt), y, w, jnp.float32(1.), unit_temperature=True, zero_hard_loss_weight=False)
+      return ce, kl, teacher_ce
+    def hard(_):
+      ce = -jnp.take_along_axis(jax.nn.log_softmax(s), y[..., None], axis=-1)[..., 0]
+      return jnp.sum(w * ce), jnp.float32(0.), jnp.float32(0.)
+    ce, kl, teacher_ce = lax.cond(active, distill, hard, None)
+    correct = jnp.sum(w * (jnp.argmax(s, -1) == y))
+    return jnp.stack([ce, kl, correct, teacher_ce])
+
+  return jnp.sum(lax.map(jax.checkpoint(step), tuple(map(chunks, (student, teacher, labels, mask)))), axis=0)
+
+
+class Decoder(nn.Module):
+  config: Any
+  shared_embedding: Any
+  mesh: Any
+  deep_embedding: Any = None
+  quant: Any = None
+
+  @nn.compact
+  def __call__(self, decoder_input_tokens, decoder_positions, decoder_target_tokens=None,
+               decoder_target_mask=None, decoder_segment_ids=None, deterministic=False,
+               model_mode=None, granite_step=None):
+    cfg = self.config
+    lc = loom.LoomConfig.from_config(cfg)
+    lc.validate(cfg.num_query_heads, cfg.head_dim, cfg.emb_dim, cfg.num_kv_heads)
+    if not cfg.scan_layers or cfg.param_scan_axis != 0 or cfg.granite_arm not in ('base', 'A', 'B', 'D', 'E'):
+      raise ValueError('Invalid Granite arm or scan configuration')
+    x = self.shared_embedding(decoder_input_tokens) * 12.
+    base = cfg.granite_arm == 'base'
+    active = jnp.asarray(False if granite_step is None or base else granite_step < cfg.granite_distill_steps)
+    memory = None if base else loom.LoomEmbedWrite(cfg, lc, name='embed_write')(loom.rms_norm_unit(x, 1e-6))
+    carry = (x, memory, lax.stop_gradient(x))
+    layer = nn.remat(Block, prevent_cse=False) if cfg.remat_policy == 'full' else Block
+    args = decoder_positions, decoder_segment_ids, active
+    layers = loom.scan_loom_layers(self, cfg, layer, cfg.num_decoder_layers-1, 'layers', self.mesh, self.quant, lc)
+    carry, stats = layers(carry, *args)
+    last = layer(cfg, self.mesh, lc, write_M=False, is_last_layer=True, name='last_layer')
+    (x, _, teacher), end = last(carry, *args)
+    feat, (counts, prob), overlap = jax.tree.map(
+        lambda a, b: (a.sum(axis=0) + b) / cfg.num_decoder_layers, stats, end)
+    # HF/M3: dot product after reducing over ALL layers. Uniform routing yields top_k.
+    lb = cfg.num_experts * jnp.dot(counts, prob)
+    scale = self.param('final_norm', nn.initializers.ones, (cfg.emb_dim,), cfg.weight_dtype)
+    table = self.shared_embedding.embedding.astype(cfg.dtype)
+    x = norm(x, scale)
+    if decoder_target_tokens is None:
+      return (x @ table.T).astype(jnp.float32) / 6.
+    teacher = lax.stop_gradient(norm(teacher, scale))
+    mask = (decoder_target_mask != 0).astype(jnp.float32)
+    ce, kl, correct, teacher_ce = logit_loss(x, teacher, table, decoder_target_tokens, mask, active)
+    return ce, kl, correct, teacher_ce, feat, lb, overlap
+
+
+def group(path, arm):
+  if arm == 'base':
+    return 'base'
+  name = path[-1]
+  if name.startswith('original_'):
+    return 'teacher'
+  if name in ('router', 'wi', 'wo', 'embedding'):
+    return 'frozen'
+  if name in ('alpha_x', 'alpha_m'):
+    return 'adapter'
+  if name in ('ln1', 'ln2', 'final_norm'):
+    return 'norm'
+  return 'new'
+
+
+def labels(tree, arm):
+  from flax.traverse_util import flatten_dict, unflatten_dict
+  return unflatten_dict({p: group(p, arm) for p in flatten_dict(tree)})
+
+
+def optimizer(cfg, schedule, wd):
+  import optax
+  from flax.traverse_util import flatten_dict, unflatten_dict
+  decay = unflatten_dict({p: bool(v) and p[-1] not in ('ln1', 'ln2', 'final_norm', 'alpha_x', 'alpha_m')
+                          for p, v in flatten_dict(wd).items()})
+  def adam(lr):
+    return optax.adamw(lr, b1=cfg.adam_b1, b2=cfg.adam_b2, eps=cfg.adam_eps,
+                       weight_decay=cfg.adam_weight_decay, mask=decay)
+  if cfg.granite_arm == 'base':
+    return adam(schedule)
+  start = cfg.granite_distill_steps
+  # Mask both Adam state and decoupled weight decay. Bias correction starts on unfreeze.
+  def delayed(scale):
+    tx = adam(lambda t: scale * schedule(t+start) * jnp.minimum((t+1)/100., 1.))
+    return optax.conditionally_mask(tx, lambda t: t >= start)
+  return optax.partition({'teacher': optax.set_to_zero(), 'frozen': optax.set_to_zero(),
+                          'new': adam(schedule), 'adapter': delayed(1.0), 'norm': delayed(cfg.granite_lr_scale)},
+                         lambda tree: labels(tree, cfg.granite_arm))
+
+
+def loss_fn(model, cfg, data, rng, params, step=None, is_train=True):
+  n = cfg.micro_batch_size_to_train_on if is_train else cfg.micro_batch_size_to_eval_on
+  data = {k: v[:n] for k, v in data.items()}
+  if step is None:
+    step = cfg.granite_distill_steps
+  stage = cfg.granite_distill_steps
+  active = jnp.asarray(step < stage)
+  if cfg.granite_arm != 'base':
+    def freeze(path, value):
+      tag = group(tuple(k.key for k in path), cfg.granite_arm)
+      if tag in ('teacher', 'frozen'):
+        return lax.stop_gradient(value)
+      if tag in ('adapter', 'norm'):
+        return lax.cond(active, lax.stop_gradient, lambda x: x, value)
+      return value
+    params = jax.tree_util.tree_map_with_path(freeze, params)
+  ce, kl, correct, teacher_ce, feat, lb, overlap = model.apply(
+      params, data['inputs'], data['inputs_position'], data['targets'], data['targets_segmentation'],
+      decoder_segment_ids=data['inputs_segmentation'], granite_step=step)
+  weight = jnp.maximum(jnp.sum(data['targets_segmentation'] != 0), 1)
+  def anneal(initial, final, duration):
+    value = m3_distill.compute_schedule(jnp.asarray(step), max(1, duration), initial, final, "cosine")
+    return jnp.where(active, value, 0.)
+  alpha = anneal(cfg.granite_kl, .2, stage)
+  beta = anneal(cfg.granite_beta, 0., int(stage*.8))
+  balance = jnp.where(active | (not is_train), 0., cfg.load_balance_loss_weight*lb)
+  loss = ((1-alpha)*ce + alpha*kl) / weight + beta*feat + balance
+  return loss, dict(total_loss=ce, total_weights=weight, correct=correct, accuracy=correct/weight,
+                    intermediate_outputs={}, moe_lb_loss=balance, mtp_loss=0., mtp_accept_rate=0.,
+                    granite_metrics={'distill/kl': kl/weight, 'distill/feature': feat, 'distill/alpha': alpha,
+                                     'distill/beta': beta, 'distill/route_overlap': overlap,
+                                     'distill/teacher_ce': teacher_ce/weight, 'distill/objective': loss, 'distill/main_balance': lb})

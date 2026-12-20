@@ -432,3 +432,25 @@ These are short-prefix diagnostic losses. The already adapted downstream
 layers can depend on cancellation. A late hard clamp at layer 6 has no
 support as a recovery strategy. See `intervention.py` in `d-instability/`
 and the two `intervention.json` files.
+
+## E with router KL
+
+Top-8 overlap dropped from 89.0% at update 2660 to 39.7% at 2690. The last
+block selected expert 21 on 99.6% of tokens by 2740. Router KL still had
+weight 0.0963 at onset. A single pair of runs shows a later failure here
+than in E, with no independent estimate of the variance of failure times.
+Snapshots 2600 and 2800 are under
+`gs://newproject-1-data-xm4d5/diagnostics/loom-granite-1220/er-instability/`.
+Use `extract.py STEP`, `capture.py 256 STEP`, then `exact.py 2600 2800` in
+`/data0/xd/bam_diagnostics/loom-granite/train/er-instability/` with the
+experiment worktree's MaxText and MaxText/tests on PYTHONPATH and ART
+pointing to the local loom-granite directory.
+
+On the same 1,530 non-initial positions as D and E, the fraction over
+RMS 10 at layer 6 rose from 9/1530 to 1529/1530. Removing the teacher
+first-position component reduced the latter to zero. Injecting its change
+into step 2600 recreated 1529/1530. Removing a random direction retained
+1529/1530. Injecting only the expert 4 router-direction change produced
+99.998% gate weight yet only 9/1530 above RMS 10. Removing the gate-46
+direction from the late state left 91.54% gate weight and zero above 10.
+This separates expert selection from the channel-specific amplification.

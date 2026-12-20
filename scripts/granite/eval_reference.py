@@ -57,6 +57,7 @@ def main():
   parser.add_argument('--data', type=Path)
   parser.add_argument('--out', type=Path)
   parser.add_argument('--golden', type=Path, help='CPU FP32 check against a local HF logits NPZ')
+  parser.add_argument('--resume-gcs', help='One GCS prefix for this paired probe, saved in 128-row blocks')
   args = parser.parse_args()
   with tempfile.TemporaryDirectory() as tmp:
     Path(tmp,'loom_merge_test').mkdir()
@@ -86,10 +87,33 @@ def main():
 
       results=[]
       start=time.monotonic()
+      prefix=None
+      if args.resume_gcs:
+        from google.cloud import storage
+        from google.api_core.exceptions import PreconditionFailed
+        name,prefix=args.resume_gcs.removeprefix('gs://').rstrip('/').split('/',1)
+        bucket=storage.Client().bucket(name)
       for i,row in enumerate(rows):
+        if prefix and i%128==0:
+          key = dict(model=REFS[args.size][0],revision=REFS[args.size][1],sha256=VALID_SHA,
+                     start=i,dtype=str(cfg.dtype),kind=jax.devices()[0].device_kind)
+          blob = bucket.blob(f'{prefix}/parts/{args.size}-{i:04}.json')
+          if blob.exists():
+            part = json.loads(blob.download_as_bytes())
+            assert part['key']==key and len(part['rows'])==128 and len(results)==i
+            results.extend(part['rows'])
+            print('RESUMED',args.size,len(results),flush=True)
+        if len(results)>i:
+          continue
         values=jax.device_get(score(p,row[None]))
         assert all(np.isfinite(v) for v in values.values())
         results.append({k:float(v) for k,v in values.items()})
+        if prefix and (i+1)%128==0:
+          part=dict(key=key,rows=results[-128:])
+          try:
+            blob.upload_from_string(json.dumps(part),if_generation_match=0,checksum='crc32c')
+          except PreconditionFailed:
+            assert json.loads(blob.download_as_bytes()) == part
         if i==0 or (i+1)%128==0:
           print('FIRST_STEP' if not i else 'progress',i+1,round(time.monotonic()-start,2),
                 np.mean([r['ce'] for r in results]),flush=True)

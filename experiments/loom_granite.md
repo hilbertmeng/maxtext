@@ -523,3 +523,48 @@ value. The dashed continuation in the charts uses `train/paired_recovery.py`.
 Recover the teacher mean from a still-distilling run on identical targets,
 discard incomplete windows and reject cross-run disagreement > 1e-5.
 Do not extrapolate this measurement beyond the last shared data window.
+
+## B failure during stage 2
+
+In B, step 13309 (13,310 completed updates) sampled 58.2% of residual
+power in the tail, with 12.9% selecting expert 21. Its weighted update
+RMS rose from 1.72 there to 5.60 on 13319, 23.16 on 13349, 85.81 on
+13379. The top-8 selection rate reached 95.3% by 13379. No teacher or
+distillation was active. B switched at 5300, over 8,000 updates earlier.
+No preemption occurred in this interval. The 13200/13400 checkpoints are
+in `gs://newproject-1-data-xm4d5/diagnostics/loom-granite-1220/b-instability/`.
+
+Use `train/b-instability/{extract,capture,exact,swap,parts}.py` under
+the local diagnostics root. Preserve the learned IA³ and gains. The
+student-only BF16 replay uses the same six 256-token prefixes. The teacher
+directions come from the frozen B4200 probe on those rows. As in D, use
+the other five rows for the direction, exclude the first position of each
+test row, and count post-block-6 RMS > 10 among 1,530 remaining positions.
+The fraction rose from 0 to 1505/1530. FP32 local re-evaluation of late
+layer 6 with the first-token component removed dropped to 0. Transplanting
+its change into the early pre-MoE state gave 1505/1530. For both of these
+local interventions keep layer-6 IA³ and gains at their late values.
+
+In `swap.py 256 13400` and `parts.py 256 13400` recompute all six blocks
+after swapping only the indicated parameter groups. Counts of outliers
+from swap.log and parts.log follow.
+
+| Parameters | Early into late | Late into early |
+|---|---:|---:|
+| No substitution | 1505 | 0 |
+| IA³ and gains | 1505 | 0 |
+| FFN-M projections and writer | 1404 | 9 |
+| Embedding writer | 1504 | 0 |
+| Full Loom attention | 25 | 1355 |
+| Attention except W_o | 1314 | 0 |
+| W_o | 594 | 39 |
+| W_o and W_r1 | 365 | 155 |
+| W_o, W_r1, read_o | 70 | 1154 |
+| W_o, W_r1, read_v | 241 | 300 |
+| W_o, W_r1, read_q/read_k, W_q/W_k, c_qk | 243 | 257 |
+| W_o, W_r1, read_o/read_v, c_vo | 42 | 1290 |
+
+Resetting IA³ and gains of all six late blocks to pretrained values
+still gave 1505/1530. The two-way effect implicates the local O read
+and output projection. The swaps span 200 steps, including adaptation
+after failure, so they cannot identify the first destabilizing gradient.

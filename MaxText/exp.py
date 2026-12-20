@@ -23926,6 +23926,13 @@ class LoomFormerMediumRoPEOverwrite(LoomFormerMedium):
     compare_runs = ['LoomFormerMedium']
 
 
+class LoomFormerMediumRoPEOverwriteSerialFFNM(LoomFormerMediumRoPEOverwrite):
+    """FFN_m content, address and gate use a separate RMSNorm after the FFN_x residual update."""
+    model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNM'
+    loom_serial_ffn_m = True
+    compare_runs = ['LoomFormerMediumRoPEOverwrite']
+
+
 class LoomFormerMediumGQA6(LoomFormerMediumRoPEOverwrite):
     """18Q/6KV, local O and attention writes follow Q. Other writers stay at 16."""
     # ledger only: codex/loom-medium-gqa, /home/xd/.codex/worktrees/loom-medium-dme/maxtext.

@@ -53,6 +53,7 @@ class LoomConfig:
   loom_d_r: int = 256
   loom_rope_dim: int = 18
   rope_overwrite: bool = False  # Replace trailing M-read Q/K coordinates instead of appending RoPE.
+  loom_serial_ffn_m: bool = False
   loom_mha_head_gate: bool = False
   loom_dme_enabled: bool = False
   loom_dme_slots: int = 16
@@ -129,6 +130,8 @@ class LoomConfig:
       raise ValueError(f"loom_rope_dim must be even, got {self.loom_rope_dim}")
     if not isinstance(self.rope_overwrite, bool):
       raise ValueError(f"rope_overwrite must be bool, got {self.rope_overwrite!r}")
+    if self.loom_serial_ffn_m and self.loom_backbone != "llama":
+      raise ValueError("Serial FFN_m requires the Llama LoomFormer backbone")
     if not isinstance(self.loom_mha_head_gate, bool):
       raise ValueError(f"loom_mha_head_gate must be bool, got {self.loom_mha_head_gate!r}")
     if type(self.loom_dme_enabled) is not bool:
@@ -1055,6 +1058,8 @@ class LoomDecoderLayer(nn.Module):
     if write_here:
       n, d_r = cfg.num_query_heads, lc.loom_d_r
       up_lead = None if replicate_rank_up(lc, n, cfg.num_decoder_layers, self.mesh, d_r) else "embed"
+      if lc.loom_serial_ffn_m:
+        self.ln_m = rms_norm_layer(cfg, "ln_m")
       self.ffn_m = linears.MlpBlock(
           config=cfg,
           intermediate_dim=lc.loom_ffn_m_dim,
@@ -1101,15 +1106,20 @@ class LoomDecoderLayer(nn.Module):
     df_x = self.ffn_x(h2, deterministic=deterministic)                        # btD->btD
     df_x = nn.with_logical_constraint(df_x, ("activation_batch", "activation_norm_length", "activation_embed"))
 
+    x_out = x_mid + df_x
     if write_here:
+      # All three memory write factors use the same normalized residual.
+      hm = nn.with_logical_constraint(
+          self.ln_m(x_out), ("activation_batch", "activation_norm_length", "activation_embed")
+      ) if lc.loom_serial_ffn_m else h2
       n, d = cfg.num_query_heads, cfg.head_dim
       write_eps = float(lc.loom_write_eps if lc.loom_write_eps is not None else cfg.normalization_layer_epsilon)
-      o_ffn = self.ffn_m(h2, deterministic=deterministic).reshape(h2.shape[:2] + (n, d))  # bt(nd)->btnd
-      xw_f = nn.gelu(self.ffn_W_w1(h2))                                       # btD,Dm->btm
+      o_ffn = self.ffn_m(hm, deterministic=deterministic).reshape(hm.shape[:2] + (n, d))  # bt(nd)->btnd
+      xw_f = nn.gelu(self.ffn_W_w1(hm))                                       # btD,Dm->btm
 
       if lc.loom_pallas and is_tpu_target(cfg, self.mesh):
         M = loom_pallas.write(
-            M, [attn_write, self.ffn_m_write.factors(o_ffn, h2, xw_f)],
+            M, [attn_write, self.ffn_m_write.factors(o_ffn, hm, xw_f)],
             epsilon=write_eps, content_divisors=(None, 1.0),
             forward_tile=128, reverse_tile=128, vmem_mib=lc.loom_pallas_vmem_mib,
         )
@@ -1117,10 +1127,10 @@ class LoomDecoderLayer(nn.Module):
         o_attn, wg_a_logits, km_a_raw = attn_write
         km_a = rms_norm_unit(km_a_raw, write_eps) * jax.nn.sigmoid(wg_a_logits)[..., None]  # btnk,btn1->btnk
         dM_attn = jnp.einsum("btnk,btnd->btkd", km_a, rms_norm_unit(o_attn, write_eps))     # btnk,btnd->btkd
-        dM_ffn = self.ffn_m_write(o_ffn, h2, xw_f)                                          # btnk,btnd->btkd
+        dM_ffn = self.ffn_m_write(o_ffn, hm, xw_f)                                          # btnk,btnd->btkd
         M = (M + dM_attn + dM_ffn).astype(cfg.dtype)
 
-    x_out = self.dropout(x_mid + df_x, deterministic=deterministic)
+    x_out = self.dropout(x_out, deterministic=deterministic)
     x_out = nn.with_logical_constraint(x_out, ("activation_batch", "activation_norm_length", "activation_embed"))
     if was_flat:
       M = nn.with_logical_constraint(

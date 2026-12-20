@@ -40,9 +40,9 @@ def dispatch(h, ids, wi, wo, tpu, alpha_x=None, alpha_m=None, shared_top=False, 
   if alpha_m is None:
     return project(alpha_x[expert]), None
   if shared_top:
-    # D can reuse the down projection only before IA3 is enabled.
-    out = project(alpha_x[expert])
-    return out, lax.cond(frozen, lambda _: out, lambda _: project(alpha_m[expert]), None)
+    # Keep the second grouped down projection outside device control flow.
+    # The frozen adapters are both exactly zero so both values agree in stage 1.
+    return project(alpha_x[expert]), project(alpha_m[expert])
   # E retains the destination tag when x and M independently choose the same expert.
   to_memory = order % ids.shape[-1] >= ids.shape[-1]-2
   alpha = jnp.where(to_memory[:, None], alpha_m[expert], alpha_x[expert])

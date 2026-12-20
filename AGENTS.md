@@ -15,7 +15,7 @@
 
 ## LoomFormer 架构研究入口
 
-后续架构改进和训练实验默认基于 **LoomFormer**。未指定尺寸时从 `LoomFormerMedium` 查起，延续已有实验时以该实验的直接父类和实际运行版本为准。旧 BAM V5 用于追溯设计与历史结果，不能直接替代 LoomFormer 的同配方对照。
+后续架构改进和训练实验默认基于 **LoomFormer**。后续新实验默认用 **`rope_overwrite=True`**。Medium 默认从 `LoomFormerMediumRoPEOverwrite` 派生并用它作同口径对照。保留历史 `LoomFormerMedium` 的完整 NoPE 设置，复现、续训时沿用原运行配置。旧 BAM V5 用于追溯设计与历史结果，不能直接替代 LoomFormer 的同配方对照。
 
 | 要查什么 | 从哪里开始 |
 |---|---|

@@ -74,10 +74,12 @@ def forward(params, row, scales, cfg, mesh, final_observer=None):
   pos = jnp.arange(x.shape[1], dtype=jnp.int32)[None]
   seg = jnp.ones_like(pos)
   memory = lf.LoomEmbedWrite(cfg, lc).apply({'params':d['embed_write']}, lf.rms_norm_unit(x, 1e-6))
+  def final(*args):
+    return final_observer(d['last_layer'], *args)
   def layer(carry, pair, last=False):
     p, scale = pair
     block = g.Block(cfg, mesh, lc, write_M=not last, is_last_layer=last,
-                    observe=final_observer if last and final_observer else observe)
+                    observe=final if last and final_observer else observe)
     return block.apply({'params':p}, carry, pos, seg, True, scale)
   carry, stats = jax.lax.scan(layer, (x, memory, x), (d['layers'], scales[:-1]))
   (x, _, teacher), end = layer(carry, (d['last_layer'], scales[-1]), last=True)
@@ -100,11 +102,20 @@ def check_direct(args, rows, meta, init, model, cfg, mesh):
                                                  decoder_segment_ids=seg, granite_step=0)
     return jnp.stack((ce/args.length, tce/args.length, kl/args.length, overlap))
 
-  def last(carry, t, s, mid, x, teacher, memory, top, target_top, aw, fw, coeff):
+  def last(w, carry, t, s, mid, x, teacher, memory, top, target_top, aw, fw, coeff):
     del memory, aw, fw, coeff
     def per_token(z):
       return jnp.sqrt(jnp.mean(z.astype(jnp.float32)**2, axis=-1))[0]
-    return dict(s=per_token(x), t=per_token(teacher), mid=per_token(mid), prev=per_token(carry[0]),
+    # Post-hoc subtraction at fixed top-8 and softmax weights, with no rerouting.
+    h = g.norm(mid, w['ln2'])
+    logits = g.router_logits(h, w['router'])
+    probs = jax.nn.softmax(jnp.take_along_axis(logits, top, axis=-1), axis=-1)
+    weight21 = jnp.sum(probs*(top == 21), axis=-1).astype(h.dtype)
+    gate, up = jnp.split(h @ w['wi'][21].astype(h.dtype), 2, -1)
+    expert21 = (jax.nn.silu(gate)*up) @ w['wo'][21].astype(h.dtype)
+    delta21 = .22*weight21.astype(jnp.float32)[...,None]*expert21.astype(jnp.float32)
+    return dict(without21=per_token(x.astype(jnp.float32)-delta21), e21=per_token(delta21),
+                s=per_token(x), t=per_token(teacher), mid=per_token(mid), prev=per_token(carry[0]),
                 s_att=per_token(s), t_att=per_token(t), top=top[0], target_top=target_top[0])
 
   detail = jax.jit(lambda p,r: forward(p['params'],r,jnp.full((24,),.22),cfg,mesh,last))

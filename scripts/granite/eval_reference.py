@@ -93,6 +93,21 @@ def main():
         from google.api_core.exceptions import PreconditionFailed
         name,prefix=args.resume_gcs.removeprefix('gs://').rstrip('/').split('/',1)
         bucket=storage.Client().bucket(name)
+      # Exact diagnostic cohort first. Preserve the original row order in the complete results.
+      ids = np.random.default_rng(1125).permutation(len(rows))[:32]
+      digest = hashlib.sha256(rows[ids].tobytes()).hexdigest()
+      assert digest == "3b3d5ec9ddcd25769c5a5afe29dea77ba64d81aea3856113b72a5fad83d2781a"
+      early = {}
+      for i in ids:
+        vals = jax.device_get(score(p,rows[i][None]))
+        assert all(np.isfinite(v) for v in vals.values())
+        early[int(i)] = {k:float(v) for k,v in vals.items()}
+      cohort=dict(sha256=digest,ids=ids.tolist(),model=REFS[args.size][0],revision=REFS[args.size][1],
+                  targets=32*4096,rows=list(early.values()))
+      if prefix:
+        bucket.blob(f'{prefix}/{args.size}-32.json').upload_from_string(json.dumps(cohort),checksum='crc32c')
+      args.out.with_name(args.out.stem+'-32.json').write_text(json.dumps(cohort))
+      print('FIRST_STEP cohort32',args.size,np.mean([r['ce'] for r in early.values()]),flush=True)
       for i,row in enumerate(rows):
         if prefix and i%128==0:
           key = dict(model=REFS[args.size][0],revision=REFS[args.size][1],sha256=VALID_SHA,
@@ -105,9 +120,12 @@ def main():
             print('RESUMED',args.size,len(results),flush=True)
         if len(results)>i:
           continue
-        values=jax.device_get(score(p,row[None]))
-        assert all(np.isfinite(v) for v in values.values())
-        results.append({k:float(v) for k,v in values.items()})
+        if i in early:
+          results.append(early[i])
+        else:
+          values=jax.device_get(score(p,row[None]))
+          assert all(np.isfinite(v) for v in values.values())
+          results.append({k:float(v) for k,v in values.items()})
         if prefix and (i+1)%128==0:
           part=dict(key=key,rows=results[-128:])
           try:

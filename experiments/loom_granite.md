@@ -479,3 +479,35 @@ served as controls. The strings include leading spaces.
 This establishes token dependence before widespread failure. Trigger
 IDs were selected from a discovery cohort. Their frequency in this
 test cannot estimate population incidence or predict collapse time.
+
+### A also fails before the switch
+
+A reached a training CE gap of 0.01823 at 6300 but the next window
+was 0.02204. The teacher was still active. At update 6440 rare final
+residual outliers carried 68.4% of the energy. Overlap was still 89%.
+By 6480 overlap was 47.9%, then 34.0% at 6500. Expert 21 selection
+reached 99.8% by 6540. This failure does not require expert sharing
+between writes to x and M, or a second router.
+
+The two diagnostic positions above threshold in A4200 persisted at
+A6400. At A6600 the count reached 1526/1530. Repeating the same layer-6
+intervention brought the count to zero, and transplanting into A6400
+gave 1526/1530. Removing the gate-46 direction retained 98.14% weight
+on expert 4 while suppressing the amplification. See
+`gs://newproject-1-data-xm4d5/diagnostics/loom-granite-1220/a-instability/`
+and local `train/a-health/exact.log`. All four failing snapshots had
+layer-5 expert 1 as the largest contributor to the layer-6 first-token
+direction, though ablating it alone in D800 still left 98.6% of ordinary
+tokens above 10 RMS in a frozen-attention replay.
+
+## Transition monitoring
+
+B switched after 5300 updates, B with router KL after 5000. At checkpoint
+5400 in B, scanned alpha_x RMS was 0.00149. Both sets of RMS gains changed
+and all primary routers were identical to the pretrained weights.
+See `train/er-instability/check_adapter.py`, `adapter-B5400.log`.
+After a switch the logged window gap stays frozen at its last qualifying
+value. The dashed continuation in the charts uses `train/paired_recovery.py`.
+Recover the teacher mean from a still-distilling run on identical targets,
+discard incomplete windows and reject cross-run disagreement > 1e-5.
+Do not extrapolate this measurement beyond the last shared data window.

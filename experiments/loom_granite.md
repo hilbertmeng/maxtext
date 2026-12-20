@@ -287,6 +287,18 @@ The 1B BF16 teacher probe on those rows measured 1.50180. Keep the full
 `granite31-paired32.csv`, row inputs, runner and per-model results live in
 `/data0/xd/bam_diagnostics/loom-granite/ref/`.
 
+On the full 1,024-row holdout, FP32 HF CE is 1.510206 vs 1.400891.
+The paired difference is 0.109315 and 3B wins all 1,024 rows. The
+95% paired sequence bootstrap interval is 0.107116–0.111569 using
+20,480 draws and seed 1125. The six-thread rerun of the original 32
+examples reproduced their 28-thread means to within 0.000002 and individual
+losses to within 0.000045. See `cpu-run.sh`, `holdout.py`,
+`combine_holdout.py`, and `granite31-paired1024.{json,csv}` in the same
+directory. In TPU BF16, frozen 1B measures 1.510801 and continued 1B
+measures 1.395655 after 10,000 updates. In-domain adaptation alone thus
+closes the entire frozen comparison gap to within about 0.005.
+Use the continuation as a direct control even after reaching frozen 3B.
+
 For the two Granite models, the leading token projection + causal attention
 FLOPs at length T are 2 times the active matrix entries including the tied
 vocabulary projection, plus 2 (T+1) L D. For T=4096 the ratio is 2.0483.

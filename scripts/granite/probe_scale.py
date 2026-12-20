@@ -43,10 +43,22 @@ def observe(carry, t, s, mid, x, teacher, memory, top, target_top, aw, fw, coeff
   zero = jnp.float32(0.)
   wa, wf = (zero, zero) if aw is None else (write_delta(aw, True), write_delta(fw, False))
   dm = memory.astype(jnp.float32)-m0.astype(jnp.float32)
+  tail = slice(16, None)
+  def peak(v):
+    return jnp.max(jnp.sqrt(jnp.mean(jnp.square(v.astype(jnp.float32)), axis=-1)))
   return dict(t_att=rms(t), s_att=rms(s), t_in=rms(t0), s_in=rms(prev), t_mid=rms(t_mid), s_mid=rms(mid),
               t_out=rms(teacher), s_out=rms(x), t_update=rms(.22*a), s_update=rms(coeff*b),
               t_moe_update=rms(teacher.astype(jnp.float32)-t_mid), s_moe_update=rms(x.astype(jnp.float32)-mid),
               t_att_tail=rms(t[:, 16:]), s_att_tail=rms(s[:, 16:]), t_in_tail=rms(t0[:, 16:]), s_in_tail=rms(prev[:, 16:]),
+              t_mid_tail=rms(t_mid[:,tail]), s_mid_tail=rms(mid[:,tail]),
+              t_out_tail=rms(teacher[:,tail]), s_out_tail=rms(x[:,tail]),
+              t_peak=peak(teacher), s_peak=peak(x),
+              t_first=rms(teacher[:,0]), s_first=rms(x[:,0]),
+              t_att_in_cos=cosine(t0[:,tail], t[:,tail]), s_att_in_cos=cosine(prev[:,tail], s[:,tail]),
+              t_moe_tail=rms(teacher[:,tail].astype(jnp.float32)-t_mid[:,tail]),
+              s_moe_tail=rms(x[:,tail].astype(jnp.float32)-mid[:,tail]),
+              residual_cos_tail=cosine(teacher[:,tail], x[:,tail]),
+              residual_error_tail=rms(teacher[:,tail].astype(jnp.float32)-x[:,tail]),
               att_cos=cosine(t, s), residual_cos=cosine(teacher, x), residual_error=rms(teacher.astype(jnp.float32)-x),
               feature=jnp.mean((a-b)**2)/(jnp.mean(a*a)+1e-8),
               route=jnp.mean(jnp.any(top[..., :, None] == target_top[..., None, :], -1)),

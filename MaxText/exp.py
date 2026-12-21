@@ -24566,6 +24566,11 @@ class LoomFormerMediumDME16G3Fused(LoomFormerMediumDME16G6Fused):
     # ledger only: codex/loom-medium-dme; runtime source 6fb21a7 in the DME worktree.
     # code_commit: 6fb21a7; UC1a v5p-16/dme16g3-1209; startup median .5905 step/s.
     # +3.23% vs G6's .572 at matched batch/health settings (unpaired).
+    # Completed 13,500. vs G6: gap stabilized near +.015 after 3k; final five +.015324.
+    # ROM benefit retention .634 at 4k -> .576 at 8k -> .555 final, below the .85 bet.
+    # vs clean Loom: gap -.02722 at 4k -> -.019126 final; MHA-reference gain 1.10989.
+    # Half the sparse ROM budget (+181.56M); dense-active +2192; not a pure capacity-only ablation.
+    # Final CP/cursor/TB and UE5a/UC1a resource teardown verified; 9 preemptions / 10 READY leases.
     model_name = 'LoomFormerMediumDME16G3Fused'
     loom_dme_groups = 3
     base_mlp_dim = 2391
@@ -24706,6 +24711,13 @@ class LoomFormerMediumDMEv2U8N8G3Fast(LoomFormerMediumDME16G3Fast):
     # precompiled_aot (v5p-16, s13500, AOT_READY): gs://newproject-1-llm_base_models_us-central1/log/compiled_trainsteps/5ce619e/jax081-i0ae3f58-c91425eb/v5p-16/s13500/LoomFormerMediumDMEv2U8N8G3Fast.pickle
     # aot_state: /data0/xd/bam_diagnostics/loom-medium-dme-20261207/aot-state/5ce619e-e3fe5250.json
     # expected v5p-16 speed: ~.640 [.615, .665] step/s (paired UC1a v5p-8 XPlane: .704 step/s, 1378.18 ms).
+    # Completed 13,500; runtime 5ce619e. v2 n-gram encoding plus 2.5x same-G sparse ROM.
+    # vs same-G v1: gap -0.031589 at 4k -> -0.030329 at 8k -> -0.028577 final;
+    # MHA-reference gain 1.14788 final; late benefit plateaus and exceeds the pre-run range.
+    # vs v1 G6: final gap -0.013253, MHA-reference gain 1.06354.
+    # vs clean Loom: final gap -0.047703, MHA-reference gain 1.27402.
+    # Startup 0.644 step/s on UE5a v5p-16; speed bet consistent, timings unpaired.
+    # CP/cursor/TB and UE5a/UC1a teardown verified; 2 preemptions / 3 READY leases.
     model_name = 'LoomFormerMediumDMEv2U8N8G3Fast'
     loom_dme_ngram_slots = 8
     loom_dme_ngram_vocab_mult = 2
@@ -24725,6 +24737,13 @@ class LoomFormerMediumDMEv2U8N8G6Fast(LoomFormerMediumDME16G6Fast):
     # precompiled_aot (v5p-16, s13500, AOT_READY): gs://newproject-1-llm_base_models_us-central1/log/compiled_trainsteps/5ce619e/jax081-i0ae3f58-c91425eb/v5p-16/s13500/LoomFormerMediumDMEv2U8N8G6Fast.pickle
     # aot_state: /data0/xd/bam_diagnostics/loom-medium-dme-20261207/aot-state/5ce619e-eca70555.json
     # expected v5p-16 speed: ~.615 [.585, .640] step/s (+7.5% faster than v1 G6Fused's .572 despite 2.5x sparse ROM).
+    # Completed 13,500; runtime 5ce619e. v2 n-gram encoding plus 2.5x same-G sparse ROM.
+    # vs same-G v1: gap -0.031716 at 4k -> -0.029775 at 8k -> -0.029182 final;
+    # MHA-reference gain 1.13991 final; late benefit plateaus and exceeds the pre-run range.
+    # vs v2 G3: final gap -0.015929, MHA-reference gain 1.07181.
+    # vs clean Loom: final gap -0.063632, MHA-reference gain 1.36550.
+    # Startup 0.611 step/s on UE5a v5p-16; speed bet consistent, timings unpaired.
+    # CP/cursor/TB and UE5a/UC1a teardown verified; 2 preemptions / 3 READY leases.
     model_name = 'LoomFormerMediumDMEv2U8N8G6Fast'
     loom_dme_ngram_slots = 8
     loom_dme_ngram_vocab_mult = 2
@@ -24760,6 +24779,13 @@ class LoomFormerMediumDME16G3NoWriteGateFast(LoomFormerMediumDME16G3Fast):
     # precompiled_aot (v5p-16, s13500, AOT_READY): gs://newproject-1-llm_base_models_us-central1/log/compiled_trainsteps/5ce619e/jax081-i0ae3f58-c91425eb/v5p-16/s13500/LoomFormerMediumDME16G3NoWriteGateFast.pickle
     # aot_state: /data0/xd/bam_diagnostics/loom-medium-dme-20261207/aot-state/5ce619e-13da7013.json
     # expected v5p-16 speed: ~.665 [.645, .685] step/s.
+    # Completed 13,500; runtime 5ce619e. v1 entrance gate removed; per-layer reader gates retained.
+    # vs same-G gated parent: gap -0.009008 at 4k -> -0.008128 at 8k -> -0.007225 final;
+    # MHA-reference gain 1.03739 final: absolute benefit narrows, multiplier holds after mid-training.
+    # vs clean Loom: final gap -0.026352, MHA-reference gain 1.15138.
+    # vs gated G6: final gap +0.008099, MHA-reference gain 0.96117; G3 remains worse.
+    # Startup 0.666 step/s on UE5a v5p-16; terminal loss gain exceeds pre-run bet.
+    # CP/cursor/TB and UE5a/UC1a teardown verified; 2 preemptions / 3 READY leases.
     model_name = 'LoomFormerMediumDME16G3NoWriteGateFast'
     loom_dme_write_gate = False
     base_mlp_dim = 2394
@@ -24778,11 +24804,71 @@ class LoomFormerMediumDME16G6NoWriteGateFast(LoomFormerMediumDME16G6Fast):
     # precompiled_aot (v5p-16, s13500, AOT_READY): gs://newproject-1-llm_base_models_us-central1/log/compiled_trainsteps/5ce619e/jax081-i0ae3f58-c91425eb/v5p-16/s13500/LoomFormerMediumDME16G6NoWriteGateFast.pickle
     # aot_state: /data0/xd/bam_diagnostics/loom-medium-dme-20261207/aot-state/5ce619e-05c002d9.json
     # expected v5p-16 speed: ~.650 [.630, .670] step/s.
+    # Completed 13,500; runtime 5ce619e. v1 entrance gate removed; per-layer reader gates retained.
+    # vs same-G gated parent: gap -0.006647 at 4k -> -0.005169 at 8k -> -0.004469 final;
+    # MHA-reference gain 1.02143 final: absolute benefit narrows, multiplier holds after mid-training.
+    # vs clean Loom: final gap -0.038919, MHA-reference gain 1.22356.
+    # Startup 0.652 step/s on UE5a v5p-16; terminal loss gain exceeds pre-run bet.
+    # CP/cursor/TB and UE5a/UC1a teardown verified; 2 preemptions / 3 READY leases.
     model_name = 'LoomFormerMediumDME16G6NoWriteGateFast'
     loom_dme_write_gate = False
     base_mlp_dim = 2394
     loom_last_ffn_x_dim = 3787
     compare_runs = ['LoomFormerMediumDME16G6Fused', 'LoomFormerMedium']
+
+
+class LoomFormerMediumDMEv2U8N8G3NoWriteGateFast(LoomFormerMediumDMEv2U8N8G3Fast):
+    """DME v2 G3 without the segment-entry context filter; per-layer read gates remain.
+
+    Sparse ROM 454,112,400; ordinary MLP 2394 / last 3787, small MLP 1128.
+    Total 886,226,788; dense-active residual +2160 versus clean Loom.
+    """
+    # code_commit: 8b86c08; UC1a v5p-16 startup20..59 0.648 step/s; health ON/internal OFF.
+    # ledger only; runtime 8b86c087 on codex/loom-medium-dme.
+    # worktree: /home/xd/.codex/worktrees/loom-medium-dme/maxtext
+    # Pre-run terminal gap vs v2 G3 parent: -.006 [-.012, +.002].
+    # Expected v5p-16 speed .650 [.630, .675] step/s versus parent startup .644.
+    # Completed 13,500; runtime 8b86c08. No sustained terminal benefit vs gated v2 G3.
+    # vs gated v2 G3: gap -.00199 at 4k -> -.00063 at 8.4k -> -0.00006564 final;
+    # MHA-reference gain 1.000297; the -.006 terminal prediction was too optimistic.
+    # vs v1 G3 ungated: gap -0.021418, gain 1.10684;
+    # vs clean Loom: gap -0.047769, gain 1.27439 (MHA reference).
+    # Final five matched windows 12.6k-13.4k; five missing console samples recovered exactly from completed TB.
+    # Sparse ROM unchanged; total -32 vs parent; startup .648 vs .644 step/s (unpaired).
+    # CP/cursor/TB and three-region teardown verified; native P13 / 14 READY leases, plus documented prep-only observations.
+    model_name = 'LoomFormerMediumDMEv2U8N8G3NoWriteGateFast'
+    loom_dme_write_gate = False
+    base_mlp_dim = 2394
+    loom_last_ffn_x_dim = 3787
+    compare_runs = ['LoomFormerMediumDMEv2U8N8G3Fast',
+                    'LoomFormerMediumDME16G3NoWriteGateFast', 'LoomFormerMedium']
+
+
+class LoomFormerMediumDMEv2U8N8G6NoWriteGateFast(LoomFormerMediumDMEv2U8N8G6Fast):
+    """DME v2 G6 without the segment-entry context filter; per-layer read gates remain.
+
+    Sparse ROM 908,462,400; ordinary MLP 2394 / last 3787, small MLP 1128.
+    Total 1,340,576,788; dense-active residual +2160 versus clean Loom.
+    """
+    # code_commit: 8b86c08; UC1a v5p-16 startup20..59 0.614 step/s; health ON/internal OFF.
+    # ledger only; runtime 8b86c087 on codex/loom-medium-dme.
+    # worktree: /home/xd/.codex/worktrees/loom-medium-dme/maxtext
+    # Pre-run terminal gap vs v2 G6 parent: -.004 [-.010, +.003].
+    # Expected v5p-16 speed .620 [.600, .645] step/s versus parent startup .611.
+    # Completed 13,500; runtime 8b86c08. v2 G6 entry-filter removal retains a small positive benefit.
+    # vs gated v2 G6: gap -.00386 at 3.8k -> -.00317 at 8k -> -0.002686 final;
+    # MHA-reference gain 1.01128. Below the -.004 point bet, inside its range.
+    # vs v1 G6 ungated: gap -0.027639, gain 1.12965;
+    # vs clean Loom: gap -0.066759, gain 1.38356 (MHA reference).
+    # Last five available matched windows: 12.4k, 12.6k, 13k, 13.2k, 13.4k; 12.8k lacks one sample.
+    # Sparse ROM unchanged; total -80 vs parent; startup .614 vs .611 step/s (unpaired).
+    # CP/cursor/TB and three-region teardown verified; native P3 / 4 READY leases, plus a prep-only episode.
+    model_name = 'LoomFormerMediumDMEv2U8N8G6NoWriteGateFast'
+    loom_dme_write_gate = False
+    base_mlp_dim = 2394
+    loom_last_ffn_x_dim = 3787
+    compare_runs = ['LoomFormerMediumDMEv2U8N8G6Fast',
+                    'LoomFormerMediumDME16G6NoWriteGateFast', 'LoomFormerMedium']
 
 
 class LoomDMEProfileFastG3v2(TrainStepProfile, LoomFormerMediumDMEv2U8N8G3Fast):
@@ -24831,6 +24917,122 @@ class LoomFormerMediumRoPEOverwrite(LoomFormerMedium):
     model_name = 'LoomFormerMediumRoPEOverwrite'
     rope_overwrite = True
     compare_runs = ['LoomFormerMedium']
+
+
+class LoomFormerMediumRoPEOverwriteSerialFFNM(LoomFormerMediumRoPEOverwrite):
+    """FFN_m content, address and gate use a separate RMSNorm after the FFN_x residual update."""
+    # code_commit: 9d5e482; xd-v5p-16-sffnm-1220-maxtext, UE5a, startup ~.730 step/s.
+    # Completed 13,500, UE5a -> UC1a, P3. ~.72 steps/s vs .7244 parent (unpaired).
+    # Serial minus parallel overwrite gap widened from -.00568 at 4k to -.00723 final
+    # (last five through 13.4k, 1.0430x vs MHA). vs full-NoPE LoomFormerMedium -.00120 / 1.0069x.
+    # Independent RMSNorm on 17 layers adds 20,400 params. No FFN width or kernel change.
+    model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNM'
+    loom_serial_ffn_m = True
+    compare_runs = ['LoomFormerMediumRoPEOverwrite']
+
+
+class LoomFormerMediumRoPEOverwriteEmbedNorm(LoomFormerMediumRoPEOverwrite):
+    # ledger only: codex/loom-gc-ffnm, /home/xd/.codex/worktrees/loom-gc-ffnm/maxtext.
+    # code_commit: 5c04204; UE5a xd-v5p-16-gcpg-1221-maxtext, steps 20-99 mean .72630 step/s.
+    model_name = 'LoomFormerMediumRoPEOverwriteEmbedNorm'
+    loom_embed_write_divisor = None
+    loom_ffn_m_write_content_norm = False
+    compare_runs = ['LoomFormerMediumRoPEOverwrite']
+
+
+class LoomFormerMediumRoPEOverwriteEmbedAndFFNMNorm(LoomFormerMediumRoPEOverwrite):
+    # ledger only: codex/loom-gc-ffnm, /home/xd/.codex/worktrees/loom-gc-ffnm/maxtext.
+    # code_commit: 5c04204; UE5a xd-v5p-16-gcpc-1221-maxtext, steps 20-99 mean .72539 step/s.
+    model_name = 'LoomFormerMediumRoPEOverwriteEmbedAndFFNMNorm'
+    loom_embed_write_divisor = None
+    loom_ffn_m_write_content_norm = True
+    compare_runs = ['LoomFormerMediumRoPEOverwrite']
+
+
+class LoomFormerMediumRoPEOverwriteSerialFFNMEmbedNorm(LoomFormerMediumRoPEOverwriteSerialFFNM):
+    # ledger only: codex/loom-gc-ffnm, /home/xd/.codex/worktrees/loom-gc-ffnm/maxtext.
+    # code_commit: 5c04204; UE5a xd-v5p-16-gcsg-1221-maxtext, steps 20-99 mean .72116 step/s.
+    model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMEmbedNorm'
+    loom_embed_write_divisor = None
+    loom_ffn_m_write_content_norm = False
+    compare_runs = ['LoomFormerMediumRoPEOverwriteSerialFFNM']
+
+
+class LoomFormerMediumRoPEOverwriteSerialFFNMEmbedAndFFNMNorm(LoomFormerMediumRoPEOverwriteSerialFFNM):
+    # ledger only: codex/loom-gc-ffnm, /home/xd/.codex/worktrees/loom-gc-ffnm/maxtext.
+    # code_commit: 5c04204; UE5a xd-v5p-16-gcsc-1221-maxtext, steps 20-99 mean .71694 step/s.
+    model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMEmbedAndFFNMNorm'
+    loom_embed_write_divisor = None
+    loom_ffn_m_write_content_norm = True
+    compare_runs = ['LoomFormerMediumRoPEOverwriteSerialFFNM']
+
+
+class LoomFormerMediumGQA6(LoomFormerMediumRoPEOverwrite):
+    """18Q/6KV, local O and attention writes follow Q. Other writers stay at 16."""
+    # ledger only: codex/loom-medium-gqa, /home/xd/.codex/worktrees/loom-medium-dme/maxtext.
+    # code_commit: 7e00475; xd-v5p-16-gqa6-1219-maxtext, UC1a, startup ~.688 step/s.
+    # Completed 13,500 on UC1a (P1). vs RoPEOverwrite, MHA reference.
+    # Near parity early, then +.005 to +.006 after 2.6k. Final five windows +.00565 / .9664x.
+    # KV cache -62.5%, throughput -4.7% vs overwrite. Params +1346.
+    model_name = 'LoomFormerMediumGQA6'
+    base_num_query_heads = 18
+    base_num_kv_heads = 6
+    base_mlp_dim = 2537
+    loom_ffn_m_dim = 1141
+    loom_last_ffn_x_dim = 3952
+    eval_interval = 0
+    compare_runs = ['LoomFormerMediumRoPEOverwrite']
+
+
+class LoomFormerMediumGQA4(LoomFormerMediumRoPEOverwrite):
+    """20Q/4KV with the same residual width, head size and memory as Medium."""
+    # ledger only: codex/loom-medium-gqa, /home/xd/.codex/worktrees/loom-medium-dme/maxtext.
+    # code_commit: 7e00475; xd-v5p-16-gqa4-1219-maxtext, UC1a, startup ~.671 step/s.
+    # Completed 13,500 on UC1a (P1). vs RoPEOverwrite, MHA reference.
+    # Gap plateaued near +.011 after 1k while relative gain fell. Final five +.01073 / .9362x.
+    # KV cache -75%, throughput -7.2% vs overwrite. Params +1396.
+    model_name = 'LoomFormerMediumGQA4'
+    base_num_query_heads = 20
+    base_num_kv_heads = 4
+    base_mlp_dim = 2500
+    loom_ffn_m_dim = 1123
+    loom_last_ffn_x_dim = 3898
+    eval_interval = 0
+    compare_runs = ['LoomFormerMediumRoPEOverwrite']
+
+
+class LoomFormerMediumGQA8(LoomFormerMediumRoPEOverwrite):
+    # code_commit: bea4dbb; xd-v5p-16-gqa8-1219-maxtext, UC1a, startup ~.624 step/s.
+    """24Q/8KV at Medium's fixed width and total budget, three queries per KV."""
+    # ledger only: codex/loom-medium-gqa, /home/xd/.codex/worktrees/loom-medium-dme/maxtext.
+    # Completed 13,500 on UC1a (P0). Near parity by 2k, then a small deficit vs overwrite.
+    # Final five +.00146 / .9913x (MHA reference). KV cache -50%, throughput -14%, params +200.
+    model_name = 'LoomFormerMediumGQA8'
+    base_num_query_heads = 24
+    base_num_kv_heads = 8
+    base_mlp_dim = 2363
+    loom_ffn_m_dim = 1054
+    loom_last_ffn_x_dim = 3705
+    eval_interval = 0
+    compare_runs = ['LoomFormerMediumRoPEOverwrite']
+
+
+class LoomFormerMediumGQA8Q32(LoomFormerMediumRoPEOverwrite):
+    # code_commit: edb0e25; xd-v5p-16-gqa8q32-1219-maxtext, UC1a, startup ~.540 step/s.
+    """32 queries over 8 KV heads at the same total budget as the 24Q experiment."""
+    # ledger only: codex/loom-medium-gqa, /home/xd/.codex/worktrees/loom-medium-dme/maxtext.
+    # Completed 13,500 on UC1a (P2). Took the lead after 1.4k, with modest late narrowing.
+    # Last five windows vs overwrite -.00417 / 1.0248x, vs 24Q/8KV -.00563 / 1.0338x,
+    # vs clean Loom +.00186 / .9893x (MHA reference). Params -896, KV -50%, throughput
+    # -25.5% vs overwrite. Same KV footprint as 24Q, ~13.5% lower throughput.
+    model_name = 'LoomFormerMediumGQA8Q32'
+    base_num_query_heads = 32
+    base_num_kv_heads = 8
+    base_mlp_dim = 2152
+    loom_ffn_m_dim = 949
+    loom_last_ffn_x_dim = 3404
+    eval_interval = 0
+    compare_runs = ['LoomFormerMediumRoPEOverwrite', 'LoomFormerMediumGQA8']
 
 
 class LoomFormerLarge(LoomArchitecture, Llama2LargeProp):
@@ -25044,3 +25246,187 @@ class OverheadLoomFormerMediumFusedDC2G4R1SaveResSpeedProfile(OverheadLoomFormer
     model_name = 'OverheadLoomFormerMediumFusedDC2G4R1SaveResSpeedProfile'
     remat_policy = 'full_save_splash'
     loom_splash_residual_name = 'bam_splash_residual'
+
+
+
+
+
+# Ledger only. Runtime 0352fa2 on codex/loom-granite in /home/xd/.codex/worktrees/loom-granite/maxtext.
+# See experiments/loom_granite.md, report group loom-granite31-1220.
+# Granite 3.1 MoE adaptation. M = 64 x 32, R = 256 and 48+16 overwrite confirmed.
+# A/B width 1024. Student residual scale 0.22. Paired CE trigger.
+class Granite31Base10B(LoomArchitecture, SplashTunedBlocks1024, Llama2Medium):
+    """Full CPT control. Original inclusive-causal Granite GQA and MoE."""
+    # code_commit: 0352fa2; xd-v5p-16-granite-base-1220-maxtext, UE5a v5p-16, startup 0.640 step/s !? below prediction.
+    # Completed 38147, P3, UE5a -> UC1a -> UE5a, ~0.639 steps/s, released.
+    # Validation CE vs frozen 1B: -0.0882 at 2k, -0.1151 at 10k, -0.1890 at end.
+    # Faster than B + KL by ~51% in stage 1 and ~12% in stage 2, ahead by 0.0635 at 28k.
+    model_name = "Granite31Base10B"
+    granite_arm = "base"
+    granite_weights = "gs://newproject-1-data-xm4d5/models/ibm-granite/granite-3.1-1b-a400m-base/408b6e90baab8cf24f4aa9f8e19703ffa0a53b29"
+    vocab_size = 49152
+    pad_id = -1  # EOS=0 is a valid target.
+    base_num_decoder_layers = 24
+    base_emb_dim = 1024
+    base_num_query_heads = 16
+    base_num_kv_heads = 8
+    head_dim = 64
+    rope_max_timescale = 1500000
+    rope_theta = 1500000.0
+    normalization_layer_epsilon = 1e-6
+    base_mlp_dim = 512
+    num_experts = 32
+    num_experts_per_tok = 8
+    load_balance_loss_weight = 0.001
+    # Base and teacher use QK/64, embedding x12, residual x0.22, tied logits /6.
+    # All five use the same ingredient1 pack and no dropout.
+    max_target_length = 4096
+    per_device_batch_size = 8.0  # 8 chips, global 64 sequences
+    eval_per_device_batch_size = 4.0
+    eval_steps = 32
+    eval_interval = 2000
+    param_scan_axis = 0
+    steps = 38147
+    learning_rate_schedule_steps = steps
+    learning_rate = 4.5e-5
+    warmup_steps_fraction = 0.01
+    cosine_learning_rate_final_fraction = 0.1
+    adam_b1 = 0.9
+    adam_b2 = 0.95
+    adam_eps = 1e-8
+    adam_weight_decay = 0.1
+    gradient_clipping_threshold = 1.0
+
+
+class LoomGranite31A10B(Granite31Base10B):
+    """Parallel new SwiGLU M writer. Shared student settings for A/B/D/E."""
+    # code_commit: 0352fa2; xd-v5p-16-granite-a-1220-maxtext, UE5a v5p-16, startup 0.428 step/s !? below prediction.
+    # Paused 18650, P3, UE5a -> UC1a -> UE5a, released. Provisional vs continuing Base:
+    # +0.701 at 600 to +0.140 at 6k, then routing collapsed near 6470. +0.627 at 18.6k.
+    # Stage 1 ~0.427 steps/s, 33% below Base. No stage 2.
+    model_name = "LoomGranite31A10B"
+    granite_arm = "A"
+    # Replace QKVO in every layer. No teacher residual. Final layer only reads M.
+    base_num_query_heads = 16
+    base_num_kv_heads = 8
+    head_dim = 64
+    loom_d_k = 32                     # M = 64 x 32 (content x slots), stored [B, T, 32, 64]
+    loom_d_r = 256                    # Same bottleneck as Medium, approved parameter increase
+    loom_rope_dim = 16
+    rope_overwrite = True             # 48 NoPE + 16 RoPE, scores / sqrt(64)
+    loom_qk_scale_dim = "head_dim"
+    loom_attention = "splash"          # Strictly causal + local O
+    loom_dc_qk_norm = False
+    loom_mha_head_gate = False
+    loom_dme_enabled = False
+    loom_ffn_m_dim = 1024             # Only A/B. D/E reuse 512-wide experts.
+    loom_init_std = 0.006
+    loom_clone_vo_init = True         # V starts at first local O up projection in its group
+    loom_read_gate_init = 0.05
+    loom_static_read_gate_init = 0.99 # Rescaled to effective 1 at init
+    loom_read_key_scale = 0.1
+    loom_read_key_eps = 1e-4
+    loom_write_gate_init = 0.1
+    loom_m_shift_init = 0.5
+    loom_write_eps = 1e-6
+    loom_embed_write_divisor = None   # RMS normalize the projected embedding per head
+    loom_pallas = True
+    loom_splash = True
+    remat_policy = "full"
+    # Stage 1. Online full-vocab KL at T=1 + CE + all-layer normalized output MSE.
+    learning_rate = 3e-4
+    granite_recovery_window = 100     # Paired training CE, disjoint windows
+    granite_recovery_windows = 3
+    granite_recovery_gap = 0.02       # Student minus frozen teacher, nats per target
+    granite_fade_steps = 100          # Final KL fade after recovery
+    granite_ia3_lr_scale = 1.0
+    granite_kl = 0.8                   # Cosine to 0.2
+    granite_beta = 1.0                 # Cosine to zero over the first 80% of stage 1
+    # Stage 2. CE + main load balance. No teacher. IA3 and RMS scales have no WD.
+    granite_lr_scale = 0.15           # RMS gains only. IA3 at student LR, both ramp for 100 steps.
+
+
+class LoomGranite31B10B(LoomGranite31A10B):
+    """Serial new SwiGLU M writer after MoE, reusing the pretrained post-attention RMS scale."""
+    # code_commit: 0352fa2; xd-v5p-16-granite-b-1220-maxtext, UE5a v5p-16, startup 0.426 step/s !? below prediction.
+    # Paused 22964, P3, UE5a -> UC1a -> UE5a, released. Provisional vs Base:
+    # +0.684 at 600 to +0.082 at 13k, collapse near 13.35k, then +0.723 at 22.9k.
+    # vs A -0.026 at 6k to +0.182 at 18.6k after both failed. At 5300 speed rose
+    # from ~0.424 (within 1% of A) to ~0.569 steps/s, 11% below Base.
+    model_name = "LoomGranite31B10B"
+    granite_arm = "B"
+
+
+class LoomGranite31D10B(LoomGranite31A10B):
+    """A second router reweights the main eight. Independent IA3 for M, then 1024x1024."""
+    # code_commit: 45c3864; xd-v5p-16-granite-d-1220-maxtext, UE5a v5p-16, startup 0.394 step/s !? below prediction.
+    # Only D uses codex/loom-granite-d with XLA ragged_dot after a first-step hang on Megablox.
+    # Paused 1055, P1, UE5a only, released. Provisional: +0.063 vs A at 600 to +1.464 at 1000
+    # after L6 expert 4 saturation. vs continuing Base +0.765 to +1.898, 8% slower than A.
+    model_name = "LoomGranite31D10B"
+    granite_arm = "D"
+
+
+class LoomGranite31E10B(LoomGranite31D10B):
+    """Independent 32-choose-2 for M. Shared expert IDs allowed, separate IA3."""
+    # code_commit: 0352fa2; xd-v5p-16-granite-e-1220-maxtext, UE5a v5p-16, startup 0.365 step/s !? below prediction.
+    # Paused 15834, P3, UE5a -> UC1a -> UE5a, released. Provisional vs Base:
+    # +0.818 at 600 to +0.419 at 1200, collapse near 1390, +0.868 at 15.8k.
+    # vs D +0.054 at 600 to -1.407 at 1k after D failed. ~0.364 steps/s, 8% below D.
+    model_name = "LoomGranite31E10B"
+    granite_arm = "E"
+
+
+class LoomGranite31BRouterKL10B(LoomGranite31B10B):
+    """Distill the full main router at T=1, fading with the layer feature loss."""
+    # code_commit: a105cff; xd-v5p-16-granite-br-1220-maxtext UE5a, 0.423 step/s, ~0.6% below parent.
+    # Paused 29995, P2, UE5a -> UC1a -> UE5a. Provisional vs B: -0.098 at 600,
+    # near parity at 13k, -0.661 at 22.9k after B failed. vs Base +0.586 -> +0.059
+    # at 29.9k. Stage 2 at 5k, ~0.570 steps/s. TPU retained for 0.1x router fork.
+    model_name = "LoomGranite31BRouterKL10B"
+    granite_router_kl = 1.0
+
+
+class LoomGranite31ERouterKL10B(LoomGranite31E10B):
+    """Same auxiliary main-router KL as B. The independent M router has no alignment target."""
+    # code_commit: a105cff; xd-v5p-16-granite-er-1220-maxtext UE5a, 0.363 step/s, ~0.6% below parent.
+    # Paused 15160, P2, UE5a -> UC1a -> UE5a, released. Provisional vs E:
+    # -0.109 at 600, then E failed first. After own collapse near 2680 the lead
+    # reversed to +0.121 at 6k and +0.049 at 15.1k. vs Base +0.709 -> +0.925.
+    # ~0.363 steps/s, within 1% of E.
+    model_name = "LoomGranite31ERouterKL10B"
+    granite_router_kl = 1.0
+
+
+class LoomGranite31BRouterKLUnfreeze01x10B(LoomGranite31BRouterKL10B):
+    """Ledger only. Replay step 4801, then train the main routers from stage 2."""
+    # code_commit: 4f67a6b on codex/loom-granite, xd-v5p-16-granite-br-1220-maxtext.
+    # UE5a ~0.423 steps/s during replay, matching B + KL.
+    # Completed 10000, P0, UE5a v5p-16. ~0.570 steps/s in stage 2, matching parent.
+    # Validation CE vs frozen B + KL: +0.00082 at 6k, +0.00044 at 8k, +0.00116 at 10k.
+    # vs continuing Base +0.112 -> +0.088. No gain, no collapse through this review.
+    model_name = "LoomGranite31BRouterKLUnfreeze01x10B"
+    granite_router_lr_scale = 0.1
+    granite_router_fork_checkpoint = 4800
+    steps = 10000
+    learning_rate_schedule_steps = 38147
+    force_final_checkpoint = True
+
+
+class Granite31MHAIA3Stage2At10k(Granite31Base10B):
+    """Pretrained attention, IA3 and RMS gains only, with stage 2 active from step zero."""
+    # Ledger only. code_commit: 1a0765a on codex/loom-granite.
+    # xd-v5p-16-granite-mha-ia3-1221-maxtext, UE5a 0.649 steps/s, +1.5% vs full CPT.
+    model_name = "Granite31MHAIA3Stage2At10k"
+    granite_arm = "mha_ia3"
+    steps = 10000
+    learning_rate_schedule_steps = 38147
+    force_final_checkpoint = True
+    learning_rate = 3e-4
+    granite_mha_lr_scale = 0.15  # Pretrained QKVO peak matches full continuation (4.5e-5).
+    granite_ia3_lr_scale = 1.0
+    granite_lr_scale = 0.15
+    granite_kl = 0.0
+    granite_beta = 0.0
+    granite_router_kl = 0.0
+    granite_router_lr_scale = 0.0

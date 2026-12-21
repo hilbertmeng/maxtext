@@ -109,3 +109,76 @@ No unrequested additional formal control RUNs are launched.
 Receipts: `wave2-launch/startup-verification.json`, `first-checkpoints.json`,
 `registered-startup-state.json`, `aot-verification.json`, and CPU logs.
 Each group retains the fixed4k calendar and no-review policy.
+
+
+## Completed v1 entrance-gate ablation
+
+Both G3/G6 NoWriteGateFast RUNs completed 13,500 under immutable runtime 5ce619e.
+Only the ROM segment-entry filter was removed; per-layer ROM reader gates remain.
+The final five native windows are 12.6k–13.4k. Ordinary gains use the historical
+MHA reference (BF16 CE), while Loom/DME train loss uses FP32 CE.
+
+| RUN | Train loss | Gap vs same-G gated | Gain vs same-G gated | Gap vs clean Loom | Gain vs clean Loom |
+|---|---:|---:|---:|---:|---:|
+| `LoomFormerMediumDME16G3NoWriteGateFast` | 2.22235300 | -0.00722528 | 1.03739072 | -0.02635156 | 1.15137897 |
+| `LoomFormerMediumDME16G6NoWriteGateFast` | 2.20978520 | -0.00446912 | 1.02142816 | -0.03891936 | 1.22356189 |
+
+The absolute gate-removal benefits narrow slowly, but gain multipliers hold at
+about 1.037/1.021 in the late phase. Both terminal improvements exceed the
+−.005/−.002 point bets and remain inside their pre-run ranges. G3 benefits more
+than G6 within v1. This statement does not describe v2: early v2 shows the reverse
+ordering, whose mechanism remains unestablished. No explanation is inferred merely
+from the different six-layer/three-layer reuse lengths.
+
+G3 ungated still trails gated G6 by +.00809868 (gain .96116747). Gate removal
+therefore recovers only part of the G-setting difference; G3/G6 jointly change
+ROM capacity and bank reuse length. Startup .666/.652 step/s matches the
+.665/.650 bets. The original gated controls use older equivalent kernel paths,
+so their timing is not a paired estimate of the entrance gate's isolated cost.
+
+Both runs have final checkpoint 13500 with matching root cursors, seed 9876,
+global batch 128 and two infeed hosts; local TB sync and all eligible-region
+node/queue deletions are verified. Each has2 preemptions and3 native READY leases,
+with UE5a -> UC1a assignments. The 03:14 UTC UE5a reclaims are one correlated event.
+Full UTC lease histories: `wave2-launch/v1-ungated-final-leases.txt` under
+`/data0/xd/bam_diagnostics/loom-medium-dme-20261207/`. READY time includes
+preparation/restore and is not pure useful training time. Registry comparisons,
+figure provenance, delivery acknowledgement and teardown proof are colocated.
+
+
+## Completed v2 gated comparison
+
+Both v2 G3/G6 RUNs completed 13,500 under immutable runtime 5ce619e.
+Final values average native windows 12.6k–13.4k; normal gain multipliers
+use the historical MHA reference.
+
+| RUN | Train loss | Gap vs same-G v1 | Gain vs same-G v1 | Gap vs clean Loom | Gain vs clean Loom |
+|---|---:|---:|---:|---:|---:|
+| `LoomFormerMediumDMEv2U8N8G3Fast` | 2.20100112 | -0.02857716 | 1.14788072 | -0.04770344 | 1.27401723 |
+| `LoomFormerMediumDMEv2U8N8G6Fast` | 2.18507236 | -0.02918196 | 1.13990909 | -0.06363220 | 1.36550084 |
+
+Both absolute improvements settle near .029, while their gain multipliers
+rise early and plateau around 1.14–1.15. The pre-run -.012/-.010 point bets,
+including the -.025 lower range endpoints, underestimated the improvements.
+G6 remains ahead of G3 by .01592876, close to the original v1 gap .01532396.
+v2 therefore does not close the G-setting difference. v2 G3 is ahead of
+v1 G6 by .01325320, but uses 25.1% more sparse storage than that comparator.
+
+This establishes the benefit of the whole v2 intervention, which combines
+n-gram encoding and 2.5x same-G sparse parameters. It is not an iso-storage
+causal estimate of n-gram encoding alone. Dense-active budgets remain at
++2192/+2240 versus clean Loom. Startup .644/.611 step/s matches the
+.640/.615 speed bets; historical parent timing is not a same-lease pairing.
+The G3 leading forward FLOP overhead is .284%; the inherited runtime doc's
+.244% was an arithmetic typo, corrected in the ledger without changing runtime.
+
+Final checkpoint 13500/root cursors, seed 9876, B128 and two infeed hosts,
+local TB sync and eligible-region node/queue teardown are verified.
+Each RUN has two preemptions and three fully timestamped READY leases;
+assignments move UE5a -> UC1a. The 03:14 UTC reclaim is correlated with
+other DME RUNs. Full UTC leases: `wave2-launch/v2-final-leases.txt` under
+the task diagnostic root. READY time includes installation/restore overhead.
+The completed v2 G3 resources were released independently before G6 finished;
+no worker was retained and the two live v2 ungated RUNs were untouched.
+Final native JSON, figure provenance, delivery receipts and closeout proofs
+are under `/data0/xd/bam_diagnostics/loom-medium-dme-20261207/wave2-launch/`.

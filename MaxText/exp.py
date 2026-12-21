@@ -23939,6 +23939,38 @@ class LoomFormerMediumRoPEOverwriteSerialFFNM(LoomFormerMediumRoPEOverwrite):
     compare_runs = ['LoomFormerMediumRoPEOverwrite']
 
 
+class LoomFormerMediumRoPEOverwriteEmbedNorm(LoomFormerMediumRoPEOverwrite):
+    # ledger only: codex/loom-gc-ffnm, /home/xd/.codex/worktrees/loom-gc-ffnm/maxtext.
+    model_name = 'LoomFormerMediumRoPEOverwriteEmbedNorm'
+    loom_embed_write_divisor = None
+    loom_ffn_m_write_content_norm = False
+    compare_runs = ['LoomFormerMediumRoPEOverwrite']
+
+
+class LoomFormerMediumRoPEOverwriteEmbedAndFFNMNorm(LoomFormerMediumRoPEOverwrite):
+    # ledger only: codex/loom-gc-ffnm, /home/xd/.codex/worktrees/loom-gc-ffnm/maxtext.
+    model_name = 'LoomFormerMediumRoPEOverwriteEmbedAndFFNMNorm'
+    loom_embed_write_divisor = None
+    loom_ffn_m_write_content_norm = True
+    compare_runs = ['LoomFormerMediumRoPEOverwrite']
+
+
+class LoomFormerMediumRoPEOverwriteSerialFFNMEmbedNorm(LoomFormerMediumRoPEOverwriteSerialFFNM):
+    # ledger only: codex/loom-gc-ffnm, /home/xd/.codex/worktrees/loom-gc-ffnm/maxtext.
+    model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMEmbedNorm'
+    loom_embed_write_divisor = None
+    loom_ffn_m_write_content_norm = False
+    compare_runs = ['LoomFormerMediumRoPEOverwriteSerialFFNM']
+
+
+class LoomFormerMediumRoPEOverwriteSerialFFNMEmbedAndFFNMNorm(LoomFormerMediumRoPEOverwriteSerialFFNM):
+    # ledger only: codex/loom-gc-ffnm, /home/xd/.codex/worktrees/loom-gc-ffnm/maxtext.
+    model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMEmbedAndFFNMNorm'
+    loom_embed_write_divisor = None
+    loom_ffn_m_write_content_norm = True
+    compare_runs = ['LoomFormerMediumRoPEOverwriteSerialFFNM']
+
+
 class LoomFormerMediumGQA6(LoomFormerMediumRoPEOverwrite):
     """18Q/6KV, local O and attention writes follow Q. Other writers stay at 16."""
     # ledger only: codex/loom-medium-gqa, /home/xd/.codex/worktrees/loom-medium-dme/maxtext.

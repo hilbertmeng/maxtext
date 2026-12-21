@@ -568,3 +568,94 @@ Resetting IA³ and gains of all six late blocks to pretrained values
 still gave 1505/1530. The two-way effect implicates the local O read
 and output projection. The swaps span 200 steps, including adaptation
 after failure, so they cannot identify the first destabilizing gradient.
+
+## Interim review at 16,000 B + KL updates (2026-12-21 UTC)
+
+**Decision.** Reject the current recipe for a 2× compute-efficiency claim.
+Five of six students experienced widespread routing collapse. The only
+healthy student still pays a substantial quality and throughput penalty
+against full continuation. This experiment does not test scratch training.
+Its comparison to continued training also bundles the architecture change,
+freezing, objective and optimizer. It cannot identify a ceiling on Loom.
+
+### Stability and quality are separate failures
+
+| Student | Stage-2 start | Approximate failure onset | Observation |
+|---|---:|---:|---|
+| D | — | 660 | Paused at checkpoint 1055 |
+| E | — | 1390 | Extra 32-way top-2 routing failed early |
+| E + KL | — | 2680 | Later onset despite active router supervision |
+| A | — | 6470 | Passed one window at 6300, missed the next |
+| B | 5300 | 13310–13380 | Failed well into stage 2 |
+| B + KL | 5000 | None by 16000 | Stable on the same batches as the failure in B |
+
+The original ranking put D and E first. Both failed before the new 1024-wide
+writers. Serial writing after the MoE produced the only two transitions.
+B + KL crossed 300 steps sooner than B. At 13000 their final expert 21
+selection rates both measured 15.7%, while their weighted contribution RMS
+values differed by 51× (0.032 vs 1.63). Keep this diagnostic and the
+pre-MoE projection in layer 6. Selection frequency alone missed the onset.
+One seed per arm limits claims about failure probabilities. The paired
+B + KL checkpoints at 13200 and 13400 are in `br-health/` beside
+`b-instability/` in the diagnostics bucket. Both passed the cursor check.
+
+The original 0.02 CE-gap trigger answered the narrow question of recovery
+relative to the frozen teacher. B demonstrated that passing three windows
+does not imply durability. B + KL trained with the teacher off from 5000.
+All subsequent teacher gaps in the training plots use the same-token
+reconstruction described above. The validation figures below use 1,024
+fixed sequences × 4,096 targets, measured separately on TPU in BF16.
+
+| Updates | B + KL CE | 1B continuation CE | Difference |
+|---:|---:|---:|---:|
+| 2000 | 1.62525 | 1.42260 | +0.20265 |
+| 4000 | 1.55091 | 1.41789 | +0.13302 |
+| 6000 | 1.52106 | 1.41003 | +0.11103 |
+| 8000 | 1.49940 | 1.40285 | +0.09654 |
+| 10000 | 1.48272 | 1.39565 | +0.08706 |
+| 12000 | 1.47038 | 1.38986 | +0.08052 |
+| 14000 | 1.45888 | 1.38299 | +0.07589 |
+| 16000 | 1.44890 | 1.37506 | +0.07384 |
+
+At 16k the best student has used 4.194B targets and still trails the
+control at 0.524B. It trails frozen 3B by 0.0480. Full continuation crossed
+the frozen 3B anchor by 10k and reached 1.36144 by 20k. Using measured
+v5p-16 rates, B + KL takes approximately (5000/0.423 + 11000/0.570)
+seconds vs 16000/0.638, or 1.24× as much active-device time. This
+estimate excludes restarts, compilation and evaluation. A true FLOP
+comparison also requires accounting for the online teacher and backward
+passes. The same-architecture control is already ahead on the target
+distribution with less work. A matched frozen 3B CE cannot demonstrate
+an architectural gain.
+
+Local review files are under
+`/data0/xd/bam_diagnostics/loom-granite/train/review-1221-0117/`.
+Run `python review.py` there to read validation.csv and the paired
+reference, render granite-review-16000-1221.png and write forecast.json.
+For B + KL fit CE to the log of cumulative normalized LR raised per step
+to powers 0, ½ and 1, using the six evaluations from 6k to 16k. Conditional
+on stability, these sensitivity scenarios give final CE 1.385, 1.405,
+1.418. They are not prediction intervals. The step-only model trained
+through 12k predicted 14k and 16k within 0.0004, but the LR tail lies
+outside that test. None beats the existing 20k continuation result.
+
+### Proposed tests, pending a separate decision
+
+1. Replay B from the 13200 checkpoint including optimizer and cursor,
+   unchanged through at least 13400. Confirm that the failure reproduces
+   before interpreting a treatment. Rerun identical batches with an
+   intervention only on the first six blocks' local O contribution to the
+   first-position direction. Compare with a matched random direction.
+   The aim is prevention before amplification. Reject a treatment that
+   merely suppresses expert 21 or reduces outliers while damaging CE.
+   Recheck on another failure window and seed before scaling.
+2. Separate the adaptation bottleneck from the architecture. Continue
+   pretrained MHA under the same trainable subset, schedule, batches and
+   stage-2 IA³ rules. Compare with B + KL and full continuation. If the
+   restricted MHA tracks full continuation while the healthy student
+   trails both, prioritize the attention replacement and its recovery
+   cost. If the restriction accounts for most of the gap, test a wider
+   adaptation subspace before changing the writer again.
+3. Retain the best stable B + KL trajectory and full continuation in new
+   comparisons. Report same-step and same-active-device-time CE and an
+   independent out-of-domain check before moving to a larger backbone.

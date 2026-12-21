@@ -691,3 +691,35 @@ E + KL trailed E by 0.0492 at 15,100. All four selected final expert
 21 on about 99.8% of tokens. At 22,000 updates B + KL validation CE
 was 1.42180 against 1.35440 for continuation. Its final expert 21
 selection rate was 16.4% with weighted update RMS 0.0335.
+
+## Stage 2 router audit
+
+On the original student runs, stage 2 drops logit KL, feature alignment
+and main router KL. It optimizes CE + 0.001 × global MoE load balance.
+A balanced top-8 model has a weighted term of 0.008. Reported CE excludes
+that term. Primary router matrices are stop-gradient and receive zero
+optimizer updates. Load balance can still update the inputs to the router.
+Router-M exists only for D and E. The full continuation trains its primary
+routers.
+
+B + KL at checkpoints 27800 and 29800 had zero absolute difference from
+pretraining on every primary router entry. For a layer with RMSNorm
+gain g and primary router W, measure relative Frobenius change in
+diag(g) W after removing the row means across experts. This ignores
+BF16 rounding and removes a common logit offset. Pooled over the first
+23 layers, B + KL at 29800 changed 0.882%, full continuation at 36400
+changed 17.806%. Layer 24 changed 0.239% and 16.754% respectively.
+These snapshots differ in update count and trainable parameters.
+The statistic does not measure top-8 changes on a fixed distribution,
+or the CE contribution of training W. Local evidence is in
+`train/er-instability/{check_ue.py,centered.py,adapter-BKL27800.log,centered-BKL29800.log,centered-CPT36400.log}`.
+
+An exact fork at the first stage-2 update requires state.step 5000.
+Regular checkpoint 5000 instead has state.step 5001. Checkpoint 4800
+requires 199 additional stage-1 updates. Soft-deleted object inventories
+in the UC1 bucket were recorded on tpu-ag at
+`logs/granite-1220/router-replay-readonly/`. These inventories alone do
+not validate a restored checkpoint. A controlled fork must preserve the
+existing Adam states and schedule, initializing moments for the new
+router group only. Compare at the same steps before interpreting a
+change in held-out CE. No changes to either active run.

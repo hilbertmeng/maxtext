@@ -827,3 +827,40 @@ The 6000 and 8000 snapshots are in the diagnostics bucket under
 parent remains paused. The next comparison with higher discriminating
 power is MHA with the student's trainable subset and schedule, retaining
 both full continuation and B + KL as controls.
+
+## Pretrained attention with IA³ from update zero (2026-12-21)
+
+Question: how much of the deficit to full continuation remains if the model
+keeps all original pretrained attention and starts directly in stage 2?
+Run `Granite31MHAIA3Stage2At10k` on
+`xd-v5p-16-granite-mha-ia3-1221-maxtext` in us-east5-a, backup
+us-central1-a. UE5a handled the last long stints in this family and the
+router fork with no preemption. Worktree `/home/xd/.codex/worktrees/loom-granite/maxtext`
+on `codex/loom-granite`, runtime `1a0765a913f5af85cff1394bd4a3e538b4d701a9`.
+The original-attention path comes from Granite31Base10B at 0352fa2,
+retained in 4f67a6b. Reviewed main c5329991 since 219bb322. No missing
+fixes in training, checkpoints, summaries, optimizer, AOT or runtime
+defaults. Verified rotating TB at 500 steps with begin_step. Both the
+native and compiled training paths use the same optimizer factory.
+
+Start from the exact Granite 3.1 1B Base checkpoint. Keep original
+16Q/8KV inclusive-causal GQA and the pretrained QK scale. No M state,
+Loom attention, teacher or distillation. Train all Q/K/V/O weights
+at 0.15× the 3e-4 student schedule (peak 4.5e-5 as in full continuation,
+AdamW decay 0.1). Keep IA³ at 1× and RMS gains at 0.15×, both with
+a 100-update ramp, no decay. The global warmup is 381 updates, followed
+by the original 38,147-update cosine schedule. Stop after 10,000 updates
+of 64 × 4096 = 2,621,440,000 targets. CE + 0.001 × main load balance.
+The router, expert matrices and tied embedding are frozen. Trainable
+QKVO 75,497,472, IA³ 393,216, norms 50,176, total 75,940,864.
+Only IA³ adds parameters (+0.375 × 1024²). No KV cache change.
+
+Prediction before launch: 10k validation CE 1.425 (1.415–1.440),
+0.71 steps/s (0.68–0.74), no collapse. Primary equal-token benchmarks
+are full continuation 1.39565 and frozen-router B + KL 1.48272. Predicted
+gaps +0.02935 and −0.05772. Secondary controls B (1.48530) and B + KL
+with 0.1× stage-2 router (1.48387). Static anchors 1B 1.510206 and 3B
+1.400891 in HF FP32, frozen 1B about 1.51080 in TPU BF16. The difference
+to full continuation includes IA³ and its optimizer. The comparison with
+B + KL bundles initialization, architecture, attention LR and the time
+spent on recovery. Neither difference isolates a single causal effect.

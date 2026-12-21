@@ -25072,6 +25072,7 @@ class LoomFormerXL(LoomArchitecture, SplashTunedBlocks1024, TrainXL, Llama2XLPro
 
 class LoomFormerXLRoPEOverwriteSerialFFNMEmbedNorm(LoomFormerXL):
     """Serial FFN_m at XL with RMS-normalized embedding write values."""
+    # code_commit: 7cc5355; v5p-32 us-central1-a, 0.565 step/s at step 24.
     model_name = 'LoomFormerXLRoPEOverwriteSerialFFNMEmbedNorm'
     rope_overwrite = True
     loom_serial_ffn_m = True

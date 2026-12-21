@@ -24375,6 +24375,9 @@ class LoomGranite31E10B(LoomGranite31D10B):
 class LoomGranite31BRouterKL10B(LoomGranite31B10B):
     """Distill the full main router at T=1, fading with the layer feature loss."""
     # code_commit: a105cff; xd-v5p-16-granite-br-1220-maxtext UE5a, 0.423 step/s, ~0.6% below parent.
+    # Paused 29995, P2, UE5a -> UC1a -> UE5a. Provisional vs B: -0.098 at 600,
+    # near parity at 13k, -0.661 at 22.9k after B failed. vs Base +0.586 -> +0.059
+    # at 29.9k. Stage 2 at 5k, ~0.570 steps/s. TPU retained for 0.1x router fork.
     model_name = "LoomGranite31BRouterKL10B"
     granite_router_kl = 1.0
 
@@ -24388,3 +24391,15 @@ class LoomGranite31ERouterKL10B(LoomGranite31E10B):
     # ~0.363 steps/s, within 1% of E.
     model_name = "LoomGranite31ERouterKL10B"
     granite_router_kl = 1.0
+
+
+class LoomGranite31BRouterKLUnfreeze01x10B(LoomGranite31BRouterKL10B):
+    """Ledger only. Replay step 4801, then train the main routers from stage 2."""
+    # code_commit: 4f67a6b on codex/loom-granite, xd-v5p-16-granite-br-1220-maxtext.
+    # UE5a ~0.423 steps/s during replay, matching B + KL.
+    model_name = "LoomGranite31BRouterKLUnfreeze01x10B"
+    granite_router_lr_scale = 0.1
+    granite_router_fork_checkpoint = 4800
+    steps = 10000
+    learning_rate_schedule_steps = 38147
+    force_final_checkpoint = True

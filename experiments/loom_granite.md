@@ -723,3 +723,38 @@ not validate a restored checkpoint. A controlled fork must preserve the
 existing Adam states and schedule, initializing moments for the new
 router group only. Compare at the same steps before interpreting a
 change in held-out CE. No changes to either active run.
+
+## B + KL router fork, 2026-12-21 UTC
+
+User paused LoomGranite31BRouterKL10B at checkpoint 29995, 29,996 updates
+(cursor 58 × 512 + 300), before the 30k evaluation. Last validation at
+28k was 1.401327 vs frozen 3B 1.400891 and continued 1B 1.337779.
+Its final native training gap was +0.05887 vs continuation at 29,900
+and −0.66128 vs B at 22,900 after B failed. No collapse before pause.
+Two preemptions, UE5a → UC1a → UE5a, then a retained v5p-16 for the fork.
+The original parent has no trainable primary router. Keep it as the
+direct control.
+
+New RUN `LoomGranite31BRouterKLUnfreeze01x10B`, `codex/loom-granite`
+in `/home/xd/.codex/worktrees/loom-granite/maxtext`,
+runtime `4f67a6b60b81b88aaa8e1389fb751b25688708ad`. Verified no missing
+post-219bb322 fixes in the training, checkpoint, config or AOT entrypoints.
+Reused `xd-v5p-16-granite-br-1220-maxtext` on us-east5-a after both old
+workers exited. Source checkpoint 4800 was restored from its UC1 soft
+delete inventory (latest generation of each file) and copied with verified
+sizes to `gs://newproject-1-data-xm4d5/diagnostics/loom-granite-1220/b-router-replay/4800/`.
+The fork starts at state.step 4801, 9 × 512 + 193 batches. The saved
+recovery count is 2/3 with one batch already accumulated in the next
+window. The loader restores the original optimizer partition only at
+checkpoint 4800. It adds zeroed router Adam moments and copies the global
+clocks without sharing donated buffers. Later checkpoints already carry
+the extended state. All original hyperparameters apply except the main
+router gets delayed Adam at 0.1× LR, with 100-step ramp and no decay.
+There is no stage-2 router KL. The 10,000-update review endpoint keeps
+the 38,147-step LR schedule and forces a final checkpoint. Incremental
+budget 5,199 updates. Same active parameter count, 786,432 newly trainable
+parameters, no inference cache change. Prediction at 10k: 0.003–0.010
+lower validation CE vs B + KL, speed loss <2%. Local artifacts under
+`/data0/xd/bam_diagnostics/loom-granite/train/router-01x/`. Verified AOT loading, first-step
+loss 1.583394 matched parent, ~0.423 steps/s through replay. The first
+five printed losses agreed, then small numerical differences appeared.

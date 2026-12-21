@@ -24409,3 +24409,22 @@ class LoomGranite31BRouterKLUnfreeze01x10B(LoomGranite31BRouterKL10B):
     steps = 10000
     learning_rate_schedule_steps = 38147
     force_final_checkpoint = True
+
+
+class Granite31MHAIA3Stage2At10k(Granite31Base10B):
+    """Pretrained attention, IA3 and RMS gains only, with stage 2 active from step zero."""
+    # Ledger only. code_commit: 1a0765a on codex/loom-granite.
+    # xd-v5p-16-granite-mha-ia3-1221-maxtext, UE5a 0.649 steps/s, +1.5% vs full CPT.
+    model_name = "Granite31MHAIA3Stage2At10k"
+    granite_arm = "mha_ia3"
+    steps = 10000
+    learning_rate_schedule_steps = 38147
+    force_final_checkpoint = True
+    learning_rate = 3e-4
+    granite_mha_lr_scale = 0.15  # Pretrained QKVO peak matches full continuation (4.5e-5).
+    granite_ia3_lr_scale = 1.0
+    granite_lr_scale = 0.15
+    granite_kl = 0.0
+    granite_beta = 0.0
+    granite_router_kl = 0.0
+    granite_router_lr_scale = 0.0

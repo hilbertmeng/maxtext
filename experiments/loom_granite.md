@@ -864,3 +864,10 @@ with 0.1× stage-2 router (1.48387). Static anchors 1B 1.510206 and 3B
 to full continuation includes IA³ and its optimizer. The comparison with
 B + KL bundles initialization, architecture, attention LR and the time
 spent on recovery. Neither difference isolates a single causal effect.
+
+Verified all 11 Granite regression tests and 5 summary-writer tests,
+matching full-size HF-weight CPU forward CE and a step-zero full validation
+CE of 1.5108010917901955, identical to the original CPT. Loaded the compiled
+v5p-16 executable, 0.6488 steps/s at updates indexed 10–14. The throughput
+prediction was high. Registry group `granite-mha-ia3-1221` tracks 2k
+milestones. Local artifacts under `/data0/xd/bam_diagnostics/loom-granite/train/mha-ia3-1221/`.

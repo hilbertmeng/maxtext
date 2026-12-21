@@ -23941,6 +23941,7 @@ class LoomFormerMediumRoPEOverwriteSerialFFNM(LoomFormerMediumRoPEOverwrite):
 
 class LoomFormerMediumRoPEOverwriteEmbedNorm(LoomFormerMediumRoPEOverwrite):
     # ledger only: codex/loom-gc-ffnm, /home/xd/.codex/worktrees/loom-gc-ffnm/maxtext.
+    # code_commit: 5c04204; UE5a xd-v5p-16-gcpg-1221-maxtext, steps 20-99 mean .72630 step/s.
     model_name = 'LoomFormerMediumRoPEOverwriteEmbedNorm'
     loom_embed_write_divisor = None
     loom_ffn_m_write_content_norm = False
@@ -23949,6 +23950,7 @@ class LoomFormerMediumRoPEOverwriteEmbedNorm(LoomFormerMediumRoPEOverwrite):
 
 class LoomFormerMediumRoPEOverwriteEmbedAndFFNMNorm(LoomFormerMediumRoPEOverwrite):
     # ledger only: codex/loom-gc-ffnm, /home/xd/.codex/worktrees/loom-gc-ffnm/maxtext.
+    # code_commit: 5c04204; UE5a xd-v5p-16-gcpc-1221-maxtext, steps 20-99 mean .72539 step/s.
     model_name = 'LoomFormerMediumRoPEOverwriteEmbedAndFFNMNorm'
     loom_embed_write_divisor = None
     loom_ffn_m_write_content_norm = True
@@ -23957,6 +23959,7 @@ class LoomFormerMediumRoPEOverwriteEmbedAndFFNMNorm(LoomFormerMediumRoPEOverwrit
 
 class LoomFormerMediumRoPEOverwriteSerialFFNMEmbedNorm(LoomFormerMediumRoPEOverwriteSerialFFNM):
     # ledger only: codex/loom-gc-ffnm, /home/xd/.codex/worktrees/loom-gc-ffnm/maxtext.
+    # code_commit: 5c04204; UE5a xd-v5p-16-gcsg-1221-maxtext, steps 20-99 mean .72116 step/s.
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMEmbedNorm'
     loom_embed_write_divisor = None
     loom_ffn_m_write_content_norm = False
@@ -23965,6 +23968,7 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMEmbedNorm(LoomFormerMediumRoPEOverw
 
 class LoomFormerMediumRoPEOverwriteSerialFFNMEmbedAndFFNMNorm(LoomFormerMediumRoPEOverwriteSerialFFNM):
     # ledger only: codex/loom-gc-ffnm, /home/xd/.codex/worktrees/loom-gc-ffnm/maxtext.
+    # code_commit: 5c04204; UE5a xd-v5p-16-gcsc-1221-maxtext, steps 20-99 mean .71694 step/s.
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMEmbedAndFFNMNorm'
     loom_embed_write_divisor = None
     loom_ffn_m_write_content_norm = True

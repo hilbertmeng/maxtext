@@ -24260,6 +24260,9 @@ class Granite31Base10B(LoomArchitecture, SplashTunedBlocks1024, Llama2Medium):
 class LoomGranite31A10B(Granite31Base10B):
     """Parallel new SwiGLU M writer. Shared student settings for A/B/D/E."""
     # code_commit: 0352fa2; xd-v5p-16-granite-a-1220-maxtext, UE5a v5p-16, startup 0.428 step/s !? below prediction.
+    # Paused 18650, P3, UE5a -> UC1a -> UE5a, released. Provisional vs continuing Base:
+    # +0.701 at 600 to +0.140 at 6k, then routing collapsed near 6470. +0.627 at 18.6k.
+    # Stage 1 ~0.427 steps/s, 33% below Base. No stage 2.
     model_name = "LoomGranite31A10B"
     granite_arm = "A"
     # Replace QKVO in every layer. No teacher residual. Final layer only reads M.
@@ -24305,6 +24308,10 @@ class LoomGranite31A10B(Granite31Base10B):
 class LoomGranite31B10B(LoomGranite31A10B):
     """Serial new SwiGLU M writer after MoE, reusing the pretrained post-attention RMS scale."""
     # code_commit: 0352fa2; xd-v5p-16-granite-b-1220-maxtext, UE5a v5p-16, startup 0.426 step/s !? below prediction.
+    # Paused 22964, P3, UE5a -> UC1a -> UE5a, released. Provisional vs Base:
+    # +0.684 at 600 to +0.082 at 13k, collapse near 13.35k, then +0.723 at 22.9k.
+    # vs A -0.026 at 6k to +0.182 at 18.6k after both failed. At 5300 speed rose
+    # from ~0.424 (within 1% of A) to ~0.569 steps/s, 11% below Base.
     model_name = "LoomGranite31B10B"
     granite_arm = "B"
 
@@ -24322,6 +24329,9 @@ class LoomGranite31D10B(LoomGranite31A10B):
 class LoomGranite31E10B(LoomGranite31D10B):
     """Independent 32-choose-2 for M. Shared expert IDs allowed, separate IA3."""
     # code_commit: 0352fa2; xd-v5p-16-granite-e-1220-maxtext, UE5a v5p-16, startup 0.365 step/s !? below prediction.
+    # Paused 15834, P3, UE5a -> UC1a -> UE5a, released. Provisional vs Base:
+    # +0.818 at 600 to +0.419 at 1200, collapse near 1390, +0.868 at 15.8k.
+    # vs D +0.054 at 600 to -1.407 at 1k after D failed. ~0.364 steps/s, 8% below D.
     model_name = "LoomGranite31E10B"
     granite_arm = "E"
 
@@ -24336,5 +24346,9 @@ class LoomGranite31BRouterKL10B(LoomGranite31B10B):
 class LoomGranite31ERouterKL10B(LoomGranite31E10B):
     """Same auxiliary main-router KL as B. The independent M router has no alignment target."""
     # code_commit: a105cff; xd-v5p-16-granite-er-1220-maxtext UE5a, 0.363 step/s, ~0.6% below parent.
+    # Paused 15160, P2, UE5a -> UC1a -> UE5a, released. Provisional vs E:
+    # -0.109 at 600, then E failed first. After own collapse near 2680 the lead
+    # reversed to +0.121 at 6k and +0.049 at 15.1k. vs Base +0.709 -> +0.925.
+    # ~0.363 steps/s, within 1% of E.
     model_name = "LoomGranite31ERouterKL10B"
     granite_router_kl = 1.0

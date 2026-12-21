@@ -659,3 +659,35 @@ outside that test. None beats the existing 20k continuation result.
 3. Retain the best stable B + KL trajectory and full continuation in new
    comparisons. Report same-step and same-active-device-time CE and an
    independent out-of-domain check before moving to a larger backbone.
+
+## User pause of four students on 2026-12-21
+
+All four below are paused and restartable. Only LoomGranite31BRouterKL10B
+and Granite31Base10B continue. D remains paused at 1055. The router group
+now tracks both survivors using the 2,000-step stage-2 evaluation cadence
+from 22,000. No teacher runs beyond the paused windows. Do not extend
+the paired training CE curves by carrying forward the logged gap.
+All paused RUN checkpoints use
+`gs://newproject-1-llm_projects_us-east5/log/<RUN>/checkpoints/<checkpoint>/`.
+Verified commit markers, cursors, worker exits and deletion of nodes and
+queues. Local TensorBoard sync succeeded. Per-RUN lease JSON, native
+loss reports, release logs and cursors are in
+`/data0/xd/bam_diagnostics/loom-granite/train/pause-1221-0411/`.
+All used v5p-16, UE5a → UC1a → UE5a. Exact assignment and READY
+intervals are in `tpu_region_preemption_history.md`.
+
+| RUN | Checkpoint | Completed updates | Data cursor | Preemptions |
+|---|---:|---:|---|---:|
+| `LoomGranite31A10B` | 18650 | 18651 | 36 × 512 + 219 | 3 |
+| `LoomGranite31B10B` | 22964 | 22965 | 44 × 512 + 437 | 3 |
+| `LoomGranite31E10B` | 15834 | 15835 | 30 × 512 + 475 | 3 |
+| `LoomGranite31ERouterKL10B` | 15160 | 15161 | 29 × 512 + 313 | 2 |
+
+Final provisional native training CE gaps vs continuing Base are
++0.6273 for A at 18,600, +0.7227 for B at 22,900, +0.8685 for E at
+15,800 and +0.9247 for E + KL at 15,100. B trailed A by 0.1821 at
+18,600. E led D by 1.4069 at 1,000 because D had already failed.
+E + KL trailed E by 0.0492 at 15,100. All four selected final expert
+21 on about 99.8% of tokens. At 22,000 updates B + KL validation CE
+was 1.42180 against 1.35440 for continuation. Its final expert 21
+selection rate was 16.4% with weighted update RMS 0.0335.

@@ -32,6 +32,18 @@ active leases are censored, and manual migration releases are not preemptions.
 | RUN | TPU | Zone | Start UTC | End UTC | End reason | Passive candidates |
 |---|---|---|---|---|---|---|
 | `LoomGranite31D10B` | v5p-16 (`xd-v5p-16-granite-d-1220-maxtext`) | `us-east5-a` | 2026-12-20 14:34:47 | 2026-12-20 16:30:06 | user pause at 1055, CP and cursor verified, release confirmed 16:33:45 | us-central1-a passive, no active switch |
+| `LoomGranite31A10B` | v5p-16 (`xd-v5p-16-granite-a-1220-maxtext`) | `us-east5-a` | 2026-12-20 14:34:59 | 2026-12-20 16:58:31 | resource switch after preemption | UC1a backup |
+| `LoomGranite31A10B` | v5p-16 (`xd-v5p-16-granite-a-1220-maxtext`) | `us-central1-a` | 2026-12-20 16:58:31 | 2026-12-20 21:30:49 | resource switch after preemption | UE5a primary, UC1a selected |
+| `LoomGranite31A10B` | v5p-16 (`xd-v5p-16-granite-a-1220-maxtext`) | `us-east5-a` | 2026-12-20 21:30:49 | 2026-12-21 04:11:51 | user pause at 18650, cursor verified, released | UC1a backup |
+| `LoomGranite31B10B` | v5p-16 (`xd-v5p-16-granite-b-1220-maxtext`) | `us-east5-a` | 2026-12-20 14:34:47 | 2026-12-20 16:58:58 | resource switch after preemption | UC1a backup |
+| `LoomGranite31B10B` | v5p-16 (`xd-v5p-16-granite-b-1220-maxtext`) | `us-central1-a` | 2026-12-20 16:58:58 | 2026-12-20 21:31:15 | resource switch after preemption | UE5a primary, UC1a selected |
+| `LoomGranite31B10B` | v5p-16 (`xd-v5p-16-granite-b-1220-maxtext`) | `us-east5-a` | 2026-12-20 21:31:15 | 2026-12-21 04:11:51 | user pause at 22964, cursor verified, released | UC1a backup |
+| `LoomGranite31E10B` | v5p-16 (`xd-v5p-16-granite-e-1220-maxtext`) | `us-east5-a` | 2026-12-20 14:34:47 | 2026-12-20 16:59:03 | resource switch after preemption | UC1a backup |
+| `LoomGranite31E10B` | v5p-16 (`xd-v5p-16-granite-e-1220-maxtext`) | `us-central1-a` | 2026-12-20 16:59:03 | 2026-12-20 21:31:07 | resource switch after preemption | UE5a primary, UC1a selected |
+| `LoomGranite31E10B` | v5p-16 (`xd-v5p-16-granite-e-1220-maxtext`) | `us-east5-a` | 2026-12-20 21:31:07 | 2026-12-21 04:11:51 | user pause at 15834, cursor verified, released | UC1a backup |
+| `LoomGranite31ERouterKL10B` | v5p-16 (`xd-v5p-16-granite-er-1220-maxtext`) | `us-east5-a` | 2026-12-20 15:47:30 | 2026-12-20 16:58:57 | resource switch after preemption | UC1a backup |
+| `LoomGranite31ERouterKL10B` | v5p-16 (`xd-v5p-16-granite-er-1220-maxtext`) | `us-central1-a` | 2026-12-20 16:58:57 | 2026-12-20 21:31:35 | resource switch after preemption | UE5a primary, UC1a selected |
+| `LoomGranite31ERouterKL10B` | v5p-16 (`xd-v5p-16-granite-er-1220-maxtext`) | `us-east5-a` | 2026-12-20 21:31:35 | 2026-12-21 04:11:52 | user pause at 15160, cursor verified, released | UC1a backup |
 | `LoomFormerMediumDMEv2U8N8G3NoWriteGateFast` | v5p-16 (`xd-v5p-16-dmev2ng-g3-1209-maxtext`) | `us-east5-a` | 2026-12-09 06:03:27 | 2026-12-09 09:34:34 | resource_switch | UE5a primary; UC1a/EW4b backups; bounded standby timeline below |
 | `LoomFormerMediumDMEv2U8N8G3NoWriteGateFast` | v5p-16 (`xd-v5p-16-dmev2ng-g3-1209-maxtext`) | `us-central1-a` | 2026-12-09 09:34:34 | 2026-12-09 23:58:14 | resource_switch | UE5a primary; UC1a/EW4b backups; bounded standby timeline below |
 | `LoomFormerMediumDMEv2U8N8G3NoWriteGateFast` | v5p-16 (`xd-v5p-16-dmev2ng-g3-1209-maxtext`) | `europe-west4-b` | 2026-12-09 23:58:14 | 2026-12-10 03:56:45 | resource_switch | UE5a primary; UC1a/EW4b backups; bounded standby timeline below |
@@ -3110,6 +3122,21 @@ active leases are censored, and manual migration releases are not preemptions.
 | `LoomFormerMediumRoPEOverwriteSerialFFNM` | 4 | `us-central1-a` | 2026-12-20 16:59:23 | 2026-12-20 21:04:03 | 4h04m40s | completed 13,500, teardown verified |
 | `LoomGranite31D10B` | 1 | `us-east5-a` | 2026-12-20 15:04:22 | 2026-12-20 15:30:00 | 0:25:38 | preempted, shared regional event |
 | `LoomGranite31D10B` | 2 | `us-east5-a` | 2026-12-20 15:44:44 | 2026-12-20 16:30:06 | 0:45:22 | user pause, released |
+| `LoomGranite31B10B` | 1 | `us-east5-a` | 2026-12-20 15:03:59 | 2026-12-20 15:30:06 | 0:26:07 | preempted, shared regional event |
+| `LoomGranite31E10B` | 1 | `us-east5-a` | 2026-12-20 15:04:51 | 2026-12-20 15:30:08 | 0:25:17 | preempted, shared regional event |
+| `LoomGranite31A10B` | 1 | `us-east5-a` | 2026-12-20 15:04:35 | 2026-12-20 15:30:27 | 0:25:52 | preempted, shared regional event |
+| `LoomGranite31E10B` | 2 | `us-east5-a` | 2026-12-20 15:45:00 | 2026-12-20 16:42:29 | 0:57:29 | preempted, shared regional event |
+| `LoomGranite31B10B` | 2 | `us-east5-a` | 2026-12-20 15:42:37 | 2026-12-20 16:42:34 | 0:59:57 | preempted, shared regional event |
+| `LoomGranite31ERouterKL10B` | 1 | `us-east5-a` | 2026-12-20 15:51:45 | 2026-12-20 16:42:39 | 0:50:54 | preempted, shared regional event |
+| `LoomGranite31A10B` | 2 | `us-east5-a` | 2026-12-20 15:42:10 | 2026-12-20 16:42:40 | 1:00:30 | preempted, shared regional event |
+| `LoomGranite31B10B` | 3 | `us-central1-a` | 2026-12-20 16:59:01 | 2026-12-20 21:23:14 | 4:24:13 | preempted, shared regional event |
+| `LoomGranite31E10B` | 3 | `us-central1-a` | 2026-12-20 16:59:08 | 2026-12-20 21:24:18 | 4:25:10 | preempted, shared regional event |
+| `LoomGranite31ERouterKL10B` | 2 | `us-central1-a` | 2026-12-20 16:59:00 | 2026-12-20 21:24:18 | 4:25:18 | preempted, shared regional event |
+| `LoomGranite31A10B` | 3 | `us-central1-a` | 2026-12-20 16:58:35 | 2026-12-20 21:24:28 | 4:25:53 | preempted, shared regional event |
+| `LoomGranite31A10B` | 4 | `us-east5-a` | 2026-12-20 21:30:53 | 2026-12-21 04:11:51 | 6:40:58 | user pause, released |
+| `LoomGranite31B10B` | 4 | `us-east5-a` | 2026-12-20 21:31:18 | 2026-12-21 04:11:51 | 6:40:33 | user pause, released |
+| `LoomGranite31E10B` | 4 | `us-east5-a` | 2026-12-20 21:31:10 | 2026-12-21 04:11:51 | 6:40:41 | user pause, released |
+| `LoomGranite31ERouterKL10B` | 3 | `us-east5-a` | 2026-12-20 21:31:38 | 2026-12-21 04:11:52 | 6:40:14 | user pause, released |
 
 ### Medium depth-family MHA12 resource closeout (2026-11-13)
 

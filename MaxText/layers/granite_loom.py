@@ -289,12 +289,14 @@ class Decoder(nn.Module):
     return ce, kl, correct, teacher_ce, feat, lb, overlap, health
 
 
-def group(path, arm):
+def group(path, arm, train_router=False):
   if arm == 'base':
     return 'base'
   name = path[-1]
   if name.startswith('original_'):
     return 'teacher'
+  if train_router and name == 'router':
+    return 'main_router'
   if name in ('router', 'wi', 'wo', 'embedding'):
     return 'frozen'
   if name in ('alpha_x', 'alpha_m'):
@@ -304,9 +306,9 @@ def group(path, arm):
   return 'new'
 
 
-def labels(tree, arm):
+def labels(tree, arm, train_router=False):
   from flax.traverse_util import flatten_dict, unflatten_dict
-  return unflatten_dict({p: group(p, arm) for p in flatten_dict(tree)})
+  return unflatten_dict({p: group(p, arm, train_router) for p in flatten_dict(tree)})
 
 
 class Recovery(NamedTuple):
@@ -384,9 +386,12 @@ def optimizer(cfg, schedule, wd):
     masked = optax.conditionally_mask(inner, lambda t, recovery: ~recovery.active(t), forward_extra_args=True)
     return optax.chain(masked, optax.scale_by_learning_rate(schedule))
 
-  tx = optax.partition({'teacher': optax.set_to_zero(), 'frozen': optax.set_to_zero(),
-                        'new': adam(schedule), 'adapter': delayed(cfg.granite_ia3_lr_scale),
-                        'norm': delayed(cfg.granite_lr_scale)}, lambda tree: labels(tree, cfg.granite_arm))
+  transforms = {'teacher': optax.set_to_zero(), 'frozen': optax.set_to_zero(),
+                'new': adam(schedule), 'adapter': delayed(cfg.granite_ia3_lr_scale),
+                'norm': delayed(cfg.granite_lr_scale)}
+  if cfg.granite_router_lr_scale > 0:
+    transforms['main_router'] = delayed(cfg.granite_router_lr_scale)
+  tx = optax.partition(transforms, lambda tree: labels(tree, cfg.granite_arm, cfg.granite_router_lr_scale > 0))
 
   def init(params):
     return GraniteOptState(tx.init(params), Recovery.initial())
@@ -396,6 +401,31 @@ def optimizer(cfg, schedule, wd):
     return updates, GraniteOptState(inner, state.recovery)
 
   return optax.GradientTransformation(init, update)
+
+
+def router_parent_template(state):
+  """Restore the pre-fork partition, which had no Adam slots for main routers."""
+  groups = dict(state.opt_state.inner.inner_states)
+  del groups['main_router']
+  inner = state.opt_state.inner._replace(inner_states=groups)
+  return state.replace(opt_state=state.opt_state._replace(inner=inner))
+
+
+def add_router_slots(state, target):
+  """Preserve the two global clocks. Adam and ramp clocks start at unfreeze."""
+  if not bool(jax.device_get(state.opt_state.recovery.active(state.step))):
+    raise ValueError('Router fork requires a stage-1 checkpoint')
+  groups = dict(state.opt_state.inner.inner_states)
+  shape = target.opt_state.inner.inner_states['main_router']
+  zeros = jax.jit(lambda: jax.tree.map(lambda x: jnp.zeros(x.shape, x.dtype), shape),
+                  out_shardings=jax.tree.map(lambda x: x.sharding, shape))()
+  conditional, _ = zeros.inner_state
+  # Donated training state cannot share the same clock buffer across partitions.
+  old_conditional, global_schedule = groups['adapter'].inner_state
+  groups['main_router'] = zeros._replace(
+      inner_state=(conditional._replace(step=jnp.copy(old_conditional.step)), jax.tree.map(jnp.copy, global_schedule)))
+  inner = state.opt_state.inner._replace(inner_states=groups)
+  return state.replace(opt_state=state.opt_state._replace(inner=inner))
 
 
 def loss_fn(model, cfg, data, rng, params, step=0, is_train=True, recovery=None):
@@ -408,10 +438,10 @@ def loss_fn(model, cfg, data, rng, params, step=0, is_train=True, recovery=None)
     active, alpha, beta = jnp.asarray(False), jnp.float32(0.), jnp.float32(0.)
   if cfg.granite_arm != 'base':
     def freeze(path, value):
-      tag = group(tuple(k.key for k in path), cfg.granite_arm)
+      tag = group(tuple(k.key for k in path), cfg.granite_arm, cfg.granite_router_lr_scale > 0)
       if tag in ('teacher', 'frozen'):
         return lax.stop_gradient(value)
-      if tag in ('adapter', 'norm'):
+      if tag in ('adapter', 'norm', 'main_router'):
         return lax.cond(active, lax.stop_gradient, lambda x: x, value)
       return value
     params = jax.tree_util.tree_map_with_path(freeze, params)

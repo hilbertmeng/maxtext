@@ -24310,3 +24310,13 @@ class LoomGranite31ERouterKL10B(LoomGranite31E10B):
     """Same auxiliary main-router KL as B. The independent M router has no alignment target."""
     model_name = "LoomGranite31ERouterKL10B"
     granite_router_kl = 1.0
+
+
+class LoomGranite31BRouterKLUnfreeze01x10B(LoomGranite31BRouterKL10B):
+    """Replay checkpoint 4800, then train the main routers from stage 2."""
+    model_name = "LoomGranite31BRouterKLUnfreeze01x10B"
+    granite_router_lr_scale = 0.1
+    granite_router_fork_checkpoint = 4800
+    steps = 10000
+    learning_rate_schedule_steps = 38147
+    force_final_checkpoint = True

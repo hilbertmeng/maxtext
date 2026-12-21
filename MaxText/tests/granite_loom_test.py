@@ -130,6 +130,45 @@ class GraniteTest(unittest.TestCase):
       np.testing.assert_array_equal(actual['router'], 0.)
       self.assertGreater(float(jnp.max(jnp.abs(zeros['kernel']))), 0.)
 
+  def test_router_fork(self):
+    from flax.training.train_state import TrainState
+    from flax import serialization
+    with tempfile.TemporaryDirectory() as tmp:
+      (Path(tmp) / 'loom_merge_test').mkdir()
+      old = _init_cfg(tmp, ['exp_name=LoomGranite31BRouterKL10B', 'only_eval=True'])
+      params = {k:jnp.array([.5], jnp.float32) for k in ('router','wi','alpha_x','ln2','kernel')}
+      parent = g.optimizer(old, max_utils.create_learning_rate_schedule(old), train.get_wd_tree(old, params))
+      cfg = _init_cfg(tmp, ['exp_name=LoomGranite31BRouterKLUnfreeze01x10B', 'only_eval=True'])
+      self.assertEqual(cfg.learning_rate_schedule_steps, 38147)
+      self.assertEqual(cfg.granite_router_lr_scale, .1)
+      schedule = max_utils.create_learning_rate_schedule(cfg)
+      child = g.optimizer(cfg, schedule, train.get_wd_tree(cfg, params))
+      def setup(tx):
+        return TrainState.create(apply_fn=None, params=params, tx=tx)
+      state = setup(parent)
+      grads = jax.tree.map(jnp.ones_like, params)
+      def update(state, _):
+        return state.apply_gradients(grads=grads), None
+      state = jax.lax.scan(update, state, None, length=4801)[0]
+      rec = state.opt_state.recovery._replace(switch_step=jnp.int32(5000))
+      state = state.replace(opt_state=state.opt_state._replace(recovery=rec))
+      target = jax.eval_shape(lambda: setup(child))
+      restored = serialization.from_state_dict(g.router_parent_template(target), serialization.to_state_dict(state))
+      fork = g.add_router_slots(restored, target)
+      def advance(s):
+        return jax.lax.scan(update, s, None, length=199)[0]
+      fork = jax.jit(advance, donate_argnums=0)(jax.tree.map(jnp.copy, fork))
+      control = advance(state)
+      for k in params:
+        np.testing.assert_array_equal(fork.params[k], control.params[k])
+      for i in (0,1):
+        delta, _ = child.update(jax.tree.map(lambda g:g*i, grads), fork.opt_state, fork.params)
+        np.testing.assert_allclose(delta['router'], -i*schedule(5000)*.1/100, rtol=2e-5)
+        np.testing.assert_array_equal(delta['wi'], 0.)
+      trained = advance(fork)
+      self.assertNotEqual(float(trained.params['router'][0]), .5)
+      np.testing.assert_array_equal(trained.params['wi'], .5)
+
   def test_recovery_resume_and_relapse(self):
     from flax import serialization
     from types import SimpleNamespace
@@ -163,16 +202,19 @@ class GraniteTest(unittest.TestCase):
   def test_transition(self):
     with tempfile.TemporaryDirectory() as path:
       os.mkdir(path+'/loom_merge_test')
-      for arm in os.environ.get('GRANITE_ARMS', 'DEABXbe'):
+      for arm in os.environ.get('GRANITE_ARMS', 'DEABXbeu'):
         with self.subTest(arm=arm):
           self.transition(path, arm)
 
   def transition(self, path, arm):
     use_kl = arm.islower()
-    arm = arm.upper()
+    unfreeze = arm == 'u'
+    arm = 'B' if unfreeze else arm.upper()
     name = 'Granite31Base10B' if arm == 'X' else f"LoomGranite31{arm}{'RouterKL' if use_kl else ''}10B"
 
-    cfg = _init_cfg(path, ['exp_name='+name, 'base_emb_dim=64', 'base_num_query_heads=4',
+    if unfreeze:
+      name = 'LoomGranite31BRouterKLUnfreeze01x10B'
+    cfg = _init_cfg(path, ['exp_name='+name, 'granite_router_fork_checkpoint=-1', 'base_emb_dim=64', 'base_num_query_heads=4',
         'base_num_kv_heads=2', 'base_mlp_dim=32', 'head_dim=16', 'base_num_decoder_layers=3',
         'num_experts=8', 'num_experts_per_tok=4', 'loom_d_r=16', 'loom_d_k=8', 'loom_rope_dim=4',
         'loom_ffn_m_dim=32', 'max_target_length=64', 'vocab_size=256', 'per_device_batch_size=1',
@@ -205,7 +247,8 @@ class GraniteTest(unittest.TestCase):
       if arm == 'X':
         self.assertIn('wi', changed)
       else:
-        self.assertFalse(changed & {'wi','wo','router','embedding','original_q'})
+        self.assertFalse(changed & {'wi','wo','embedding','original_q'})
+        self.assertEqual('router' in changed, unfreeze and bool(i))
         self.assertIn('c_vo', changed)
         self.assertEqual('ln1' in changed, bool(i))
         self.assertEqual('alpha_x' in changed, bool(i))

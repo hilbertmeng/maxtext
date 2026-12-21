@@ -819,6 +819,16 @@ def setup_initial_state(
       model, tx, config, rng, mesh, is_training
   )
 
+  restore_template = unboxed_abstract_state
+  fork_step = getattr(config, "granite_router_fork_checkpoint", -1)
+  if is_training and fork_step >= 0:
+    from layers import granite_loom
+    checkpoint_step = data_iterator.meta_dict.get("checkpoint_step")
+    if checkpoint_step is None or int(checkpoint_step) < fork_step:
+      raise ValueError("Granite router fork requires a seeded checkpoint")
+    if int(checkpoint_step) == fork_step:
+      restore_template = granite_loom.router_parent_template(unboxed_abstract_state)
+
   # Initialization
   with nn_partitioning.axis_rules(config.logical_axis_rules):
     restored, raw_params = checkpointing.load_state_if_possible(
@@ -826,7 +836,7 @@ def setup_initial_state(
         data_iterator,
         config.load_parameters_path,
         config.load_full_state_path,
-        unboxed_abstract_state,
+        restore_template,
         config.enable_single_replica_ckpt_restoring,
         config.dataset_type,
         config=config, # lsp
@@ -845,6 +855,11 @@ def setup_initial_state(
         if "iter" in restored and restored["iter"] is not None:
           data_iterator.local_iterator = restored["iter"]
         state = restored["items"]
+        if restore_template is not unboxed_abstract_state:
+          if int(jax.device_get(state.step)) != fork_step + 1:
+            raise ValueError("Unexpected Granite parent step")
+          state = granite_loom.add_router_slots(state, unboxed_abstract_state)
+          max_logging.log(f"Restored Granite state at {fork_step + 1} with fresh main router Adam slots")
     else:
       init_state_partial = functools.partial(init_initial_state, model, tx, config, is_training)
       init_state_partial.__name__ = "initialize_state"

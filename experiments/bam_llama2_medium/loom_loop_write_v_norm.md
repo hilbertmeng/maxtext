@@ -141,3 +141,30 @@ variant could narrow FFNRotate's gap.
 
 The experiment reuses the retained `v5p-16` in us-east5-a, with us-central1-a
 as the fallback zone and the existing regional TruePile4096 replicas.
+
+## A2 local vector FFN block roll
+
+`LoomFormerMediumP5M8x3C5WriteVNormA2` directly derives from WriteVNorm.
+It uses the standard kernel roles and rolls the assembled SwiGLU activation
+before `wo`, only in the eight repeated vector FFNs. The configured shifts
+are 0, 17, and 37 blocks. On v5p-16 the FFN feature-shard count is one, so
+the 2,312 channels contain 18 full 128-channel blocks and an untouched
+eight-channel tail. The effective shifts are 0, 17, and 1 blocks. The
+sharding constraint preserves the resolved batch and sequence partitioning.
+On a feature-sharded mesh it keeps each shard's full blocks and tail local.
+
+The trial uses 432,113,060 parameters and the same 15,600-step schedule,
+seed, TruePile4096 data and 524,288 tokens per step as WriteVNorm. Compare
+matched steps with trailing-1,000 loss and raw gradient norm. Before launch,
+the estimate is 0.397 step/s (within about 2% of WriteVNorm) and a small late
+loss gap near +0.001 (plausible -0.005 to +0.008). The shift can diversify
+which hidden channels feed a down-projection row across passes, with the
+tradeoff of reusing a row on less correlated inputs.
+
+- Runtime worktree `.auto-agent/worktrees/loomformer-medium-loop`, branch
+  `mqy/loomformer-medium-loop`. The audit at `origin/refactor-bam` `5ca40001`
+  found no new training infrastructure changes since the prior Loop audit.
+- Independent spot TPU `xd-v5p-16-loom-write-vnorm-a2-1221-maxtext`,
+  us-east5-a primary and us-central1-a fallback.
+- Verify exact parameter initialization, recorded health metrics, and separate
+  forward/reverse optimized HLO for the block roll on a feature-sharded mesh.

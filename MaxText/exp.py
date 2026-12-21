@@ -24441,6 +24441,13 @@ class LoomFormerMediumP5M8x3C5WriteVNorm(LoomFormerMediumP5M8x3C5):
     compare_runs = ['LoomFormerMediumP5M8x3C5']
 
 
+class LoomFormerMediumP5M8x3C5WriteVNormA2(LoomFormerMediumP5M8x3C5WriteVNorm):
+    """Roll local 128-channel blocks before the middle vector FFN output projection."""
+    model_name = 'LoomFormerMediumP5M8x3C5WriteVNormA2'
+    loom_loop_ffn_x_block_shifts = [0, 17, 37]
+    compare_runs = ['LoomFormerMediumP5M8x3C5WriteVNorm']
+
+
 class LoomFormerMediumP5M8x3C5WriteVNormFFNRotate(LoomFormerMediumP5M8x3C5WriteVNorm):
     """Rotate the three shared vector SwiGLU kernels across the middle passes."""
     # code_commit: 7e376d3; UC1a v5p-16, startup 0.398 step/s.

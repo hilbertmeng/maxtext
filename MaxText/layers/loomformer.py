@@ -13,6 +13,7 @@ Subscript notation used in `einsum` / shape comments:
 from __future__ import annotations
 
 import dataclasses
+import functools
 import math
 from typing import Any, Optional
 
@@ -21,6 +22,7 @@ import jax
 from jax import lax
 from jax.ad_checkpoint import checkpoint_name
 import jax.numpy as jnp
+from jax.sharding import NamedSharding, PartitionSpec as P
 
 import common_types
 from layers import dc
@@ -84,6 +86,7 @@ class LoomConfig:
   loom_loop_untie_write: bool = False
   loom_loop_rotate_ffn_x: bool = False
   loom_loop_ffn_x_rotate_third: bool = True
+  loom_loop_ffn_x_block_shifts: tuple[int, ...] = ()
   loom_loop_boundary_gate: bool = False
   loom_loop_anchor_init: float = 0.15
   loom_situ_beta1: float = 0.0
@@ -158,6 +161,10 @@ class LoomConfig:
         raise ValueError(f"{name} must be bool")
     if self.loom_loop_rotate_ffn_x and self.loom_loop_repeats != 3:
       raise ValueError("Loom vector FFN rotation requires exactly three loop passes")
+    shifts = self.loom_loop_ffn_x_block_shifts
+    if shifts and (self.loom_loop_rotate_ffn_x or self.loom_loop_repeats < 2
+                   or len(shifts) != self.loom_loop_repeats or any(type(k) is not int for k in shifts)):
+      raise ValueError("Loom FFN block shifts require one integer per loop pass and fixed FFN kernel roles")
     if not 0.0 < self.loom_loop_anchor_init < 1.0:
       raise ValueError("loom_loop_anchor_init must be in (0, 1)")
     if self.loom_loop_repeats > 1:
@@ -831,6 +838,32 @@ class LoomStaticPass:
   index: int = struct.field(pytree_node=False)
 
 
+def loom_ffn_local_block_roll(hidden, shift, *, mesh):
+  """Roll complete 128-channel blocks within each existing FFN feature shard."""
+  spec = nn.logical_to_mesh_axes(("activation_batch", "activation_length", "activation_mlp"))
+  batch, length, feature = spec
+  feature_axes = (feature,) if isinstance(feature, str) else feature or ()
+  shards = math.prod(mesh.shape[axis] for axis in feature_axes)
+  local_width, remainder = divmod(hidden.shape[-1], shards)
+  if remainder:
+    raise ValueError("Loom FFN feature width must be divisible by its feature shard count")
+  num_blocks = local_width // 128
+  offset = shift % num_blocks if num_blocks else 0
+  if offset == 0:
+    return hidden
+
+  hidden = lax.with_sharding_constraint(hidden, NamedSharding(mesh, spec))
+  local = hidden.reshape(*hidden.shape[:-1], shards, local_width)
+  local = lax.with_sharding_constraint(local, NamedSharding(mesh, P(batch, length, feature, None)))
+  full_width = num_blocks * 128
+  blocks = local[..., :full_width].reshape(*local.shape[:-1], num_blocks, 128)
+  blocks = lax.with_sharding_constraint(blocks, NamedSharding(mesh, P(batch, length, feature, None, None)))
+  rolled = jnp.concatenate((blocks[..., -offset:, :], blocks[..., :-offset, :]), axis=-2)
+  rolled = rolled.reshape(*local.shape[:-1], full_width)
+  result = jnp.concatenate((rolled, local[..., full_width:]), axis=-1).reshape(hidden.shape)
+  return lax.with_sharding_constraint(result, NamedSharding(mesh, spec))
+
+
 class LoomRotatingFFN(nn.Module):
   """Assign the same three SwiGLU kernels to different roles in each middle pass."""
 
@@ -970,6 +1003,10 @@ class LoomDecoderLayer(nn.Module):
     h2 = nn.with_logical_constraint(h2, ("activation_batch", "activation_norm_length", "activation_embed"))
     if self.rotate_ffn_x:
       df_x = self.ffn_x(h2, pass_idx, deterministic=deterministic)
+    elif self.num_passes > 1 and lc.loom_loop_ffn_x_block_shifts:
+      shift = lc.loom_loop_ffn_x_block_shifts[pass_idx]
+      roll = functools.partial(loom_ffn_local_block_roll, shift=shift, mesh=self.mesh) if shift else None
+      df_x = self.ffn_x(h2, deterministic=deterministic, output_input_transform=roll)
     else:
       df_x = self.ffn_x(h2, deterministic=deterministic)                      # btD->btD
     df_x = nn.with_logical_constraint(df_x, ("activation_batch", "activation_norm_length", "activation_embed"))
@@ -1173,7 +1210,8 @@ class LoomDecoder(nn.Module):
 
     del model_mode
     bcast = (decoder_segment_ids, decoder_positions, deterministic)
-    get_pass = LoomStaticPass if self.loom_cfg.loom_loop_rotate_ffn_x else int
+    static_pass = self.loom_cfg.loom_loop_rotate_ffn_x or self.loom_cfg.loom_loop_ffn_x_block_shifts
+    get_pass = LoomStaticPass if static_pass else int
     if self.loom_cfg.loom_vector_mudd:
       carry = (x, M, (x,))
       for layer in self.prelude_layers:

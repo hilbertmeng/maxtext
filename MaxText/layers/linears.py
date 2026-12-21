@@ -345,7 +345,8 @@ class MlpBlock(nn.Module):
         )
 
   @nn.compact
-  def __call__(self, inputs, deep_embedding=None, decoder_input_tokens=None, decode: bool = False, deterministic: bool = False):
+  def __call__(self, inputs, deep_embedding=None, decoder_input_tokens=None, decode: bool = False,
+               deterministic: bool = False, *, output_input_transform=None):
     """Applies Transformer MlpBlock module."""
     cfg = self.config
     situ = self.situ_gate_limit != 0 or self.situ_up_limit != 0
@@ -432,6 +433,8 @@ class MlpBlock(nn.Module):
       max_logging.log(f'Inside 4xmlp, deep_embedding: {deep_embedding.shape if deep_embedding is not None else None}', debug=self.config.debug)
       x = self.deep_embed_block(inputs, x, decoder_input_tokens, deep_embedding)
 
+    if output_input_transform is not None:
+      x = output_input_transform(x)
     output = DenseGeneral(
         self.output_dim if self.output_dim is not None else inputs.shape[-1],
         dtype=self.dtype,

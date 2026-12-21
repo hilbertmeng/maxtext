@@ -22,6 +22,7 @@ import train
 
 LOOP_EXP = "LoomFormerMediumP5M8x3C5"
 WRITE_V_NORM_EXP = "LoomFormerMediumP5M8x3C5WriteVNorm"
+A2_EXP = "LoomFormerMediumP5M8x3C5WriteVNormA2"
 MUDD_EXP = "LoomFormerMediumP5M8x3C5WriteVNormMudd"
 ROTATE_EXP = "LoomFormerMediumP5M8x3C5WriteVNormFFNRotate"
 SWAP_EXP = "LoomFormerMediumP5M8x3C5WriteVNormFFNSwapPass2"
@@ -61,13 +62,13 @@ class LoomLoopTest(unittest.TestCase):
 
   def test_formal_parameter_budget_and_weight_decay(self):
     for exp, total in (("LoomFormerMedium2X", 432_112_228), (LOOP_EXP, 432_113_060),
-                       (WRITE_V_NORM_EXP, 432_113_060), (MUDD_EXP, 432_114_716),
+                       (WRITE_V_NORM_EXP, 432_113_060), (A2_EXP, 432_113_060), (MUDD_EXP, 432_114_716),
                        (ROTATE_EXP, 432_113_060), (SWAP_EXP, 432_113_060)):
       with self.subTest(exp=exp):
         cfg = _init_cfg(self.tmp, [
             f"exp_name={exp}", "per_device_batch_size=1", "max_target_length=128", "loom_pallas=False",
         ])
-        self.assertEqual(cfg.loom_ffn_write_v_norm, exp in (WRITE_V_NORM_EXP, MUDD_EXP, ROTATE_EXP, SWAP_EXP))
+        self.assertEqual(cfg.loom_ffn_write_v_norm, exp in (WRITE_V_NORM_EXP, A2_EXP, MUDD_EXP, ROTATE_EXP, SWAP_EXP))
         if cfg.loom_ffn_write_v_norm:
           self.assertIsNone(cfg.loom_embed_write_divisor)
         model, mesh = _make_model_and_mesh(cfg)
@@ -230,8 +231,14 @@ class LoomLoopTest(unittest.TestCase):
           np.testing.assert_array_equal(a, e)
 
   def test_ffn_swap_pass2_scanned_train_step(self):
-    overrides = [*SMALL_LOOP[1:], "base_mlp_dim=96", "loom_pallas=False", "remat_policy=full"]
-    cfg = _init_cfg(self.tmp, [f"exp_name={SWAP_EXP}", *overrides])
+    self._check_ffn_scanned_train_step(SWAP_EXP, 96)
+
+  def test_ffn_a2_scanned_train_step(self):
+    self._check_ffn_scanned_train_step(A2_EXP, 392)
+
+  def _check_ffn_scanned_train_step(self, exp, width):
+    overrides = [*SMALL_LOOP[1:], f"base_mlp_dim={width}", "loom_pallas=False", "remat_policy=full"]
+    cfg = _init_cfg(self.tmp, [f"exp_name={exp}", *overrides])
     ref_cfg = _init_cfg(self.tmp, [f"exp_name={WRITE_V_NORM_EXP}", *overrides])
     init_rng, _, _, mesh, model, _, tx = train.setup_mesh_and_model(cfg)
     ref, _ = _make_model_and_mesh(ref_cfg)
@@ -241,15 +248,43 @@ class LoomLoopTest(unittest.TestCase):
     with mesh, nn_partitioning.axis_rules(cfg.logical_axis_rules):
       key = jax.random.PRNGKey(0)
       original_params = jax.jit(lambda k: ref.init(k, *model_args(batch), enable_dropout=False))(key)["params"]
-      rotated_params = jax.jit(lambda k: model.init(k, *model_args(batch), enable_dropout=False))(key)["params"]
-      self.assertEqual(jax.tree.structure(original_params), jax.tree.structure(rotated_params))
-      for original_leaf, rotated_leaf in zip(jax.tree.leaves(original_params), jax.tree.leaves(rotated_params)):
-        np.testing.assert_array_equal(original_leaf, rotated_leaf)
+      trial_params = jax.jit(lambda k: model.init(k, *model_args(batch), enable_dropout=False))(key)["params"]
+      self.assertEqual(jax.tree.structure(original_params), jax.tree.structure(trial_params))
+      for original_leaf, trial_leaf in zip(jax.tree.leaves(original_params), jax.tree.leaves(trial_params)):
+        np.testing.assert_array_equal(original_leaf, trial_leaf)
       for seed in (99, 100):
         state, metrics = step(state, jax.random.PRNGKey(seed))
         for name in ("learning/loss", "learning/raw_grad_norm", "learning/param_norm"):
           self.assertTrue(np.isfinite(float(metrics["scalar"][name])))
     self.assertEqual(int(state.step), 2)
+
+  def test_ffn_a2_preserves_lanes_shards_and_gradients(self):
+    if jax.device_count() < 4:
+      self.skipTest("Requires four devices to cover simultaneous batch and feature sharding")
+    mesh = jax.sharding.Mesh(np.array(jax.devices()[:4]).reshape(2, 2), ("fsdp", "tensor"))
+    rules = (("activation_batch", "fsdp"), ("activation_mlp", "tensor"))
+    sharding = jax.sharding.NamedSharding(mesh, jax.sharding.PartitionSpec("fsdp", None, "tensor"))
+    source = np.arange(2 * 4 * 2 * 392, dtype=np.float32).reshape(2, 4, 2, 392)
+    x = jax.device_put(source.reshape(2, 4, 784), sharding)
+
+    def roll_expected(values, shift):
+      blocks = values[..., :384].reshape(2, 4, 2, 3, 128)
+      moved = np.roll(blocks, shift, axis=-2).reshape(2, 4, 2, 384)
+      return np.concatenate((moved, values[..., 384:]), axis=-1).reshape(2, 4, 784)
+
+    with mesh, nn_partitioning.axis_rules(rules):
+      for shift in (0, 17, 37):
+        with self.subTest(shift=shift):
+          def forward(value):
+            return lf.loom_ffn_local_block_roll(value, shift, mesh=mesh)
+
+          def backward(cotangent):
+            return jax.vjp(forward, jnp.zeros_like(cotangent))[1](cotangent)[0]
+
+          for fn, expected in ((forward, shift), (backward, -shift)):
+            compiled = jax.jit(fn, in_shardings=sharding, out_shardings=sharding).lower(x).compile()
+            np.testing.assert_array_equal(compiled(x), roll_expected(source, expected))
+            self.assertNotRegex(compiled.as_text(), r"\b(collective-permute|all-gather|all-to-all|all-reduce)\(")
 
   def test_two_postnormalized_history_routes(self):
     cfg = _init_cfg(self.tmp, [f"exp_name={MUDD_EXP}", *SMALL_LOOP[1:], "loom_pallas=False"])

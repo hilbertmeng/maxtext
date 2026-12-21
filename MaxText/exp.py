@@ -24441,6 +24441,21 @@ class LoomFormerMediumP5M8x3C5WriteVNorm(LoomFormerMediumP5M8x3C5):
     compare_runs = ['LoomFormerMediumP5M8x3C5']
 
 
+class LoomFormerMediumP5M8x3C5WriteVNormParcae(LoomFormerMediumP5M8x3C5WriteVNorm):
+    """Replace loop boundary gates with Parcae prelude norm, ZOH/Euler injection, and coda readout."""
+    model_name = 'LoomFormerMediumP5M8x3C5WriteVNormParcae'
+    loom_loop_boundary_gate = False
+    loom_loop_parcae = True
+    # Parcae adds 2,885,744 params and replaces 2 boundaries (-117,696).
+    # Reduce 17 ordinary FFNs by 45 channels and the last by 4 (-2,768,400).
+    # Total: 432,112,708 params (-352 vs WriteVNorm, +480 vs Medium2X).
+    # Leading forward FLOPs/token incl. LM head: 1,628,965,472 (-0.30% vs WriteVNorm).
+    base_mlp_dim = 2267
+    loom_last_ffn_x_dim = 3704
+    wd_mults = LoomArchitecture.wd_mults + [(r'.*/parcae_loop/.*', 0.0)]
+    compare_runs = ['LoomFormerMediumP5M8x3C5WriteVNorm', 'LoomFormerMediumP5M8x3C5']
+
+
 class LoomFormerMediumP5M8x3C5WriteVNormA2(LoomFormerMediumP5M8x3C5WriteVNorm):
     """Roll local 128-channel blocks before the middle vector FFN output projection."""
     # code_commit: d7a4faf; UE5a v5p-16, startup 0.391 step/s.

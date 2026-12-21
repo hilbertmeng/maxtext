@@ -3,6 +3,7 @@
 Preserves the clean `setup()` + `__call__()` module hierarchy from the open-source repository
 (`MShift`, `MRead`, `MWrite`, `LoomEmbedWrite`, `LoomMHA`, `LoomDecoderLayer`, `LoomDecoder`),
 while plugging natively into MaxText's `Transformer`, `OutputHead`, `pyconfig`, and `exp.py` classes.
+Repeated middle stacks may use gated boundaries or a `LoomParcaeLoop` over both streams.
 
 Subscript notation used in `einsum` / shape comments:
   b = batch size, t = seq len, D = emb_dim (n * d), m = port bottleneck width d_r
@@ -89,6 +90,8 @@ class LoomConfig:
   loom_loop_ffn_x_block_shifts: tuple[int, ...] = ()
   loom_loop_boundary_gate: bool = False
   loom_loop_anchor_init: float = 0.15
+  loom_loop_parcae: bool = False
+  loom_loop_parcae_decay_init: float = math.sqrt(0.2)
   loom_situ_beta1: float = 0.0
   loom_situ_beta2: float = 0.0
   # Optional DCMHA horizontal composition (`'splash'` | `'dc_flash'` | `'dc_ref'`)
@@ -167,6 +170,16 @@ class LoomConfig:
       raise ValueError("Loom FFN block shifts require one integer per loop pass and fixed FFN kernel roles")
     if not 0.0 < self.loom_loop_anchor_init < 1.0:
       raise ValueError("loom_loop_anchor_init must be in (0, 1)")
+    if not isinstance(self.loom_loop_parcae, bool):
+      raise ValueError("loom_loop_parcae must be bool")
+    decay = self.loom_loop_parcae_decay_init
+    if not isinstance(decay, (int, float)) or not math.isfinite(decay) or not 0.0 < decay < 1.0:
+      raise ValueError("loom_loop_parcae_decay_init must be finite and in (0, 1)")
+    if self.loom_loop_parcae:
+      if self.loom_loop_repeats <= 1:
+        raise ValueError("Loom Parcae requires multiple loop passes")
+      if self.loom_loop_boundary_gate or self.loom_vector_mudd:
+        raise ValueError("Loom Parcae is incompatible with loop boundary gates and vector MUDD")
     if self.loom_loop_repeats > 1:
       if self.loom_backbone != "llama" or not scan_layers:
         raise ValueError("Repeated Loom layers require the Llama backbone and scan_layers=True")
@@ -1075,6 +1088,86 @@ class LoomLoopBoundary(nn.Module):
     return x_mix.reshape(x.shape) + e_loop.astype(x.dtype), M_mix.reshape(M.shape)
 
 
+class LoomParcaeLoop(nn.Module):
+  """Normalize the prelude anchors, inject them each pass, and read out both streams."""
+
+  config: Any
+  loom_cfg: LoomConfig
+
+  def setup(self):
+    cfg, lc = self.config, self.loom_cfg
+    D, k = cfg.emb_dim, lc.loom_d_k
+    dt = -math.log(lc.loom_loop_parcae_decay_init)
+    dt_init = nn.initializers.constant(dt + math.log(-math.expm1(-dt)))
+    zeros = nn.initializers.zeros
+
+    def eye_init(key, shape, dtype=jnp.float32):
+      del key
+      return jnp.eye(*shape, dtype=dtype)
+
+    def param(name, init, shape, axes):
+      return self.param(name, nn.with_logical_partitioning(init, axes), shape, cfg.weight_dtype)
+
+    self.ln_pre_x = rms_norm_layer(cfg, "ln_pre_x")
+    self.ln_pre_m_scale = param("ln_pre_m_scale", nn.initializers.ones, (k,), ("kv",))
+    self.A_log_x = param("A_log_x", zeros, (D,), ("norm",))
+    self.dt_bias_x = param("dt_bias_x", dt_init, (D,), ("norm",))
+    self.B_x = param("B_x", eye_init, (D, D), ("embed", "mlp"))
+    self.C_x = param("C_x", eye_init, (D, D), ("embed", "mlp"))
+    self.A_log_m = param("A_log_m", zeros, (k,), ("kv",))
+    self.dt_bias_m = param("dt_bias_m", dt_init, (k,), ("kv",))
+    self.B_m = param("B_m", eye_init, (k, k), ("kv", None))
+    self.C_m = param("C_m", eye_init, (k, k), ("kv", None))
+    self.precision = lax.Precision(cfg.matmul_precision)
+
+  def _matrix_view(self, M):
+    return M.reshape(*M.shape[:2], self.loom_cfg.loom_d_k, self.config.head_dim)
+
+  def _constrain_carry(self, x, M, was_flat):
+    x = nn.with_logical_constraint(x, ("activation_batch", "activation_norm_length", "activation_embed"))
+    if was_flat:
+      M = nn.with_logical_constraint(
+          M.reshape(*M.shape[:2], -1), ("activation_batch", "activation_norm_length", None),
+      )
+    return x, M
+
+  def prepare(self, carry_pre):
+    cfg = self.config
+    x_pre, M_pre = carry_pre
+    was_flat = M_pre.ndim == 3
+    e_x = self.ln_pre_x(x_pre)
+    E_M = rms_norm_unit(self._matrix_view(M_pre).astype(jnp.float32), cfg.normalization_layer_epsilon)
+    E_M = (E_M * self.ln_pre_m_scale.astype(jnp.float32)[:, None]).astype(cfg.dtype)
+
+    def discretize(dt_bias, A_log):
+      dt = jax.nn.softplus(dt_bias.astype(jnp.float32))
+      return dt, jnp.exp(-dt * jnp.exp(A_log.astype(jnp.float32)))
+
+    dt_x, decay_x = discretize(self.dt_bias_x, self.A_log_x)
+    dt_m, decay_m = discretize(self.dt_bias_m, self.A_log_m)
+    u_x = jnp.einsum("btd,df->btf", e_x, self.B_x.astype(cfg.dtype), precision=self.precision)
+    U_M = jnp.einsum("btjd,jk->btkd", E_M, self.B_m.astype(cfg.dtype), precision=self.precision)
+    carry = self._constrain_carry(jnp.zeros_like(x_pre), jnp.zeros_like(M_pre), was_flat)
+    return carry, (decay_x, u_x * dt_x.astype(cfg.dtype), decay_m, U_M * dt_m[:, None].astype(cfg.dtype), was_flat)
+
+  def inject(self, carry, prepared):
+    x, M = carry
+    decay_x, u_x, decay_m, U_M, was_flat = prepared
+    dtype = self.config.dtype
+    x = (x.astype(jnp.float32) * decay_x).astype(dtype) + u_x
+    M = (self._matrix_view(M).astype(jnp.float32) * decay_m[:, None]).astype(dtype) + U_M
+    return self._constrain_carry(x, M, was_flat)
+
+  def readout(self, carry):
+    x, M = carry
+    dtype = self.config.dtype
+    was_flat = M.ndim == 3
+    x = jnp.einsum("btd,df->btf", x.astype(dtype), self.C_x.astype(dtype), precision=self.precision)
+    M = jnp.einsum("btjd,jk->btkd", self._matrix_view(M).astype(dtype), self.C_m.astype(dtype),
+                   precision=self.precision)
+    return self._constrain_carry(x, M, was_flat)
+
+
 class LoomDecoder(nn.Module):
   """Dual-stream `(x, M)` LoomFormer decoder stack compatible with MaxText's `Transformer` & `OutputHead`."""
 
@@ -1159,6 +1252,7 @@ class LoomDecoder(nn.Module):
         self.loop_boundaries = [
             LoomLoopBoundary(cfg, lc, name=f"loop_boundary_{r}") for r in range(lc.loom_loop_repeats - 1)
         ] if lc.loom_loop_boundary_gate else []
+        self.parcae_loop = LoomParcaeLoop(cfg, lc, name="parcae_loop") if lc.loom_loop_parcae else None
       self.last_layer = RematLayer(
           config=cfg, mesh=self.mesh, name="last_layer", quant=self.quant,
           loom_cfg=lc, write_M=False, is_last_layer=True,
@@ -1232,11 +1326,18 @@ class LoomDecoder(nn.Module):
       else:
         if self.prelude_layers is not None:
           carry, _ = self.prelude_layers(carry, *bcast)
-        anchor = carry
-        for pass_idx in range(self.loom_cfg.loom_loop_repeats):
-          if pass_idx and self.loop_boundaries:
-            carry = self.loop_boundaries[pass_idx - 1](carry, anchor)
-          carry, _ = self.middle_layers(carry, *bcast, get_pass(pass_idx))
+        if self.parcae_loop is not None:
+          carry, prepared = self.parcae_loop.prepare(carry)
+          for pass_idx in range(self.loom_cfg.loom_loop_repeats):
+            carry = self.parcae_loop.inject(carry, prepared)
+            carry, _ = self.middle_layers(carry, *bcast, get_pass(pass_idx))
+          carry = self.parcae_loop.readout(carry)
+        else:
+          anchor = carry
+          for pass_idx in range(self.loom_cfg.loom_loop_repeats):
+            if pass_idx and self.loop_boundaries:
+              carry = self.loop_boundaries[pass_idx - 1](carry, anchor)
+            carry, _ = self.middle_layers(carry, *bcast, get_pass(pass_idx))
         if self.coda_layers is not None:
           carry, _ = self.coda_layers(carry, *bcast)
       carry, _ = self.last_layer(carry, *bcast)

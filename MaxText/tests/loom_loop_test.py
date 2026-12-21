@@ -1,6 +1,8 @@
 """Check the repeated Loom middle stack through the MaxText training entry points."""
 
+from dataclasses import replace
 import itertools
+import math
 from pathlib import Path
 import tempfile
 from types import SimpleNamespace
@@ -17,11 +19,13 @@ import numpy as np
 from loomformer_merge_test import _init_cfg, _make_model_and_mesh
 from layers import linears, loomformer as lf, loom_pallas as lp
 import max_utils
+import maxtext_utils
 import train
 
 
 LOOP_EXP = "LoomFormerMediumP5M8x3C5"
 WRITE_V_NORM_EXP = "LoomFormerMediumP5M8x3C5WriteVNorm"
+PARCAE_EXP = "LoomFormerMediumP5M8x3C5WriteVNormParcae"
 A2_EXP = "LoomFormerMediumP5M8x3C5WriteVNormA2"
 MUDD_EXP = "LoomFormerMediumP5M8x3C5WriteVNormMudd"
 ROTATE_EXP = "LoomFormerMediumP5M8x3C5WriteVNormFFNRotate"
@@ -35,6 +39,11 @@ SMALL_LOOP = [
     "max_target_length=128", "per_device_batch_size=1", "dtype=float32",
     "weight_dtype=float32", "loom_splash=False", "logits_fp32_output_bf16_backward=False",
 ]
+PARCAE_LEAVES = {
+    ("ln_pre_x", "scale"), ("ln_pre_m_scale",),
+    ("A_log_x",), ("dt_bias_x",), ("B_x",), ("C_x",),
+    ("A_log_m",), ("dt_bias_m",), ("B_m",), ("C_m",),
+}
 
 
 def make_batch():
@@ -63,12 +72,13 @@ class LoomLoopTest(unittest.TestCase):
   def test_formal_parameter_budget_and_weight_decay(self):
     for exp, total in (("LoomFormerMedium2X", 432_112_228), (LOOP_EXP, 432_113_060),
                        (WRITE_V_NORM_EXP, 432_113_060), (A2_EXP, 432_113_060), (MUDD_EXP, 432_114_716),
-                       (ROTATE_EXP, 432_113_060), (SWAP_EXP, 432_113_060)):
+                       (ROTATE_EXP, 432_113_060), (SWAP_EXP, 432_113_060), (PARCAE_EXP, 432_112_708)):
       with self.subTest(exp=exp):
         cfg = _init_cfg(self.tmp, [
             f"exp_name={exp}", "per_device_batch_size=1", "max_target_length=128", "loom_pallas=False",
         ])
-        self.assertEqual(cfg.loom_ffn_write_v_norm, exp in (WRITE_V_NORM_EXP, A2_EXP, MUDD_EXP, ROTATE_EXP, SWAP_EXP))
+        self.assertEqual(cfg.loom_ffn_write_v_norm,
+                         exp in (WRITE_V_NORM_EXP, A2_EXP, MUDD_EXP, ROTATE_EXP, SWAP_EXP, PARCAE_EXP))
         if cfg.loom_ffn_write_v_norm:
           self.assertIsNone(cfg.loom_embed_write_divisor)
         model, mesh = _make_model_and_mesh(cfg)
@@ -79,6 +89,18 @@ class LoomLoopTest(unittest.TestCase):
         params = max_utils.unbox_logicallypartioned(shapes["params"])
         self.assertEqual(sum(leaf.size for leaf in jax.tree.leaves(params)), total)
         dec = params["decoder"]
+        self.assertEqual("parcae_loop" in dec, exp == PARCAE_EXP)
+        if exp == PARCAE_EXP:
+          self.assertFalse(any(name.startswith("loop_boundary_") for name in dec))
+          self.assertEqual(cfg.steps, 15600)
+          self.assertEqual(cfg.learning_rate_schedule_steps, 15600)
+          interface = flatten_dict(shapes["params"]["decoder"]["parcae_loop"])
+          self.assertEqual(interface.keys(), PARCAE_LEAVES)
+          self.assertEqual(sum(leaf.value.size for leaf in interface.values()), 2_885_744)
+          for name in ("B_x", "C_x"):
+            self.assertEqual(interface[(name,)].names, ("embed", "mlp"))
+          for name in ("B_m", "C_m"):
+            self.assertEqual(interface[(name,)].names, ("kv", None))
         if exp == "LoomFormerMedium2X":
           self.assertEqual(dec["layers"]["loom_mha"]["m_write"]["W_w2"]["kernel"].shape, (256, 17, 16, 32))
           self.assertEqual(dec["layers"]["loom_mha"]["m_write"]["W_w2"]["bias"].shape, (16, 17, 32))
@@ -116,7 +138,7 @@ class LoomLoopTest(unittest.TestCase):
                   "scale", "b_x_bias", "b_m_bias", "e_loop_bias"}
         for path, value in flatten_dict(wd["decoder"]).items():
           with self.subTest(path=path):
-            expected = 0.0 if path[-1] in exempt else cfg.adam_weight_decay
+            expected = 0.0 if path[0] == "parcae_loop" or path[-1] in exempt else cfg.adam_weight_decay
             self.assertEqual(value, expected)
 
   def test_pass_gradients_and_two_train_steps(self):
@@ -167,11 +189,146 @@ class LoomLoopTest(unittest.TestCase):
     _, flat_new = gate.apply(params, (x, flat), (x + 2, flat - 4))
     np.testing.assert_array_equal(flat_new, M_new.reshape(flat.shape))
 
+  def test_parcae_configuration_validation(self):
+    cfg = lf.LoomConfig(loom_loop_parcae=True, loom_loop_repeats=3, loom_loop_middle=2)
+    cfg.validate(2, 4, 8, 5)
+    for overrides in (
+        {"loom_loop_parcae": 1}, {"loom_loop_parcae_decay_init": 0.0},
+        {"loom_loop_parcae_decay_init": 1.0}, {"loom_loop_parcae_decay_init": math.inf},
+        {"loom_loop_parcae_decay_init": math.nan}, {"loom_loop_parcae_decay_init": "invalid"},
+        {"loom_loop_repeats": 1}, {"loom_loop_boundary_gate": True}, {"loom_vector_mudd": True},
+    ):
+      with self.subTest(overrides=overrides), self.assertRaises(ValueError):
+        replace(cfg, **overrides).validate(2, 4, 8, 5)
+
+  def test_parcae_initial_math_and_flat_carry(self):
+    cfg = SimpleNamespace(emb_dim=8, head_dim=4, dtype=jnp.float32, weight_dtype=jnp.float32,
+                          matmul_precision="default", normalization_layer_epsilon=1e-6)
+    lc = lf.LoomConfig(loom_d_k=3, loom_loop_parcae=True, loom_loop_repeats=3)
+    module = lf.LoomParcaeLoop(cfg, lc)
+    x = jnp.arange(-8, 8, dtype=jnp.float32).reshape(1, 2, 8)
+    M = jnp.arange(-12, 12, dtype=jnp.float32).reshape(1, 2, 3, 4)
+    params = module.init(jax.random.PRNGKey(0), (x, M), method=module.prepare)
+    decay = math.sqrt(0.2)
+    dt = np.float32(-math.log(decay))
+    normalized = tuple(lf.rms_norm_unit(a, cfg.normalization_layer_epsilon) for a in (x, M))
+    pass_outputs = []
+
+    for flat in (False, True):
+      with self.subTest(flat=flat):
+        loop = lf.LoomParcaeLoop(cfg, replace(lc, loom_flat_m_carry=flat))
+        batch_M = M.reshape(1, 2, -1) if flat else M
+        carry, prepared = loop.apply(params, (x, batch_M), method=loop.prepare)
+        np.testing.assert_array_equal(carry[0], jnp.zeros_like(x))
+        np.testing.assert_array_equal(carry[1], jnp.zeros_like(batch_M))
+        for rate in (prepared[0], prepared[2]):
+          np.testing.assert_allclose(rate, decay, rtol=1e-7, atol=0)
+        carry = loop.apply(params, carry, prepared, method=loop.inject)
+        np.testing.assert_array_equal(carry[0], prepared[1])
+        np.testing.assert_array_equal(carry[1].reshape(M.shape), prepared[3])
+        for injected, norm in zip((prepared[1], prepared[3]), normalized):
+          # Rounding the FP32 bias before softplus can move the analytic dt by one ulp.
+          np.testing.assert_allclose(injected, dt * norm, rtol=2e-7, atol=0)
+        outputs = [(carry[0], carry[1].reshape(M.shape))]
+        for _ in range(2):
+          carry = loop.apply(params, carry, prepared, method=loop.inject)
+          outputs.append((carry[0], carry[1].reshape(M.shape)))
+        pass_outputs.append(outputs)
+        for actual, expected in zip(loop.apply(params, carry, method=loop.readout), carry):
+          np.testing.assert_array_equal(actual, expected)
+    for actual, expected in zip(jax.tree.leaves(pass_outputs[0]), jax.tree.leaves(pass_outputs[1])):
+      np.testing.assert_array_equal(actual, expected)
+
+  def test_parcae_two_full_remat_train_steps(self):
+    overrides = [f"exp_name={PARCAE_EXP}", *SMALL_LOOP[1:], "loom_pallas=False",
+                 "remat_policy=full", "record_training_health_metrics=True", "warmup_steps_fraction=0"]
+    cfg = _init_cfg(self.tmp, overrides)
+    key, _, _, mesh, model, _, tx = train.setup_mesh_and_model(cfg)
+    state, _, _, _ = max_utils.setup_training_state(model, None, tx, cfg, key, mesh, None)
+    batch = make_batch()
+    args = model_args(batch)
+    flat_cfg = _init_cfg(self.tmp, overrides + ["loom_flat_m_carry=True"])
+    flat_model, _ = _make_model_and_mesh(flat_cfg)
+
+    def loss(params):
+      xent, _, _ = model.apply(params, *args, enable_dropout=False)
+      return jnp.mean(xent)
+
+    def logits(mod, params):
+      return mod.apply(params, *args[:2], None, None, decoder_segment_ids=args[4], enable_dropout=False)
+
+    step = jax.jit(lambda st, rng: train.train_step(model, cfg, None, st, batch, rng))
+    losses = []
+    with mesh, nn_partitioning.axis_rules(cfg.logical_axis_rules):
+      shapes = jax.eval_shape(lambda rng: model.init({"params": rng}, *args, enable_dropout=False), key)
+      expected = jax.jit(lambda p: logits(model, p))(state.params)
+      actual = jax.jit(lambda p: logits(flat_model, p))(state.params)
+      np.testing.assert_array_equal(actual, expected)
+      for index in range(2):
+        if index == 1:
+          # Initially zero static queries get updated before their gate biases receive gradients.
+          grads = jax.jit(jax.grad(loss))(state.params)
+        state, metrics = step(state, jax.random.PRNGKey(99 + index))
+        scalars = metrics["scalar"]
+        losses.append(float(scalars["learning/loss"]))
+        for path in PARCAE_LEAVES:
+          name = "/".join(path)
+          for family in ("total_params", "raw_grads"):
+            self.assertTrue(np.isfinite(scalars[f"{family}/decoder/parcae_loop/{name}"]))
+    self.assertTrue(np.isfinite(losses).all())
+    self.assertLess(losses[1], losses[0])
+    self.assertEqual(int(state.step), 2)
+
+    decoder = grads["params"]["decoder"]
+    self.assertEqual(flatten_dict(decoder["parcae_loop"]).keys(), PARCAE_LEAVES)
+    for path, grad in flatten_dict(decoder["parcae_loop"]).items():
+      with self.subTest(path=path):
+        values = np.asarray(nn.meta.unbox(grad))
+        self.assertTrue(np.isfinite(values).all())
+        self.assertTrue(np.any(values != 0))
+
+    middle_grads = flatten_dict(decoder["middle_layers"])
+    middle_shapes = flatten_dict(shapes["params"]["decoder"]["middle_layers"])
+    pass_paths = [path for path, box in middle_shapes.items() if box.names[:2] == (None, "layers")]
+    self.assertTrue(pass_paths)
+    for path in pass_paths:
+      with self.subTest(path=path):
+        per_pass = np.asarray(nn.meta.unbox(middle_grads[path])).reshape(cfg.loom_loop_repeats, -1)
+        self.assertTrue(np.isfinite(per_pass).all())
+        self.assertTrue(np.all(np.any(per_pass != 0, axis=1)))
+
+  def test_parcae_eight_device_fsdp(self):
+    if jax.local_device_count() != 8:
+      self.skipTest("Set --xla_force_host_platform_device_count=8 for the formal FSDP gate")
+    cfg = _init_cfg(self.tmp, [f"exp_name={PARCAE_EXP}", "max_target_length=128",
+                              "per_device_batch_size=1", "ici_fsdp_parallelism=8", "loom_pallas=False"])
+    model, mesh = _make_model_and_mesh(cfg)
+    args = model_args({k: jnp.repeat(v, 8, axis=0) for k, v in make_batch().items()})
+    key = jax.random.PRNGKey(0)
+
+    def init(rng):
+      return model.init({"params": rng}, *args, enable_dropout=False)["params"]
+
+    with mesh, nn_partitioning.axis_rules(cfg.logical_axis_rules):
+      shapes = jax.eval_shape(init, key)
+      shardings = nn.logical_to_mesh_sharding(nn.get_partition_spec(shapes), mesh, cfg.logical_axis_rules)
+      params = max_utils.unbox_logicallypartioned(jax.jit(init, out_shardings=shardings)(key))
+    self.assertEqual(mesh.shape["fsdp"], 8)
+    for name in ("B_x", "C_x"):
+      array = params["decoder"]["parcae_loop"][name]
+      self.assertEqual(array.addressable_shards[0].data.shape, (150, 1200))
+    maxtext_utils.assert_params_sufficiently_sharded(
+        params, mesh, cfg.sharding_tolerance, replicated_by_design=train.rank_up_replication_filter(cfg),
+    )
+
   def test_fused_adapter_forward_and_gradients(self):
     self.check_fused_adapter(SMALL_LOOP, "none", 1.0)
 
   def test_write_value_normalization_fused_forward_and_gradients(self):
     self.check_fused_adapter([f"exp_name={WRITE_V_NORM_EXP}", *SMALL_LOOP[1:]], "full", None)
+
+  def test_parcae_fused_forward_and_gradients(self):
+    self.check_fused_adapter([f"exp_name={PARCAE_EXP}", *SMALL_LOOP[1:]], "full", None)
 
   def test_ffn_rotation_preserves_kernel_init_and_routes_gradients(self):
     cfg = _init_cfg(self.tmp, [f"exp_name={ROTATE_EXP}", *SMALL_LOOP[1:], "loom_pallas=False"])
@@ -325,18 +482,19 @@ class LoomLoopTest(unittest.TestCase):
 
     def loss(mod, params):
       xent, _, _ = mod.apply({"params": params}, *args, enable_dropout=False)
-      return jnp.mean(xent)
+      return jnp.mean(xent), xent
 
     with mesh, nn_partitioning.axis_rules(cfg.logical_axis_rules):
       key = jax.random.PRNGKey(0)
       params = model.init({"params": key}, *args, enable_dropout=False)["params"]
-      expected, ref_grads = jax.jit(jax.value_and_grad(lambda p: loss(model, p)))(params)
+      (expected, ref_xent), ref_grads = jax.jit(jax.value_and_grad(lambda p: loss(model, p), has_aux=True))(params)
       with mock.patch.object(lf, "is_tpu_target", return_value=True), \
            mock.patch.object(lp, "read", side_effect=lambda *a, **kw: read(*a, **kw, interpret=True)), \
            mock.patch.object(lp, "write", side_effect=write_interpreted):
         fused_params = fused.init({"params": key}, *args, enable_dropout=False)["params"]
-        actual, grads = jax.jit(jax.value_and_grad(lambda p: loss(fused, p)))(fused_params)
+        (actual, xent), grads = jax.jit(jax.value_and_grad(lambda p: loss(fused, p), has_aux=True))(fused_params)
     np.testing.assert_allclose(actual, expected, rtol=1e-5, atol=1e-6)
+    np.testing.assert_allclose(xent, ref_xent, rtol=1e-5, atol=1e-6)
     ref_grads = flatten_dict(max_utils.unbox_logicallypartioned(ref_grads))
     grads = flatten_dict(max_utils.unbox_logicallypartioned(grads))
     self.assertEqual(ref_grads.keys(), grads.keys())

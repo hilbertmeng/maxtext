@@ -1072,6 +1072,10 @@ active leases are censored, and manual migration releases are not preemptions.
 | `LoomFormerMediumGQA8Q32` | v5p-16 (`xd-v5p-16-gqa8q32-1219-maxtext`) | `us-central1-a` | 2026-12-19 14:12:16 | 2026-12-19 21:57:35 | run_stop | UE5a primary queued, UC1a served training |
 | `LoomFormerMediumRoPEOverwriteSerialFFNM` | v5p-16 (`xd-v5p-16-sffnm-1220-maxtext`) | `us-east5-a` | 2026-12-20 14:21:32 | 2026-12-20 16:59:20 | resource_switch | UE5a primary, UC1a backup |
 | `LoomFormerMediumRoPEOverwriteSerialFFNM` | v5p-16 (`xd-v5p-16-sffnm-1220-maxtext`) | `us-central1-a` | 2026-12-20 16:59:20 | 2026-12-20 21:04:03 | run_stop | completed 13,500 |
+| `LoomFormerMediumRoPEOverwriteEmbedNorm` | v5p-16 (`xd-v5p-16-gcpg-1221-maxtext`) | `us-east5-a` | 2026-12-21 07:48:02 | 2026-12-21 13:13:21 | run_stop | completed 13,500 |
+| `LoomFormerMediumRoPEOverwriteEmbedAndFFNMNorm` | v5p-16 (`xd-v5p-16-gcpc-1221-maxtext`) | `us-east5-a` | 2026-12-21 07:48:20 | 2026-12-21 13:13:29 | run_stop | completed 13,500 |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMEmbedNorm` | v5p-16 (`xd-v5p-16-gcsg-1221-maxtext`) | `us-east5-a` | 2026-12-21 07:48:28 | 2026-12-21 13:15:01 | run_stop | completed 13,500 |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMEmbedAndFFNMNorm` | v5p-16 (`xd-v5p-16-gcsc-1221-maxtext`) | `us-east5-a` | 2026-12-21 07:48:11 | 2026-12-21 13:14:32 | run_stop | completed 13,500 |
 
 ## READY leases
 
@@ -3152,6 +3156,10 @@ active leases are censored, and manual migration releases are not preemptions.
 | `LoomGranite31BRouterKL10B` | 3 | `us-east5-a` | 2026-12-20 21:31:39 | 2026-12-21 08:10:35 | 10:38:56 | user pause, TPU retained for router fork |
 | `Granite31Base10B` | 4 | `us-east5-a` | 2026-12-20 23:49:38 | 2026-12-21 08:49:43 | 9:00:05 | completed, released |
 | `LoomGranite31BRouterKLUnfreeze01x10B` | 1 | `us-east5-a` | 2026-12-21 08:19:46 | 2026-12-21 11:02:11 | 2:42:25 | completed, released |
+| `LoomFormerMediumRoPEOverwriteEmbedNorm` | 1 | `us-east5-a` | 2026-12-21 07:51:44 | 2026-12-21 13:13:21 | 5h21m37s | completed 13,500, teardown verified |
+| `LoomFormerMediumRoPEOverwriteEmbedAndFFNMNorm` | 1 | `us-east5-a` | 2026-12-21 07:53:10 | 2026-12-21 13:13:29 | 5h20m19s | completed 13,500, teardown verified |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMEmbedNorm` | 1 | `us-east5-a` | 2026-12-21 07:53:23 | 2026-12-21 13:15:01 | 5h21m38s | completed 13,500, teardown verified |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMEmbedAndFFNMNorm` | 1 | `us-east5-a` | 2026-12-21 07:51:52 | 2026-12-21 13:14:32 | 5h22m40s | completed 13,500, teardown verified |
 
 ### Medium depth-family MHA12 resource closeout (2026-11-13)
 

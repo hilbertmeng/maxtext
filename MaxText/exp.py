@@ -23941,6 +23941,7 @@ class LoomFormerMediumRoPEOverwriteSerialFFNM(LoomFormerMediumRoPEOverwrite):
 class LoomFormerMediumRoPEOverwriteEmbedNorm(LoomFormerMediumRoPEOverwrite):
     # ledger only: codex/loom-gc-ffnm, /home/xd/.codex/worktrees/loom-gc-ffnm/maxtext.
     # code_commit: 5c04204; UE5a xd-v5p-16-gcpg-1221-maxtext, steps 20-99 mean .72630 step/s.
+    # Completed 13,500/P0. vs matched H, MHA reference. Deficit narrowed after 4k. Final five +.001921 / .98857x. Speed +.3%.
     model_name = 'LoomFormerMediumRoPEOverwriteEmbedNorm'
     loom_embed_write_divisor = None
     loom_ffn_m_write_content_norm = False
@@ -23950,6 +23951,7 @@ class LoomFormerMediumRoPEOverwriteEmbedNorm(LoomFormerMediumRoPEOverwrite):
 class LoomFormerMediumRoPEOverwriteEmbedAndFFNMNorm(LoomFormerMediumRoPEOverwrite):
     # ledger only: codex/loom-gc-ffnm, /home/xd/.codex/worktrees/loom-gc-ffnm/maxtext.
     # code_commit: 5c04204; UE5a xd-v5p-16-gcpc-1221-maxtext, steps 20-99 mean .72539 step/s.
+    # Completed 13,500/P0. vs matched H, MHA reference. Early lead faded to parity. Final five +.000014 / .99992x. Speed +.1%.
     model_name = 'LoomFormerMediumRoPEOverwriteEmbedAndFFNMNorm'
     loom_embed_write_divisor = None
     loom_ffn_m_write_content_norm = True
@@ -23959,6 +23961,7 @@ class LoomFormerMediumRoPEOverwriteEmbedAndFFNMNorm(LoomFormerMediumRoPEOverwrit
 class LoomFormerMediumRoPEOverwriteSerialFFNMEmbedNorm(LoomFormerMediumRoPEOverwriteSerialFFNM):
     # ledger only: codex/loom-gc-ffnm, /home/xd/.codex/worktrees/loom-gc-ffnm/maxtext.
     # code_commit: 5c04204; UE5a xd-v5p-16-gcsg-1221-maxtext, steps 20-99 mean .72116 step/s.
+    # Completed 13,500/P0. vs matched H, MHA reference. Deficit narrowed after 4k. Final five +.001721 / .99018x. Speed +.2%.
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMEmbedNorm'
     loom_embed_write_divisor = None
     loom_ffn_m_write_content_norm = False
@@ -23968,6 +23971,7 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMEmbedNorm(LoomFormerMediumRoPEOverw
 class LoomFormerMediumRoPEOverwriteSerialFFNMEmbedAndFFNMNorm(LoomFormerMediumRoPEOverwriteSerialFFNM):
     # ledger only: codex/loom-gc-ffnm, /home/xd/.codex/worktrees/loom-gc-ffnm/maxtext.
     # code_commit: 5c04204; UE5a xd-v5p-16-gcsc-1221-maxtext, steps 20-99 mean .71694 step/s.
+    # Completed 13,500/P0. vs matched H, MHA reference. Early lead reversed. Final five +.002182 / .98759x. Speed -.4%.
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMEmbedAndFFNMNorm'
     loom_embed_write_divisor = None
     loom_ffn_m_write_content_norm = True

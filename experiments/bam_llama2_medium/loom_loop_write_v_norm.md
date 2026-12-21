@@ -168,3 +168,18 @@ tradeoff of reusing a row on less correlated inputs.
   us-east5-a primary and us-central1-a fallback.
 - Verify exact parameter initialization, recorded health metrics, and separate
   forward/reverse optimized HLO for the block roll on a feature-sharded mesh.
+
+The CPU gate verified bit-identical initial parameters and two full-remat
+training steps. A four-device CPU test checked the local forward and reverse
+permutation with simultaneous batch and feature sharding. Neither lowered
+roll contained a collective. The full v5p-16 optimized HLO preserved the
+multiset of 620 collective-permute starts, including their source/target
+routes and tensor shapes. Whole-step FSDP all-gather instructions changed
+from 196 to 200 as XLA rearranged middle-layer parameter gathering. These
+static instruction counts do not determine the dynamic ICI traffic.
+
+Runtime `d7a4faf` loaded its v5p-16 executable on both workers in us-east5-a.
+Step 0 loss was 10.852958 on both workers. At step 19, throughput was
+0.391 step/s and loss was 10.043921. WriteVNorm previously sustained about
+0.396 step/s. This measures startup throughput. A paired device-profile
+measurement remains open.

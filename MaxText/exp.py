@@ -24486,6 +24486,9 @@ class LoomFormerMediumP5M8x3C5WriteVNormFFNRotate(LoomFormerMediumP5M8x3C5WriteV
 
 class LoomFormerMediumP5M8x3C5WriteVNormFFNSwapPass2(LoomFormerMediumP5M8x3C5WriteVNormFFNRotate):
     """Swap the middle vector SwiGLU input and output kernels only on pass two."""
+    # code_commit: 558112a; UE5a v5p-16, ~0.397 step/s; stopped at checkpoint 4,016.
+    # vs WriteVNorm: trailing-1k gaps +.01060 at 1k, +.00396 at 3k, +.00448 at 4k.
+    # vs FFNRotate: -0.00634 over the 1k window ending at 4k.
     model_name = 'LoomFormerMediumP5M8x3C5WriteVNormFFNSwapPass2'
     loom_loop_ffn_x_rotate_third = False
     compare_runs = ['LoomFormerMediumP5M8x3C5WriteVNorm', 'LoomFormerMediumP5M8x3C5']

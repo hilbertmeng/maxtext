@@ -3448,3 +3448,17 @@ checkpoint 13500/root cursor agree; TB SYNC_OK. Source registries, full
 lease report, short-allocation evidence and closeout receipts are under
 `/data0/xd/bam_diagnostics/loom-medium-dme-20261207/`. Scoped EW4b
 participation does not change the global UE5a-primary/UC1a-backup policy.
+
+### WriteVNorm FFNSwapPass2 closeout (2026-12-21)
+
+| RUN | TPU | Zone | Start UTC | End UTC | End reason | Passive candidates |
+|---|---|---|---|---|---|---|
+| `LoomFormerMediumP5M8x3C5WriteVNormFFNSwapPass2` | `xd-v5p-16-loom-write-vnorm-ffn-rotate-1221-maxtext` | us-east5-a | 2026-12-21T08:00:07Z | 2026-12-21T10:52:37Z | user stop after the 4,000-step comparison | none |
+
+| RUN | Native lease | Zone | Start UTC | End UTC | Duration | Reason |
+|---|---|---|---|---|---|---|
+| `LoomFormerMediumP5M8x3C5WriteVNormFFNSwapPass2` | 1 | us-east5-a | 2026-12-21T08:00:07Z | 2026-12-21T10:52:37Z | 2h52m30s | run_stop |
+
+The run recorded zero preemptions. Checkpoint and cursor agree at 4,016.
+The VM and queued resource were independently absent in us-east5-a and
+us-central1-a after closeout.

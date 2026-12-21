@@ -142,6 +142,18 @@ variant could narrow FFNRotate's gap.
 The experiment reuses the retained `v5p-16` in us-east5-a, with us-central1-a
 as the fallback zone and the existing regional TruePile4096 replicas.
 
+The owner stopped the run after the 4,000-step comparison on 2026-12-21.
+At matched step 4,000, trailing-1,000 loss was 2.46366 for FFNSwapPass2,
+2.45918 for WriteVNorm and 2.47000 for FFNRotate. The gap vs. WriteVNorm
+fell from +0.01060 at step 1,000 to +0.00396 at step 3,000, then ended at
++0.00448. The final gap vs. FFNRotate was -0.00634. Median raw grad norms
+over that window were 0.22454, 0.22021 and 0.22084, respectively. All 100
+matched raw-gradient samples per arm were finite. Steady speed was about
+0.397 step/s. The final checkpoint and matching input cursor were verified
+at step 4,016. The TPU and queued resource were absent in both regions.
+The run had one us-east5-a lease of 2h52m30s, with no preemptions. The chart
+and receipt are in `training_reports/loomformer_write_v_norm_ffn_swap_pass2_20261221`.
+
 ## A2 local vector FFN block roll
 
 `LoomFormerMediumP5M8x3C5WriteVNormA2` directly derives from WriteVNorm.

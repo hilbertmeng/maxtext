@@ -24441,6 +24441,16 @@ class LoomFormerMediumP5M8x3C5WriteVNorm(LoomFormerMediumP5M8x3C5):
     compare_runs = ['LoomFormerMediumP5M8x3C5']
 
 
+class LoomFormerMediumP5M8x3C5WriteVNormPlainLoop(LoomFormerMediumP5M8x3C5WriteVNorm):
+    """Pass the vector and matrix streams directly between middle passes."""
+    model_name = 'LoomFormerMediumP5M8x3C5WriteVNormPlainLoop'
+    loom_loop_boundary_gate = False
+    loom_loop_parcae = False
+    # Keep the FFN widths fixed. Removing the two boundaries leaves 431,995,364 parameters.
+    compare_runs = ['LoomFormerMediumP5M8x3C5WriteVNorm', 'LoomFormerMediumP5M8x3C5WriteVNormParcae',
+                    'LoomFormerMediumP5M8x3C5WriteVNormMudd', 'LoomFormerMediumP5M8x3C5']
+
+
 class LoomFormerMediumP5M8x3C5WriteVNormParcae(LoomFormerMediumP5M8x3C5WriteVNorm):
     """Replace loop boundary gates with Parcae prelude norm, ZOH/Euler injection, and coda readout."""
     # code_commit: 62aba3c; v5p-16 UE5a, 0.400 step/s at step 19.

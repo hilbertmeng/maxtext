@@ -32,6 +32,8 @@ active leases are censored, and manual migration releases are not preemptions.
 | RUN | TPU | Zone | Start UTC | End UTC | End reason | Passive candidates |
 |---|---|---|---|---|---|---|
 | `LoomGranite31D10B` | v5p-16 (`xd-v5p-16-granite-d-1220-maxtext`) | `us-east5-a` | 2026-12-20 14:34:47 | 2026-12-20 16:30:06 | user pause at 1055, CP and cursor verified, release confirmed 16:33:45 | us-central1-a passive, no active switch |
+| `Granite31MHAIA3Stage2At10k` | v5p-16 (`xd-v5p-16-granite-mha-ia3-1221-maxtext`) | `us-east5-a` | 2026-12-21 11:18:43 | 2026-12-21 13:38:14 | switch after preemption | UE5a primary, UC1a backup |
+| `Granite31MHAIA3Stage2At10k` | v5p-16 (`xd-v5p-16-granite-mha-ia3-1221-maxtext`) | `us-central1-a` | 2026-12-21 13:38:14 | 2026-12-21 16:04:10 | completed, released | UE5a primary, UC1a backup |
 | `LoomGranite31BRouterKLUnfreeze01x10B` | v5p-16 (`xd-v5p-16-granite-br-1220-maxtext`) | `us-east5-a` | 2026-12-21 08:19:38 | 2026-12-21 11:02:11 | completed, released | UE5a primary, UC1a backup |
 | `Granite31Base10B` | v5p-16 (`xd-v5p-16-granite-base-1220-maxtext`) | `us-east5-a` | 2026-12-20 14:34:46 | 2026-12-20 16:58:30 | switch after preemption | UE5a primary, UC1a backup |
 | `Granite31Base10B` | v5p-16 (`xd-v5p-16-granite-base-1220-maxtext`) | `us-central1-a` | 2026-12-20 16:58:30 | 2026-12-20 23:49:35 | switch after preemption | UE5a primary, UC1a backup |
@@ -3158,8 +3160,10 @@ active leases are censored, and manual migration releases are not preemptions.
 | `LoomGranite31BRouterKLUnfreeze01x10B` | 1 | `us-east5-a` | 2026-12-21 08:19:46 | 2026-12-21 11:02:11 | 2:42:25 | completed, released |
 | `LoomFormerMediumRoPEOverwriteEmbedNorm` | 1 | `us-east5-a` | 2026-12-21 07:51:44 | 2026-12-21 13:13:21 | 5h21m37s | completed 13,500, teardown verified |
 | `LoomFormerMediumRoPEOverwriteEmbedAndFFNMNorm` | 1 | `us-east5-a` | 2026-12-21 07:53:10 | 2026-12-21 13:13:29 | 5h20m19s | completed 13,500, teardown verified |
-| `LoomFormerMediumRoPEOverwriteSerialFFNMEmbedNorm` | 1 | `us-east5-a` | 2026-12-21 07:53:23 | 2026-12-21 13:15:01 | 5h21m38s | completed 13,500, teardown verified |
 | `LoomFormerMediumRoPEOverwriteSerialFFNMEmbedAndFFNMNorm` | 1 | `us-east5-a` | 2026-12-21 07:51:52 | 2026-12-21 13:14:32 | 5h22m40s | completed 13,500, teardown verified |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMEmbedNorm` | 1 | `us-east5-a` | 2026-12-21 07:53:23 | 2026-12-21 13:15:01 | 5h21m38s | completed 13,500, teardown verified |
+| `Granite31MHAIA3Stage2At10k` | 1 | `us-east5-a` | 2026-12-21 11:23:32 | 2026-12-21 13:25:54 | 2:02:22 | preempted by service |
+| `Granite31MHAIA3Stage2At10k` | 2 | `us-central1-a` | 2026-12-21 13:38:17 | 2026-12-21 16:02:57 | 2:24:40 | preempted by service |
 
 ### Medium depth-family MHA12 resource closeout (2026-11-13)
 

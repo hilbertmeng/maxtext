@@ -24418,6 +24418,10 @@ class Granite31MHAIA3Stage2At10k(Granite31Base10B):
     """Pretrained attention, IA3 and RMS gains only, with stage 2 active from step zero."""
     # Ledger only. code_commit: 1a0765a on codex/loom-granite.
     # xd-v5p-16-granite-mha-ia3-1221-maxtext, UE5a 0.649 steps/s, +1.5% vs full CPT.
+    # Completed 10k, P2, UE5a -> UC1a, 0.649 steps/s. Last preemption at teardown.
+    # Validation CE vs full CPT: -0.0217 at 2k, -0.0235 at 4k, -0.0121 at 10k.
+    # vs B + KL -0.2244 -> -0.0991, vs B -0.2365 -> -0.1017 (2k -> 10k).
+    # vs 0.1x router -0.1319 -> -0.1003 (6k -> 10k). No collapse. ~14% faster than B stage 2.
     model_name = "Granite31MHAIA3Stage2At10k"
     granite_arm = "mha_ia3"
     steps = 10000

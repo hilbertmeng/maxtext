@@ -871,3 +871,96 @@ CE of 1.5108010917901955, identical to the original CPT. Loaded the compiled
 v5p-16 executable, 0.6488 steps/s at updates indexed 10–14. The throughput
 prediction was high. Registry group `granite-mha-ia3-1221` tracks 2k
 milestones. Local artifacts under `/data0/xd/bam_diagnostics/loom-granite/train/mha-ia3-1221/`.
+
+### Read-only attribution on the pretrained attention control
+
+The ordinary checkpoints numbered 2,000 and 6,000 are post-update
+states 2,001 and 6,001. Verified commit markers and cursors and retained
+both in `gs://newproject-1-data-xm4d5/diagnostics/loom-granite-1220/mha-ia3-1221/`.
+The step-200 optimizer state has moments only for original Q/K/V/O, alpha_x,
+ln1, ln2 and final_norm. All router entries matched the pretrained model.
+On CPU in HF FP32, replay the first 128 validation sequences of the fixed
+seed-1125 permutation, with 4,096 targets each. Use the pretrained model
+plus selected parameter updates from the saved student. Fold each IA³
+factor into the corresponding expert down-projection input channel.
+For each variant measure the mean paired reduction in CE relative to
+pretraining. These are post-training weight swaps, not new training runs.
+
+| Retained updates | 2k gain | 6k gain |
+|---|---:|---:|
+| All | 0.116956 | 0.129882 |
+| MHA | 0.116577 | 0.128798 |
+| V and O | 0.099757 | 0.094602 |
+| O | 0.072818 | 0.055502 |
+| V | 0.039539 | 0.024653 |
+| Q and K | 0.018540 | 0.012643 |
+| Additional Q and K given V and O | 0.016820 | 0.034197 |
+
+Keeping only the attention updates recovers over 99% of the gain at
+both snapshots. Q/K and V/O together outperform their summed standalone
+gains by 0.021554 at 6k (95% paired sequence bootstrap 0.01548–0.02739,
+20,000 draws with seed 1125). This interaction was −0.00172 at 2k
+(interval includes zero). Early V/O dominance does not justify discarding
+Q/K. At 2k the average marginal gains of MHA, IA³, norms across the
+six possible orders of restoring them were 0.11558, 0.00135, 0.00003.
+This does not imply that IA³ can be omitted during optimization.
+
+The 53 rows with at least six EOS targets averaged 0.22135 gain at 2k,
+the other 75 averaged 0.04318. EOS itself contributes 0.00631 nats/token
+and non-EOS text within the first 32 positions after EOS contributes
+0.03886. In a second replay, split the context at EOS inputs, keeping
+the same prediction targets and allowing the preceding fragment to
+predict EOS. The gain became 0.12745 vs 0.11696 without this restriction.
+Access to earlier documents is therefore unnecessary for this measured
+gain. Results are specific to this validation distribution.
+
+Local reproduction in `train/mha-ia3-1221` uses `verify_update.py` and
+`extract.py` for OCDBT, then `factor.sh 2000 128`, `context.sh 2000 128`,
+`vo.sh 2000 128` and `vo.sh 6000 128`. Use `summarize.py 2000`,
+`context_summary.py 2000`, and `interaction.py` to produce
+`counterfactual-2000.csv`, `context-2000.csv`,
+`projection_interactions.csv` and `projection-review-1221.png`.
+
+### 10k outcome and decision
+
+**The pretrained MHA control won every scheduled validation comparison.**
+The forecast of 1.425 and a +0.02935 deficit to full continuation was
+wrong. The observed 1.383574 is close to the revised 1.384 prediction.
+Full continuation has the faster late improvement, narrowing its deficit
+from 0.02352 at 4k to 0.01208 at 10k. Its later 14k CE of 1.38299
+already matches this 10k result. Durability past 10k is untested here.
+
+| Updates | MHA + IA³ | Full CPT | B + KL | B | B + KL, 0.1× router |
+|---:|---:|---:|---:|---:|---:|
+| 2k | 1.400872 | 1.422602 | 1.625248 | 1.637395 | — |
+| 4k | 1.394373 | 1.417895 | 1.550913 | 1.557001 | — |
+| 6k | 1.389938 | 1.410026 | 1.521057 | 1.524340 | 1.521873 |
+| 8k | 1.386938 | 1.402852 | 1.499395 | 1.502774 | 1.499839 |
+| 10k | 1.383574 | 1.395655 | 1.482719 | 1.485303 | 1.483875 |
+
+All entries above are TPU BF16 evaluations on the same 4,194,304 targets.
+At 10k accuracy is 68.2892%, 0.104 percentage points above full CPT.
+CE is 0.12723 below frozen 1B on TPU and 0.01732 below the frozen HF FP32
+3B anchor. Same-update comparison at 10k: B + KL trails full continuation
+by 0.08706 and the restricted MHA control by 0.09915. The frozen subset
+can support rapid adaptation in this model. The priority for Loom transfer
+is retaining the pretrained attention function. A useful next test is a
+same-layer initialization or prefit preserving the joint QK and VO output
+on both local and contextual inputs, with B + KL and this control retained.
+Post-hoc swaps cannot prove that training only V/O would suffice.
+
+The first service preemption occurred in us-east5-a. Committed checkpoint
+4554 with cursor 8 × 512 + 459 = 4555 resumed at step 4555 in us-central1-a.
+A second service preemption at teardown did not lose updates or evaluation.
+Verified the terminal commit marker, state.step = 10000 and cursor 19 × 512
++ 272 = 10000 under
+`gs://newproject-1-llm_base_models_us-central1/log/Granite31MHAIA3Stage2At10k/checkpoints/10000/`.
+The registry retained training losses through step 9942. The last mature
+native comparison at 9900 gives gaps −0.02225 vs CPT, −0.11097 vs B + KL,
+−0.11438 vs B and −0.11291 vs the router fork. The final 100-update TB
+samples yield 16.61% expert 21 selection, weighted update RMS 1.375 and
+residual RMS 1.052. All 24 primary routers were identical to pretraining.
+Verified local TensorBoard sync, both zones free of the run's nodes and
+queues, and completed registry status. See `control-lease.json`,
+`audit-10000.json`, `terminal-tb.json`, `evals.json`, `eval-references.json`
+and `mha-ia3-10000-1221-160318/` in the local artifacts above.

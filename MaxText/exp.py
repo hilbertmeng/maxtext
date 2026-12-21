@@ -24443,6 +24443,7 @@ class LoomFormerMediumP5M8x3C5WriteVNorm(LoomFormerMediumP5M8x3C5):
 
 class LoomFormerMediumP5M8x3C5WriteVNormParcae(LoomFormerMediumP5M8x3C5WriteVNorm):
     """Replace loop boundary gates with Parcae prelude norm, ZOH/Euler injection, and coda readout."""
+    # code_commit: 62aba3c; v5p-16 UE5a, 0.400 step/s at step 19.
     model_name = 'LoomFormerMediumP5M8x3C5WriteVNormParcae'
     loom_loop_boundary_gate = False
     loom_loop_parcae = True

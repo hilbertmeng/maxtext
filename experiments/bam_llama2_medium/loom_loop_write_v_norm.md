@@ -195,3 +195,14 @@ Step 0 loss was 10.852958 on both workers. At step 19, throughput was
 0.391 step/s and loss was 10.043921. WriteVNorm previously sustained about
 0.396 step/s. This measures startup throughput. A paired device-profile
 measurement remains open.
+
+The owner stopped A2 after the 3,000-step comparison on 2026-12-21.
+Trailing-1,000 training loss was 2.54058 for A2 and 2.53161 for WriteVNorm,
+a gap of +0.00897. The gap narrowed from +0.01717 at 1,000 to +0.00981 at
+2,000. The trailing raw grad norm medians at 3,000 were 0.24453 and
+0.24273, respectively, and all sampled raw grad norms were finite.
+Steady speed was about 0.388–0.389 step/s compared with about 0.396 for
+WriteVNorm. Checkpoint 3,019 and its matching input cursor were verified.
+The TPU and queue were absent in both zones after a single 2h13m58s
+us-east5-a READY lease with zero preemptions. The plot and receipt are in
+`training_reports/loomformer_write_v_norm_a2_20261221`.

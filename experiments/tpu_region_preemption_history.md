@@ -3462,3 +3462,17 @@ participation does not change the global UE5a-primary/UC1a-backup policy.
 The run recorded zero preemptions. Checkpoint and cursor agree at 4,016.
 The VM and queued resource were independently absent in us-east5-a and
 us-central1-a after closeout.
+
+### WriteVNorm A2 closeout (2026-12-21)
+
+| RUN | TPU | Zone | Start UTC | End UTC | End reason | Passive candidates |
+|---|---|---|---|---|---|---|
+| `LoomFormerMediumP5M8x3C5WriteVNormA2` | `xd-v5p-16-loom-write-vnorm-a2-1221-maxtext` | us-east5-a | 2026-12-21T09:16:09Z | 2026-12-21T11:30:07Z | user stop after the 3,000-step comparison | none |
+
+| RUN | Native lease | Zone | Start UTC | End UTC | Duration | Reason |
+|---|---|---|---|---|---|---|
+| `LoomFormerMediumP5M8x3C5WriteVNormA2` | 1 | us-east5-a | 2026-12-21T09:16:09Z | 2026-12-21T11:30:07Z | 2h13m58s | run_stop |
+
+The run recorded zero preemptions. The final checkpoint and input cursor
+agree at 3,019. Its TPU VM and queued resource were independently absent in
+both us-east5-a and us-central1-a after closeout.

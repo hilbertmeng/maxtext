@@ -24470,7 +24470,8 @@ class LoomFormerMediumP5M8x3C5WriteVNormParcae(LoomFormerMediumP5M8x3C5WriteVNor
 
 class LoomFormerMediumP5M8x3C5WriteVNormA2(LoomFormerMediumP5M8x3C5WriteVNorm):
     """Roll local 128-channel blocks before the middle vector FFN output projection."""
-    # code_commit: d7a4faf; UE5a v5p-16, startup 0.391 step/s.
+    # code_commit: d7a4faf; UE5a v5p-16, ~0.388-0.389 step/s; stopped at checkpoint 3,019.
+    # vs WriteVNorm: trailing-1k loss gaps +.01717 at 1k, +.00981 at 2k and +.00897 at 3k.
     model_name = 'LoomFormerMediumP5M8x3C5WriteVNormA2'
     loom_loop_ffn_x_block_shifts = [0, 17, 37]
     compare_runs = ['LoomFormerMediumP5M8x3C5WriteVNorm']

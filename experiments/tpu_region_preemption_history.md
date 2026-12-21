@@ -32,6 +32,7 @@ active leases are censored, and manual migration releases are not preemptions.
 | RUN | TPU | Zone | Start UTC | End UTC | End reason | Passive candidates |
 |---|---|---|---|---|---|---|
 | `LoomGranite31D10B` | v5p-16 (`xd-v5p-16-granite-d-1220-maxtext`) | `us-east5-a` | 2026-12-20 14:34:47 | 2026-12-20 16:30:06 | user pause at 1055, CP and cursor verified, release confirmed 16:33:45 | us-central1-a passive, no active switch |
+| `LoomGranite31BRouterKLUnfreeze01x10B` | v5p-16 (`xd-v5p-16-granite-br-1220-maxtext`) | `us-east5-a` | 2026-12-21 08:19:38 | 2026-12-21 11:02:11 | completed, released | UE5a primary, UC1a backup |
 | `Granite31Base10B` | v5p-16 (`xd-v5p-16-granite-base-1220-maxtext`) | `us-east5-a` | 2026-12-20 14:34:46 | 2026-12-20 16:58:30 | switch after preemption | UE5a primary, UC1a backup |
 | `Granite31Base10B` | v5p-16 (`xd-v5p-16-granite-base-1220-maxtext`) | `us-central1-a` | 2026-12-20 16:58:30 | 2026-12-20 23:49:35 | switch after preemption | UE5a primary, UC1a backup |
 | `Granite31Base10B` | v5p-16 (`xd-v5p-16-granite-base-1220-maxtext`) | `us-east5-a` | 2026-12-20 23:49:35 | 2026-12-21 08:49:43 | completed, released | UE5a primary, UC1a backup |
@@ -3150,6 +3151,7 @@ active leases are censored, and manual migration releases are not preemptions.
 | `LoomGranite31ERouterKL10B` | 3 | `us-east5-a` | 2026-12-20 21:31:38 | 2026-12-21 04:11:52 | 6:40:14 | user pause, released |
 | `LoomGranite31BRouterKL10B` | 3 | `us-east5-a` | 2026-12-20 21:31:39 | 2026-12-21 08:10:35 | 10:38:56 | user pause, TPU retained for router fork |
 | `Granite31Base10B` | 4 | `us-east5-a` | 2026-12-20 23:49:38 | 2026-12-21 08:49:43 | 9:00:05 | completed, released |
+| `LoomGranite31BRouterKLUnfreeze01x10B` | 1 | `us-east5-a` | 2026-12-21 08:19:46 | 2026-12-21 11:02:11 | 2:42:25 | completed, released |
 
 ### Medium depth-family MHA12 resource closeout (2026-11-13)
 

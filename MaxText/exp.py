@@ -24400,6 +24400,9 @@ class LoomGranite31BRouterKLUnfreeze01x10B(LoomGranite31BRouterKL10B):
     """Ledger only. Replay step 4801, then train the main routers from stage 2."""
     # code_commit: 4f67a6b on codex/loom-granite, xd-v5p-16-granite-br-1220-maxtext.
     # UE5a ~0.423 steps/s during replay, matching B + KL.
+    # Completed 10000, P0, UE5a v5p-16. ~0.570 steps/s in stage 2, matching parent.
+    # Validation CE vs frozen B + KL: +0.00082 at 6k, +0.00044 at 8k, +0.00116 at 10k.
+    # vs continuing Base +0.112 -> +0.088. No gain, no collapse through this review.
     model_name = "LoomGranite31BRouterKLUnfreeze01x10B"
     granite_router_lr_scale = 0.1
     granite_router_fork_checkpoint = 4800

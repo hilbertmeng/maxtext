@@ -770,3 +770,60 @@ CE 1.321764 at completion, −0.18904 vs frozen 1B in BF16 and −0.07913
 vs frozen 3B in FP32. At 28k the matched B + KL run trailed continuation by
 0.06355. The gain relative to the frozen teacher continued beyond the initial
 0.09 drop. Artifacts are in `train/router-01x/{validation_pair.csv,control-lease.json}`.
+
+### Router fork review at 10,000 updates
+
+**Keep the main router frozen by default.** The 0.1× experiment missed
+the predicted 0.003–0.010 validation improvement. There was no measurable
+throughput cost. The independent frozen run and replay agreed on the
+stage-2 boundary at 5000. The paired training CE gap to the frozen teacher
+in the third passing window was 0.0179514 vs 0.0179621. The 199 repeated
+updates before the switch averaged −0.0000274 CE relative to the parent.
+The replay therefore has small numerical differences.
+
+| Completed updates | Frozen B + KL | Router 0.1× | Unfrozen minus frozen | Full continuation |
+|---:|---:|---:|---:|---:|
+| 6000 | 1.521057 | 1.521873 | +0.000816 | 1.410026 |
+| 8000 | 1.499395 | 1.499839 | +0.000443 | 1.402852 |
+| 10000 | 1.482719 | 1.483875 | +0.001156 | 1.395655 |
+
+All validation rows use the same 4,194,304 targets. Over the 4,956 shared
+stage-2 training steps the difference averaged +0.000592. Of 49 fully
+observed windows of 100 updates, 47 favored freezing. The 44 missing
+parent records are steps 8538–8581 around preemption. The final 500
+updates averaged +0.000887. These are paired observations on a single
+replay, not independent seeds. Stage-2 throughput was about 0.570 steps/s
+in both arms. Last expert 21 mean selection rates were about 15.37%
+and 16.06% for the fork and parent. Neither collapsed by 10k.
+No conclusions about eventual stability past the 10k review follow.
+
+The 5000 checkpoint had global count 5001, router Adam count 1 and
+router update RMS 2.90e-7, matching the initial ramp. At completion
+the counts were 10000 and 5000, respectively. Effective centered
+router change over the first 23 layers was 13.85%, 20.11%, 22.88%
+at checkpoints 6000, 8000, 10000. For the first two checkpoints
+the saved state is one update past the corresponding validation.
+The final forced checkpoint uses completed updates. Cursor 19 × 512
++ 272 = 10000. It retains the full optimizer and original schedule at
+`gs://newproject-1-llm_projects_us-east5/log/LoomGranite31BRouterKLUnfreeze01x10B/checkpoints/10000/`.
+
+On the 8000 checkpoint, replay 192 held-out prefixes of 256 tokens
+from permutation seed 1125, rows 32–223, with all other parameters
+fixed. For each layer, scoring both routers on the same current input
+gave mean top-8 overlap 95.42%, identical sets on 65.19% of token-layer
+pairs and identical top-1 on 88.45%. Replacing the learned routers with
+pretrained weights increased CE by 0.00415 (paired prefix bootstrap 95%
+interval 0.00220–0.00614). Interpolating halfway gave −0.00018 relative
+to learned (−0.00151 to +0.00114). The network adapted to its learned
+routers, yet training them did not improve validation against the frozen
+parent. A post-training interpolation cannot stand in for a lower-LR run.
+
+Training and paired CE CSVs plus plots are in
+`/data0/xd/bam_diagnostics/loom-granite/train/granite-rkl-10000-1221-105858/`.
+See `train/router-01x/` for `probe*.log`, `router*.log`, CPU replay
+`swap_longer.py 8000`, `paired-8000.npz` and `swap_summary.py 8000`.
+The 6000 and 8000 snapshots are in the diagnostics bucket under
+`diagnostics/loom-granite-1220/b-router-tenth/`. The frozen B + KL
+parent remains paused. The next comparison with higher discriminating
+power is MHA with the student's trainable subset and schedule, retaining
+both full continuation and B + KL as controls.

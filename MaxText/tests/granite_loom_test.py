@@ -130,6 +130,75 @@ class GraniteTest(unittest.TestCase):
       np.testing.assert_array_equal(actual['router'], 0.)
       self.assertGreater(float(jnp.max(jnp.abs(zeros['kernel']))), 0.)
 
+  def test_pretrained_mha_stage2(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      (Path(tmp) / 'loom_merge_test').mkdir()
+      def get_config(name):
+        return _init_cfg(tmp, ['exp_name='+name, 'base_emb_dim=64', 'base_num_query_heads=4',
+            'base_num_kv_heads=2', 'base_mlp_dim=32', 'head_dim=16', 'base_num_decoder_layers=3',
+            'num_experts=8', 'num_experts_per_tok=4', 'max_target_length=64', 'vocab_size=256',
+            'per_device_batch_size=1', 'dtype=float32', 'loom_splash=False', 'loom_pallas=False'])
+      cfg = get_config('Granite31MHAIA3Stage2At10k')
+      self.assertEqual((cfg.steps, cfg.learning_rate_schedule_steps), (10000, 38147))
+      self.assertEqual(cfg.load_balance_loss_weight, .001)
+      schedule = max_utils.create_learning_rate_schedule(cfg)
+      model, mesh = _make_model_and_mesh(cfg)
+      key = jax.random.PRNGKey(13)
+      # A constant LR lets the very first update expose masking and ramp errors.
+      tx = train.create_model_optimizer(cfg, model, lambda _: .001, key)
+      state, _, _, _ = max_utils.setup_training_state(model, None, tx, cfg, key, mesh, None)
+      self.assertFalse(bool(state.opt_state.recovery.active(0)))
+      flat = flatten_dict(state.params)
+      self.assertEqual({p[-1] for p in flat},
+                       {'original_q','original_k','original_v','original_o','wi','wo','router',
+                        'embedding','ln1','ln2','final_norm','alpha_x'})
+      for path, value in flat.items():
+        if path[-1] == 'alpha_x':
+          np.testing.assert_array_equal(value, 0.)
+        elif path[-1] not in ('ln1','ln2','final_norm'):
+          key, sub = jax.random.split(key)
+          flat[path] = jax.random.normal(sub, value.shape)*.1
+      state = state.replace(params=unflatten_dict(flat))
+      tok = jax.random.randint(key, (1,64), 0, 256)
+      batch = dict(inputs=tok, inputs_position=jnp.arange(64)[None], inputs_segmentation=jnp.ones_like(tok),
+                   targets=jnp.roll(tok,-1), targets_segmentation=jnp.ones_like(tok))
+      result, metrics = jax.jit(lambda s: train.train_step(model, cfg, None, s, batch, key))(state)
+      for path, leaf in flatten_dict(result.params).items():
+        self.assertEqual(np.array_equal(leaf, flat[path]), path[-1] in ('wi','wo','router','embedding'), path)
+      m = metrics['scalar']
+      for tag in ('active','alpha','beta','kl','router_kl','feature','teacher_ce'):
+        self.assertEqual(float(m['distill/'+tag]), 0., tag)
+      np.testing.assert_allclose(m['distill/objective'], m['learning/loss']+m['learning/moe_lb_loss'], rtol=1.e-6)
+      self.assertGreater(float(m['learning/moe_lb_loss']), 0.)
+      base = get_config('Granite31Base10B')
+      base_model, _ = _make_model_and_mesh(base)
+      base_params = unflatten_dict({p:v for p,v in flat.items() if p[-1] != 'alpha_x'})
+      _, aux = g.loss_fn(base_model, base, batch, key, base_params)
+      np.testing.assert_allclose(m['learning/loss'], aux['total_loss']/64, rtol=1e-6)
+      base_schedule = max_utils.create_learning_rate_schedule(base)
+      for t in (0, 20, 381, 9999):
+        np.testing.assert_allclose(schedule(t)*cfg.granite_mha_lr_scale, base_schedule(t), rtol=1.e-6)
+
+  def test_mha_stage2_lr_and_decay(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      (Path(tmp) / 'loom_merge_test').mkdir()
+      cfg = _init_cfg(tmp, ['exp_name=Granite31MHAIA3Stage2At10k', 'only_eval=True'])
+      p = {k:jnp.array([.5], dtype=jnp.float32) for k in ('original_v','alpha_x','final_norm','wi','router','embedding')}
+      tx = g.optimizer(cfg, lambda t: .001, train.get_wd_tree(cfg, p))
+      def run(grad):
+        def update(state, i):
+          delta, next_state = tx.update(jax.tree.map(lambda x: jnp.full_like(x, grad), p), state, p)
+          return next_state, delta
+        return jax.lax.scan(update, tx.init(p), jnp.arange(102))[1]
+      full, decay = run(1.), run(0.)
+      for k in ('router','embedding','wi'):
+        np.testing.assert_array_equal(full[k], 0.)
+      np.testing.assert_allclose(decay['original_v'], -.001*.15*.1*.5, rtol=1e-5)
+      np.testing.assert_allclose(full['original_v'], -.001*.15*1.05, rtol=2e-5)
+      for k,mult in [('alpha_x',1.), ('final_norm',.15)]:
+        np.testing.assert_array_equal(decay[k], 0.)
+        np.testing.assert_allclose(full[k][:,0], -.001*mult*np.minimum(1.,np.arange(1,103)/100.),rtol=2e-5)
+
   def test_router_fork(self):
     from flax.training.train_state import TrainState
     from flax import serialization

@@ -148,16 +148,17 @@ class Block(nn.Module):
                    wo=weight('wo', (E, F, D), (None, None, 'embed')))
     ln1, ln2 = [weight(s, (D,), ('norm',), nn.initializers.ones) for s in ('ln1', 'ln2')]
 
-    def original(z):
+    def original(z, alpha_x=None):
       delta = base_attention(norm(z, ln1), pos, seg, attn, cfg, lc, self.mesh)
       mid = z + 0.22 * delta
       y, _, lb, top, e21, logits = experts(norm(mid, ln2), weights, None, cfg, self.mesh,
-                                    monitor=self.is_last_layer and arm == 'base')
+                                    alpha_x=alpha_x, monitor=self.is_last_layer and arm in ('base', 'mha_ia3'))
       return mid + 0.22 * y, delta, lb, top, e21, logits
 
     zero = jnp.zeros((), jnp.float32)
-    if arm == 'base':
-      x, _, balance, top, e21, _ = original(x)
+    if arm in ('base', 'mha_ia3'):
+      alpha = weight('alpha_x', (E, F), (None, 'embed')) if arm == 'mha_ia3' else None
+      x, _, balance, top, e21, _ = original(x, alpha)
       stats = zero, balance, zero, zero
       return (x, memory, teacher), ((stats, last_health(x, top, e21)) if self.is_last_layer else stats)
 
@@ -260,12 +261,12 @@ class Decoder(nn.Module):
     cfg = self.config
     lc = loom.LoomConfig.from_config(cfg)
     lc.validate(cfg.num_query_heads, cfg.head_dim, cfg.emb_dim, cfg.num_kv_heads)
-    if not cfg.scan_layers or cfg.param_scan_axis != 0 or cfg.granite_arm not in ('base', 'A', 'B', 'D', 'E'):
+    if not cfg.scan_layers or cfg.param_scan_axis != 0 or cfg.granite_arm not in ('base', 'mha_ia3', 'A', 'B', 'D', 'E'):
       raise ValueError('Invalid Granite arm or scan configuration')
     x = self.shared_embedding(decoder_input_tokens) * 12.
-    base = cfg.granite_arm == 'base'
-    active = jnp.asarray(False if base else granite_distill)
-    memory = None if base else loom.LoomEmbedWrite(cfg, lc, name='embed_write')(loom.rms_norm_unit(x, 1e-6))
+    original_attention = cfg.granite_arm in ('base', 'mha_ia3')
+    active = jnp.asarray(False if original_attention else granite_distill)
+    memory = None if original_attention else loom.LoomEmbedWrite(cfg, lc, name='embed_write')(loom.rms_norm_unit(x, 1e-6))
     carry = (x, memory, lax.stop_gradient(x))
     layer = nn.remat(Block, prevent_cse=False) if cfg.remat_policy == 'full' else Block
     args = decoder_positions, decoder_segment_ids, active
@@ -293,6 +294,11 @@ def group(path, arm, train_router=False):
   if arm == 'base':
     return 'base'
   name = path[-1]
+  if arm == 'mha_ia3':
+    if name in ('original_q', 'original_k', 'original_v', 'original_o'):
+      return 'pretrained_mha'
+    if name not in ('alpha_x', 'ln1', 'ln2', 'final_norm'):
+      return 'frozen'
   if name.startswith('original_'):
     return 'teacher'
   if train_router and name == 'router':
@@ -389,12 +395,17 @@ def optimizer(cfg, schedule, wd):
   transforms = {'teacher': optax.set_to_zero(), 'frozen': optax.set_to_zero(),
                 'new': adam(schedule), 'adapter': delayed(cfg.granite_ia3_lr_scale),
                 'norm': delayed(cfg.granite_lr_scale)}
+  if cfg.granite_arm == 'mha_ia3':
+    transforms['pretrained_mha'] = adam(lambda t: cfg.granite_mha_lr_scale * schedule(t))
   if cfg.granite_router_lr_scale > 0:
     transforms['main_router'] = delayed(cfg.granite_router_lr_scale)
   tx = optax.partition(transforms, lambda tree: labels(tree, cfg.granite_arm, cfg.granite_router_lr_scale > 0))
 
   def init(params):
-    return GraniteOptState(tx.init(params), Recovery.initial())
+    rec = Recovery.initial()
+    if cfg.granite_arm == 'mha_ia3':
+      rec = rec._replace(switch_step=jnp.int32(0))
+    return GraniteOptState(tx.init(params), rec)
 
   def update(grads, state, params=None):
     updates, inner = tx.update(grads, state.inner, params, recovery=state.recovery)
@@ -431,7 +442,7 @@ def add_router_slots(state, target):
 def loss_fn(model, cfg, data, rng, params, step=0, is_train=True, recovery=None):
   n = cfg.micro_batch_size_to_train_on if is_train else cfg.micro_batch_size_to_eval_on
   data = {k: v[:n] for k, v in data.items()}
-  if is_train and cfg.granite_arm != 'base':
+  if is_train and cfg.granite_arm not in ('base', 'mha_ia3'):
     active = recovery.active(step)
     alpha, beta = distill_weights(recovery, step, cfg)
   else:

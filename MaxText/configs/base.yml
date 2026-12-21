@@ -847,6 +847,7 @@ granite_recovery_window: 100
 granite_recovery_windows: 3
 granite_recovery_gap: 0.02
 granite_fade_steps: 100
+granite_mha_lr_scale: 1.0
 granite_ia3_lr_scale: 1.0
 granite_weights: ""
 granite_beta: 1.0

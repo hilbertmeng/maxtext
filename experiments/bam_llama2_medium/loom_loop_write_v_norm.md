@@ -59,3 +59,56 @@ the MUDD package and the width adjustment on the loop.
 - The audit of `origin/refactor-bam` at `cae0255e8` found additional DME
   changes in LoomFormer, with no new training, checkpointing, AOT, or
   launch fixes in MaxText following the WriteVNorm audit.
+
+### Final result
+
+The run completed 15,600 steps on 2026-12-20 and closed out at 04:45 UTC.
+The final checkpoint and data cursor both record step 15,600. The controller
+recovered from four spot preemptions. The TPU VM and queued resource were
+verified absent in both configured zones after completion.
+
+The last shared TensorBoard sample was step 15,590. The mean over matched
+samples in the trailing 200 training steps was 2.15726 for WriteVNormMudd,
+2.16662 for WriteVNorm, and 2.16699 for the original Loop. MUDD's gaps were
+-0.00936 vs. WriteVNorm and -0.00974 vs. the original Loop. Sustained
+throughput was about 0.356 step/s vs. about 0.396 for WriteVNorm.
+
+| Raw grad norm | WriteVNormMudd | WriteVNorm | Original Loop |
+|---|---:|---:|---:|
+| Step 0 | 152.814 | 177.939 | 114.500 |
+| Peak, steps 7,890–8,000 | 0.264 | 0.283 | 11,427.196 |
+| Peak, steps 8,700–8,800 | 0.209 | 0.229 | 3,939.970 |
+
+Both normalized variants passed the original Loop's two spike windows.
+The final loss advantage is measured on training loss for the tested MUDD
+package, which includes the vector FFN width adjustment. Plot and scalar
+summary are in `training_reports/loomformer_write_v_norm_mudd_20261219`
+as `comparison_015600.png` and `comparison_015600.json`.
+
+## Vector FFN rotation across loop passes
+
+`LoomFormerMediumP5M8x3C5WriteVNormFFNRotate` tests whether alternating the
+roles of the three existing SwiGLU matrices helps shared middle layers.
+For each of the eight physical middle layers, let `G` be `wi_0`, `V` be
+`wi_1`, and `O` be `wo`. The `(gate, value, output)` order is
+`(G, V, O)`, `(G, O.T, V.T)`, and `(O.T, V, G.T)`. Kernel paths, initial
+seed, scan axes, and stored orientations match WriteVNorm. The matrix-stream
+FFN, memory writes, prelude, and coda use the same configuration as WriteVNorm.
+
+The run starts fresh and matches WriteVNorm's 432,113,060 parameters and
+15,600-step TruePile4096 schedule. Both use 524,288 tokens per step, for
+8,178,892,800 tokens. Each pass still runs the same three dense contractions.
+Before launch, the expectation is about 0.39 step/s (0.37–0.41) and a small
+late loss difference (estimate +0.004, plausible -0.006 to +0.015) vs.
+WriteVNorm. Reuse can benefit depth specialization, while matrices serving
+both input and output roles could make optimization harder. Compare matched
+steps and monitor raw gradient norms during startup and around both original
+Loop spike windows.
+
+- Runtime worktree `.auto-agent/worktrees/loomformer-medium-loop`, branch
+  `mqy/loomformer-medium-loop`.
+- TPU `xd-v5p-16-loom-write-vnorm-ffn-rotate-1221-maxtext`, us-central1-a
+  primary and us-east5-a backup, with the regional TruePile4096 replicas.
+- The audit at `origin/refactor-bam` `5ca40001` found no new changes to
+  MaxText's training, checkpointing, TensorBoard writer, optimizer, or AOT
+  entry points since the previous audit at `cae0255e8`.

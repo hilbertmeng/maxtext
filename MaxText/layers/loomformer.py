@@ -16,7 +16,7 @@ import dataclasses
 import math
 from typing import Any, Optional
 
-from flax import linen as nn
+from flax import linen as nn, struct
 import jax
 from jax import lax
 from jax.ad_checkpoint import checkpoint_name
@@ -82,6 +82,7 @@ class LoomConfig:
   loom_loop_middle: int = 0
   loom_loop_untie_read: bool = False
   loom_loop_untie_write: bool = False
+  loom_loop_rotate_ffn_x: bool = False
   loom_loop_boundary_gate: bool = False
   loom_loop_anchor_init: float = 0.15
   loom_situ_beta1: float = 0.0
@@ -150,9 +151,11 @@ class LoomConfig:
       minimum = 1 if name == "loom_loop_repeats" else 0
       if type(val) is not int or val < minimum:
         raise ValueError(f"{name} must be an integer >= {minimum}, got {val!r}")
-    for name in ("loom_loop_untie_read", "loom_loop_untie_write", "loom_loop_boundary_gate"):
+    for name in ("loom_loop_untie_read", "loom_loop_untie_write", "loom_loop_boundary_gate", "loom_loop_rotate_ffn_x"):
       if not isinstance(getattr(self, name), bool):
         raise ValueError(f"{name} must be bool")
+    if self.loom_loop_rotate_ffn_x and self.loom_loop_repeats != 3:
+      raise ValueError("Loom vector FFN rotation requires exactly three loop passes")
     if not 0.0 < self.loom_loop_anchor_init < 1.0:
       raise ValueError("loom_loop_anchor_init must be in (0, 1)")
     if self.loom_loop_repeats > 1:
@@ -803,6 +806,64 @@ class LoomVectorMudd(nn.Module):
     )
 
 
+class LoomFFNKernel(nn.Module):
+  """Store one original FFN kernel in its existing parameter scope and orientation."""
+
+  shape: tuple[int, int]
+  axes: tuple[str, str]
+  init_std: float
+  weight_dtype: Any
+
+  @nn.compact
+  def __call__(self):
+    return self.param(
+        "kernel", nn.with_logical_partitioning(nn.initializers.normal(self.init_std), self.axes),
+        self.shape, self.weight_dtype,
+    )
+
+
+@struct.dataclass
+class LoomStaticPass:
+  """Carry a compile-time pass index through the scanned layer."""
+
+  index: int = struct.field(pytree_node=False)
+
+
+class LoomRotatingFFN(nn.Module):
+  """Assign the same three SwiGLU kernels to different roles in each middle pass."""
+
+  config: Any
+  intermediate_dim: int
+  init_std: float
+
+  @nn.compact
+  def __call__(self, inputs, pass_idx, deterministic=False):
+    cfg = self.config
+    d, width = inputs.shape[-1], self.intermediate_dim
+    gate = LoomFFNKernel((d, width), ("embed", "mlp"), self.init_std, cfg.weight_dtype, name="wi_0")()
+    value = LoomFFNKernel((d, width), ("embed", "mlp"), self.init_std, cfg.weight_dtype, name="wi_1")()
+    output = LoomFFNKernel((width, d), ("mlp", "embed"), self.init_std, cfg.weight_dtype, name="wo")()
+    # Selection happens after the scan has supplied one physical layer's matrices.
+    gate, value, output = (
+        (gate, value, output),
+        (gate, output.T, value.T),
+        (output.T, value, gate.T),
+    )[pass_idx]
+    inputs = inputs.astype(cfg.dtype)
+
+    def project(x, kernel):
+      return jnp.matmul(x, kernel.astype(cfg.dtype), precision=cfg.matmul_precision)
+
+    gate_logits = checkpoint_name(project(inputs, gate), "mlpwi_0")
+    values = checkpoint_name(project(inputs, value), "mlpwi_1")
+    if cfg.activations_in_float32:
+      gate_logits, values = gate_logits.astype(jnp.float32), values.astype(jnp.float32)
+    hidden = (jax.nn.silu(gate_logits) * values).astype(cfg.dtype)
+    hidden = nn.Dropout(rate=cfg.dropout_rate, broadcast_dims=(-2,))(hidden, deterministic=deterministic)
+    hidden = nn.with_logical_constraint(hidden, ("activation_batch", "activation_length", "activation_mlp"))
+    return project(hidden, output)
+
+
 class LoomDecoderLayer(nn.Module):
   """Single LoomFormer block `(x, M) <- (x, M) + LoomMHA + FFN` (Paper Eqs. 9, 11)."""
 
@@ -832,20 +893,27 @@ class LoomDecoderLayer(nn.Module):
     )
 
     ffn_x_dim = lc.loom_last_ffn_x_dim if self.is_last_layer else cfg.mlp_dim
-    self.ffn_x = linears.MlpBlock(
-        config=cfg,
-        intermediate_dim=ffn_x_dim,
-        activations=("silu", "linear"),
-        kernel_init=lambda k, s, dt, *_: loom_init(k, s, dt),
-        intermediate_dropout_rate=cfg.dropout_rate,
-        dtype=cfg.dtype,
-        weight_dtype=cfg.weight_dtype,
-        use_bias=False,
-        quant=self.quant,
-        situ_gate_limit=float(lc.loom_situ_beta1),
-        situ_up_limit=float(lc.loom_situ_beta2),
-        name="ffn_x",
-    )
+    self.rotate_ffn_x = lc.loom_loop_rotate_ffn_x and self.num_passes > 1
+    if self.rotate_ffn_x:
+      if (self.quant is not None or cfg.fused_mlp or cfg.mlp_compute_multiple or cfg.mgate_dim >= 2
+          or "xmlp" in cfg.deep_embed_type or lc.loom_situ_beta1 or lc.loom_situ_beta2):
+        raise ValueError("Loom vector FFN rotation requires a plain unfused SwiGLU")
+      self.ffn_x = LoomRotatingFFN(cfg, ffn_x_dim, lc.loom_init_std, name="ffn_x")
+    else:
+      self.ffn_x = linears.MlpBlock(
+          config=cfg,
+          intermediate_dim=ffn_x_dim,
+          activations=("silu", "linear"),
+          kernel_init=lambda k, s, dt, *_: loom_init(k, s, dt),
+          intermediate_dropout_rate=cfg.dropout_rate,
+          dtype=cfg.dtype,
+          weight_dtype=cfg.weight_dtype,
+          use_bias=False,
+          quant=self.quant,
+          situ_gate_limit=float(lc.loom_situ_beta1),
+          situ_up_limit=float(lc.loom_situ_beta2),
+          name="ffn_x",
+      )
 
     if write_here:
       n, d_r = cfg.num_query_heads, lc.loom_d_r
@@ -873,8 +941,10 @@ class LoomDecoderLayer(nn.Module):
       self.vector_mudd = LoomVectorMudd(cfg, self.mesh, self.quant, self.history_slots, name="vector_mudd")
 
   def __call__(self, carry, decoder_segment_ids, decoder_positions,
-               deterministic: bool = False, pass_idx: int = 0):
+               deterministic: bool = False, pass_idx: int | LoomStaticPass = 0):
     cfg, lc = self.config, self.loom_cfg
+    if isinstance(pass_idx, LoomStaticPass):
+      pass_idx = pass_idx.index
     write_here = self.write_M and not self.is_last_layer
     x, M = carry[:2]
     was_flat = M.ndim == 3
@@ -894,7 +964,10 @@ class LoomDecoderLayer(nn.Module):
     # 2. Dual-branch FFN (`ffn_x` -> vector stream `x`; `ffn_m` -> matrix stream `M`, Paper Eq. 9)
     h2 = self.ln_2(x_mid, pass_idx) if self.untie_norms else self.ln_2(x_mid)
     h2 = nn.with_logical_constraint(h2, ("activation_batch", "activation_norm_length", "activation_embed"))
-    df_x = self.ffn_x(h2, deterministic=deterministic)                        # btD->btD
+    if self.rotate_ffn_x:
+      df_x = self.ffn_x(h2, pass_idx, deterministic=deterministic)
+    else:
+      df_x = self.ffn_x(h2, deterministic=deterministic)                      # btD->btD
     df_x = nn.with_logical_constraint(df_x, ("activation_batch", "activation_norm_length", "activation_embed"))
 
     if write_here:
@@ -1096,6 +1169,7 @@ class LoomDecoder(nn.Module):
 
     del model_mode
     bcast = (decoder_segment_ids, decoder_positions, deterministic)
+    get_pass = LoomStaticPass if self.loom_cfg.loom_loop_rotate_ffn_x else int
     if self.loom_cfg.loom_vector_mudd:
       carry = (x, M, (x,))
       for layer in self.prelude_layers:
@@ -1106,7 +1180,7 @@ class LoomDecoder(nn.Module):
           x, M = self.loop_boundaries[pass_idx - 1](carry[:2], anchor)
           carry = (x, M, carry[2][:-1] + (x,))
         for layer in self.middle_layers:
-          carry, _ = layer(carry, *bcast, pass_idx)
+          carry, _ = layer(carry, *bcast, get_pass(pass_idx))
       for layer in self.coda_layers:
         carry, _ = layer(carry, *bcast)
       carry, _ = self.last_layer(carry, *bcast)
@@ -1120,7 +1194,7 @@ class LoomDecoder(nn.Module):
         for pass_idx in range(self.loom_cfg.loom_loop_repeats):
           if pass_idx and self.loop_boundaries:
             carry = self.loop_boundaries[pass_idx - 1](carry, anchor)
-          carry, _ = self.middle_layers(carry, *bcast, pass_idx)
+          carry, _ = self.middle_layers(carry, *bcast, get_pass(pass_idx))
         if self.coda_layers is not None:
           carry, _ = self.coda_layers(carry, *bcast)
       carry, _ = self.last_layer(carry, *bcast)

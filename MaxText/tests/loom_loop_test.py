@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import unittest
 from unittest import mock
 
+from flax import linen as nn
 from flax.linen import partitioning as nn_partitioning
 from flax.traverse_util import flatten_dict
 import jax
@@ -14,7 +15,7 @@ import jax.numpy as jnp
 import numpy as np
 
 from loomformer_merge_test import _init_cfg, _make_model_and_mesh
-from layers import loomformer as lf, loom_pallas as lp
+from layers import linears, loomformer as lf, loom_pallas as lp
 import max_utils
 import train
 
@@ -22,6 +23,7 @@ import train
 LOOP_EXP = "LoomFormerMediumP5M8x3C5"
 WRITE_V_NORM_EXP = "LoomFormerMediumP5M8x3C5WriteVNorm"
 MUDD_EXP = "LoomFormerMediumP5M8x3C5WriteVNormMudd"
+ROTATE_EXP = "LoomFormerMediumP5M8x3C5WriteVNormFFNRotate"
 SMALL_LOOP = [
     f"exp_name={LOOP_EXP}",
     "base_emb_dim=128", "base_num_query_heads=4", "base_num_kv_heads=4", "head_dim=32",
@@ -58,13 +60,14 @@ class LoomLoopTest(unittest.TestCase):
 
   def test_formal_parameter_budget_and_weight_decay(self):
     for exp, total in (("LoomFormerMedium2X", 432_112_228), (LOOP_EXP, 432_113_060),
-                       (WRITE_V_NORM_EXP, 432_113_060), (MUDD_EXP, 432_114_716)):
+                       (WRITE_V_NORM_EXP, 432_113_060), (MUDD_EXP, 432_114_716),
+                       (ROTATE_EXP, 432_113_060)):
       with self.subTest(exp=exp):
         cfg = _init_cfg(self.tmp, [
             f"exp_name={exp}", "per_device_batch_size=1", "max_target_length=128", "loom_pallas=False",
         ])
-        self.assertEqual(cfg.loom_ffn_write_v_norm, exp in (WRITE_V_NORM_EXP, MUDD_EXP))
-        if exp in (WRITE_V_NORM_EXP, MUDD_EXP):
+        self.assertEqual(cfg.loom_ffn_write_v_norm, exp in (WRITE_V_NORM_EXP, MUDD_EXP, ROTATE_EXP))
+        if cfg.loom_ffn_write_v_norm:
           self.assertIsNone(cfg.loom_embed_write_divisor)
         model, mesh = _make_model_and_mesh(cfg)
         args = model_args(make_batch())
@@ -88,6 +91,10 @@ class LoomLoopTest(unittest.TestCase):
           self.assertEqual(wd["ffn_residual_postnorm"]["scale"], 0.0)
           continue
         mid = dec["middle_layers"]
+        if exp == ROTATE_EXP:
+          self.assertEqual(mid["ffn_x"]["wi_0"]["kernel"].shape, (1200, 8, 2312))
+          self.assertEqual(mid["ffn_x"]["wi_1"]["kernel"].shape, (1200, 8, 2312))
+          self.assertEqual(mid["ffn_x"]["wo"]["kernel"].shape, (2312, 8, 1200))
         self.assertEqual(mid["loom_mha"]["W_r1"]["kernel"].shape, (1200, 8, 256))
         self.assertEqual(mid["loom_mha"]["W_w1"]["kernel"].shape, (1200, 8, 256))
         self.assertEqual(mid["ffn_W_w1"]["kernel"].shape, (1200, 8, 256))
@@ -163,6 +170,71 @@ class LoomLoopTest(unittest.TestCase):
 
   def test_write_value_normalization_fused_forward_and_gradients(self):
     self.check_fused_adapter([f"exp_name={WRITE_V_NORM_EXP}", *SMALL_LOOP[1:]], "full", None)
+
+  def test_ffn_rotation_preserves_kernel_init_and_routes_gradients(self):
+    cfg = _init_cfg(self.tmp, [f"exp_name={ROTATE_EXP}", *SMALL_LOOP[1:], "loom_pallas=False"])
+    _, mesh = _make_model_and_mesh(cfg)
+    width = 96
+    x = jax.random.normal(jax.random.PRNGKey(0), (1, 3, cfg.emb_dim))
+    key = jax.random.PRNGKey(1)
+    std = cfg.loom_init_std
+    original = linears.MlpBlock(
+        cfg, intermediate_dim=width, activations=("silu", "linear"),
+        kernel_init=lambda k, s, dt, *_: nn.initializers.normal(std)(k, s, dt),
+        dtype=cfg.dtype, weight_dtype=cfg.weight_dtype, intermediate_dropout_rate=cfg.dropout_rate,
+    )
+    rotated = lf.LoomRotatingFFN(cfg, width, std)
+    with mesh, nn_partitioning.axis_rules(cfg.logical_axis_rules):
+      orig_params = original.init(key, x, deterministic=True)["params"]
+      params = rotated.init(key, x, 0, deterministic=True)["params"]
+      original_kernels = max_utils.unbox_logicallypartioned(orig_params)
+      kernels = max_utils.unbox_logicallypartioned(params)
+      for name in ("wi_0", "wi_1", "wo"):
+        np.testing.assert_array_equal(kernels[name]["kernel"], original_kernels[name]["kernel"])
+      np.testing.assert_array_equal(
+          rotated.apply({"params": params}, x, 0, deterministic=True),
+          original.apply({"params": orig_params}, x, deterministic=True),
+      )
+
+      def selected(p, pass_idx):
+        g, v, o = (p[name]["kernel"] for name in ("wi_0", "wi_1", "wo"))
+        return ((g, v, o), (g, o.T, v.T), (o.T, v, g.T))[pass_idx]
+
+      for pass_idx in (1, 2):
+        def reference(p):
+          g, v, o = selected(p, pass_idx)
+          rotated_tree = {name: {"kernel": value} for name, value in zip(("wi_0", "wi_1", "wo"), (g, v, o))}
+          return original.apply({"params": rotated_tree}, x, deterministic=True).sum()
+
+        def actual(p):
+          return rotated.apply({"params": p}, x, pass_idx, deterministic=True).sum()
+
+        np.testing.assert_array_equal(actual(kernels), reference(kernels))
+        for a, e in zip(jax.tree.leaves(jax.grad(actual)(kernels)), jax.tree.leaves(jax.grad(reference)(kernels))):
+          self.assertTrue(np.any(a))
+          np.testing.assert_array_equal(a, e)
+
+  def test_ffn_rotation_scanned_train_step(self):
+    overrides = [*SMALL_LOOP[1:], "base_mlp_dim=96", "loom_pallas=False", "remat_policy=full"]
+    cfg = _init_cfg(self.tmp, [f"exp_name={ROTATE_EXP}", *overrides])
+    ref_cfg = _init_cfg(self.tmp, [f"exp_name={WRITE_V_NORM_EXP}", *overrides])
+    init_rng, _, _, mesh, model, _, tx = train.setup_mesh_and_model(cfg)
+    ref, _ = _make_model_and_mesh(ref_cfg)
+    state, _, _, _ = max_utils.setup_training_state(model, None, tx, cfg, init_rng, mesh, None)
+    batch = make_batch()
+    step = jax.jit(lambda st, key: train.train_step(model, cfg, None, st, batch, key))
+    with mesh, nn_partitioning.axis_rules(cfg.logical_axis_rules):
+      key = jax.random.PRNGKey(0)
+      original_params = jax.jit(lambda k: ref.init(k, *model_args(batch), enable_dropout=False))(key)["params"]
+      rotated_params = jax.jit(lambda k: model.init(k, *model_args(batch), enable_dropout=False))(key)["params"]
+      self.assertEqual(jax.tree.structure(original_params), jax.tree.structure(rotated_params))
+      for original_leaf, rotated_leaf in zip(jax.tree.leaves(original_params), jax.tree.leaves(rotated_params)):
+        np.testing.assert_array_equal(original_leaf, rotated_leaf)
+      for seed in (99, 100):
+        state, metrics = step(state, jax.random.PRNGKey(seed))
+        for name in ("learning/loss", "learning/raw_grad_norm", "learning/param_norm"):
+          self.assertTrue(np.isfinite(float(metrics["scalar"][name])))
+    self.assertEqual(int(state.step), 2)
 
   def test_two_postnormalized_history_routes(self):
     cfg = _init_cfg(self.tmp, [f"exp_name={MUDD_EXP}", *SMALL_LOOP[1:], "loom_pallas=False"])

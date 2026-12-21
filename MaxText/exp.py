@@ -25070,6 +25070,19 @@ class LoomFormerXL(LoomArchitecture, SplashTunedBlocks1024, TrainXL, Llama2XLPro
     per_device_batch_size = 8.0   # 16 chips (v5p-32): global batch 128 seqs = 524,288 tok/step
 
 
+class LoomFormerXLRoPEOverwriteSerialFFNMEmbedNorm(LoomFormerXL):
+    """Serial FFN_m at XL with RMS-normalized embedding write values."""
+    model_name = 'LoomFormerXLRoPEOverwriteSerialFFNMEmbedNorm'
+    rope_overwrite = True
+    loom_serial_ffn_m = True
+    loom_embed_write_divisor = None
+    loom_ffn_write_v_norm = False
+    # Serial FFN_m adds a 1920-wide input norm at each of the 27 writing layers.
+    # Embedding write normalization adds no parameters. Total 1,432,448,836.
+    compare_runs = ['BamXLPropV5SwiGLUWriteVNorm', 'BamXLPropV5FastKernelFullRematSiTU47',
+                    'BamXLPropV5FastKernelFullRemat']
+
+
 class LoomFormerXLSiTU(LoomFormerXL):
     """LoomFormer-XL with SiTU bounded gated FFN (beta1=4.0, beta2=7.0; 1,432,396,996 params)."""
     model_name = 'LoomFormerXLSiTU'

@@ -59,6 +59,42 @@ class RoPEOverwriteTest(unittest.TestCase):
       self.assertTrue(cfg.sa_use_fused_bwd_kernel)
 
   def test_native_and_fused_model_all_gradients(self):
+    cases = [('LoomFormerMedium', []),
+             ('LoomFormerMediumDC2G4R1', ['loom_attention=dc_ref', 'loom_dc_qk_norm=True']),
+             ('LoomPythia2p8B', [])]
+    self._check_gradients(cases)
+
+  def test_serial_ffn_m(self):
+    exp = 'LoomFormerMediumRoPEOverwriteSerialFFNM'
+    with tempfile.TemporaryDirectory() as tmp:
+      (Path(tmp) / "loom_merge_test").mkdir()
+      cfg = _init_cfg(tmp, [f'exp_name={exp}', 'per_device_batch_size=1', 'max_target_length=128'])
+      self.assertTrue(cfg.loom_serial_ffn_m and cfg.rope_overwrite and cfg.loom_pallas and cfg.loom_splash)
+      model, mesh = _make_model_and_mesh(cfg)
+      tok = jnp.ones((1, 128), jnp.int32)
+      with mesh, nn_partitioning.axis_rules(cfg.logical_axis_rules):
+        tree = jax.eval_shape(lambda key: model.init({'params': key}, tok, jnp.arange(128)[None],
+            tok, tok.astype(jnp.float32), tok, enable_dropout=False), jax.random.PRNGKey(0))
+      params = max_utils.unbox_logicallypartioned(tree['params'])
+      self.assertEqual(sum(np.prod(x.shape) for x in jax.tree.leaves(params)), 432112228 + 17 * 1200)
+    self._check_gradients([(exp, [])])
+
+  def test_write_norm_matrix(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      (Path(tmp) / "loom_merge_test").mkdir()
+      for serial in (False, True):
+        parent = 'LoomFormerMediumRoPEOverwrite' + ('SerialFFNM' if serial else '')
+        for suffix in ('EmbedNorm', 'EmbedAndFFNMNorm'):
+          exp = parent + suffix
+          cfg = _init_cfg(tmp, [f'exp_name={exp}', 'per_device_batch_size=1', 'max_target_length=128'])
+          lc = lf.LoomConfig.from_config(cfg)
+          self.assertIsNone(lc.loom_embed_write_divisor)
+          self.assertEqual(lc.loom_serial_ffn_m, serial)
+          self.assertEqual(lc.loom_ffn_m_write_content_norm, suffix == 'EmbedAndFFNMNorm')
+          self.assertTrue(lc.rope_overwrite and lc.loom_pallas and lc.loom_splash)
+          self._check_gradients([(exp, [])])
+
+  def _check_gradients(self, cases):
     # CPU interpretation exercises the real packed read, shift, pre-norm and both writers.
     original_read, original_write = lp.read, lp.write
     def read(*args, **kwargs):
@@ -66,9 +102,6 @@ class RoPEOverwriteTest(unittest.TestCase):
       return original_read(*args, **kwargs, interpret=True)
     def write(*args, **kwargs):
       return original_write(*args, **kwargs, interpret=True)
-    cases = [('LoomFormerMedium', []),
-             ('LoomFormerMediumDC2G4R1', ['loom_attention=dc_ref', 'loom_dc_qk_norm=True']),
-             ('LoomPythia2p8B', [])]
     with tempfile.TemporaryDirectory() as tmp:
       (Path(tmp) / "loom_merge_test").mkdir()
       for exp, extra in cases:

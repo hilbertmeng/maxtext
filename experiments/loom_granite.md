@@ -758,3 +758,15 @@ lower validation CE vs B + KL, speed loss <2%. Local artifacts under
 `/data0/xd/bam_diagnostics/loom-granite/train/router-01x/`. Verified AOT loading, first-step
 loss 1.583394 matched parent, ~0.423 steps/s through replay. The first
 five printed losses agreed, then small numerical differences appeared.
+
+## Granite31Base10B control completion
+
+38,147 updates, 10,000,007,168 targets. Final forced checkpoint 38147 has
+cursor 74 × 512 + 259 = 38147. Unlike an ordinary in-loop checkpoint the
+terminal checkpoint uses the completed update count. Verified clean exit,
+committed state, loss cache, local TB sync, completion marker and removal
+of the TPU and queue. Three preemptions, UE5a → UC1a → UE5a. Validation
+CE 1.321764 at completion, −0.18904 vs frozen 1B in BF16 and −0.07913
+vs frozen 3B in FP32. At 28k the matched B + KL run trailed continuation by
+0.06355. The gain relative to the frozen teacher continued beyond the initial
+0.09 drop. Artifacts are in `train/router-01x/{validation_pair.csv,control-lease.json}`.

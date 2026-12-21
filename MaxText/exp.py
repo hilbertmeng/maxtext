@@ -24256,6 +24256,9 @@ class OverheadLoomFormerMediumFusedDC2G4R1SaveResSpeedProfile(OverheadLoomFormer
 class Granite31Base10B(LoomArchitecture, SplashTunedBlocks1024, Llama2Medium):
     """Full CPT control. Original inclusive-causal Granite GQA and MoE."""
     # code_commit: 0352fa2; xd-v5p-16-granite-base-1220-maxtext, UE5a v5p-16, startup 0.640 step/s !? below prediction.
+    # Completed 38147, P3, UE5a -> UC1a -> UE5a, ~0.639 steps/s, released.
+    # Validation CE vs frozen 1B: -0.0882 at 2k, -0.1151 at 10k, -0.1890 at end.
+    # Faster than B + KL by ~51% in stage 1 and ~12% in stage 2, ahead by 0.0635 at 28k.
     model_name = "Granite31Base10B"
     granite_arm = "base"
     granite_weights = "gs://newproject-1-data-xm4d5/models/ibm-granite/granite-3.1-1b-a400m-base/408b6e90baab8cf24f4aa9f8e19703ffa0a53b29"

@@ -114,3 +114,30 @@ Loop spike windows.
   entry points since the previous audit at `cae0255e8`.
 - Runtime `7e376d3` loaded the pinned v5p-16 AOT in us-central1-a. The
   startup gate reached step 15 with loss 10.179612 and 0.398 step/s.
+- After regional recovery to us-east5-a, the run was paused on request on
+  2026-12-21 at 07:42 UTC with committed checkpoint 6,601. The TPU was
+  retained for the follow-up. At step 6,000, matched trailing-1,000 training
+  loss was 2.36728 for FFNRotate and 2.35641 for WriteVNorm (gap +0.01086).
+
+## Swap the vector FFN input and output in pass 2
+
+`LoomFormerMediumP5M8x3C5WriteVNormFFNSwapPass2` uses the same three stored
+kernels per physical middle layer, with these SwiGLU roles.
+
+| Middle pass | Gate | Value | Output |
+|---|---|---|---|
+| 1 | `G` | `V` | `O` |
+| 2 | `G` | `O.T` | `V.T` |
+| 3 | `G` | `V` | `O` |
+
+The fresh run matches WriteVNorm's seed, 432,113,060 parameters, dense
+contractions and 15,600-step TruePile4096 schedule. Compare matching steps
+against WriteVNorm and use the original Loop as a second reference. Use a
+trailing-1,000-step loss mean and show raw gradient norms, including within the
+original Loop's spike windows. The working expectation is about 0.40 step/s
+and a late loss gap near +0.002 vs. WriteVNorm (plausible -0.006 to +0.010).
+Restoring the third pass gives each kernel fewer conflicting roles, so this
+variant could narrow FFNRotate's gap.
+
+The experiment reuses the retained `v5p-16` in us-east5-a, with us-central1-a
+as the fallback zone and the existing regional TruePile4096 replicas.

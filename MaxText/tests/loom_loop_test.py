@@ -24,6 +24,7 @@ LOOP_EXP = "LoomFormerMediumP5M8x3C5"
 WRITE_V_NORM_EXP = "LoomFormerMediumP5M8x3C5WriteVNorm"
 MUDD_EXP = "LoomFormerMediumP5M8x3C5WriteVNormMudd"
 ROTATE_EXP = "LoomFormerMediumP5M8x3C5WriteVNormFFNRotate"
+SWAP_EXP = "LoomFormerMediumP5M8x3C5WriteVNormFFNSwapPass2"
 SMALL_LOOP = [
     f"exp_name={LOOP_EXP}",
     "base_emb_dim=128", "base_num_query_heads=4", "base_num_kv_heads=4", "head_dim=32",
@@ -61,12 +62,12 @@ class LoomLoopTest(unittest.TestCase):
   def test_formal_parameter_budget_and_weight_decay(self):
     for exp, total in (("LoomFormerMedium2X", 432_112_228), (LOOP_EXP, 432_113_060),
                        (WRITE_V_NORM_EXP, 432_113_060), (MUDD_EXP, 432_114_716),
-                       (ROTATE_EXP, 432_113_060)):
+                       (ROTATE_EXP, 432_113_060), (SWAP_EXP, 432_113_060)):
       with self.subTest(exp=exp):
         cfg = _init_cfg(self.tmp, [
             f"exp_name={exp}", "per_device_batch_size=1", "max_target_length=128", "loom_pallas=False",
         ])
-        self.assertEqual(cfg.loom_ffn_write_v_norm, exp in (WRITE_V_NORM_EXP, MUDD_EXP, ROTATE_EXP))
+        self.assertEqual(cfg.loom_ffn_write_v_norm, exp in (WRITE_V_NORM_EXP, MUDD_EXP, ROTATE_EXP, SWAP_EXP))
         if cfg.loom_ffn_write_v_norm:
           self.assertIsNone(cfg.loom_embed_write_divisor)
         model, mesh = _make_model_and_mesh(cfg)
@@ -91,7 +92,7 @@ class LoomLoopTest(unittest.TestCase):
           self.assertEqual(wd["ffn_residual_postnorm"]["scale"], 0.0)
           continue
         mid = dec["middle_layers"]
-        if exp == ROTATE_EXP:
+        if exp in (ROTATE_EXP, SWAP_EXP):
           self.assertEqual(mid["ffn_x"]["wi_0"]["kernel"].shape, (1200, 8, 2312))
           self.assertEqual(mid["ffn_x"]["wi_1"]["kernel"].shape, (1200, 8, 2312))
           self.assertEqual(mid["ffn_x"]["wo"]["kernel"].shape, (2312, 8, 1200))
@@ -214,9 +215,23 @@ class LoomLoopTest(unittest.TestCase):
           self.assertTrue(np.any(a))
           np.testing.assert_array_equal(a, e)
 
-  def test_ffn_rotation_scanned_train_step(self):
+      second_only = lf.LoomRotatingFFN(cfg, width, std, rotate_third_pass=False)
+      for pass_idx, expected in ((0, original), (1, rotated), (2, original)):
+        expected_args = (x, 1) if pass_idx == 1 else (x,)
+
+        def actual(p):
+          return second_only.apply({"params": p}, x, pass_idx, deterministic=True).sum()
+
+        def reference(p):
+          return expected.apply({"params": p}, *expected_args, deterministic=True).sum()
+
+        np.testing.assert_array_equal(actual(kernels), reference(kernels))
+        for a, e in zip(jax.tree.leaves(jax.grad(actual)(kernels)), jax.tree.leaves(jax.grad(reference)(kernels))):
+          np.testing.assert_array_equal(a, e)
+
+  def test_ffn_swap_pass2_scanned_train_step(self):
     overrides = [*SMALL_LOOP[1:], "base_mlp_dim=96", "loom_pallas=False", "remat_policy=full"]
-    cfg = _init_cfg(self.tmp, [f"exp_name={ROTATE_EXP}", *overrides])
+    cfg = _init_cfg(self.tmp, [f"exp_name={SWAP_EXP}", *overrides])
     ref_cfg = _init_cfg(self.tmp, [f"exp_name={WRITE_V_NORM_EXP}", *overrides])
     init_rng, _, _, mesh, model, _, tx = train.setup_mesh_and_model(cfg)
     ref, _ = _make_model_and_mesh(ref_cfg)

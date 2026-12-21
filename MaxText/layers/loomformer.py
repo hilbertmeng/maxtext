@@ -83,6 +83,7 @@ class LoomConfig:
   loom_loop_untie_read: bool = False
   loom_loop_untie_write: bool = False
   loom_loop_rotate_ffn_x: bool = False
+  loom_loop_ffn_x_rotate_third: bool = True
   loom_loop_boundary_gate: bool = False
   loom_loop_anchor_init: float = 0.15
   loom_situ_beta1: float = 0.0
@@ -151,7 +152,8 @@ class LoomConfig:
       minimum = 1 if name == "loom_loop_repeats" else 0
       if type(val) is not int or val < minimum:
         raise ValueError(f"{name} must be an integer >= {minimum}, got {val!r}")
-    for name in ("loom_loop_untie_read", "loom_loop_untie_write", "loom_loop_boundary_gate", "loom_loop_rotate_ffn_x"):
+    for name in ("loom_loop_untie_read", "loom_loop_untie_write", "loom_loop_boundary_gate",
+                 "loom_loop_rotate_ffn_x", "loom_loop_ffn_x_rotate_third"):
       if not isinstance(getattr(self, name), bool):
         raise ValueError(f"{name} must be bool")
     if self.loom_loop_rotate_ffn_x and self.loom_loop_repeats != 3:
@@ -835,6 +837,7 @@ class LoomRotatingFFN(nn.Module):
   config: Any
   intermediate_dim: int
   init_std: float
+  rotate_third_pass: bool = True
 
   @nn.compact
   def __call__(self, inputs, pass_idx, deterministic=False):
@@ -844,11 +847,10 @@ class LoomRotatingFFN(nn.Module):
     value = LoomFFNKernel((d, width), ("embed", "mlp"), self.init_std, cfg.weight_dtype, name="wi_1")()
     output = LoomFFNKernel((width, d), ("mlp", "embed"), self.init_std, cfg.weight_dtype, name="wo")()
     # Selection happens after the scan has supplied one physical layer's matrices.
-    gate, value, output = (
-        (gate, value, output),
-        (gate, output.T, value.T),
-        (output.T, value, gate.T),
-    )[pass_idx]
+    if pass_idx == 1:
+      value, output = output.T, value.T
+    elif pass_idx == 2 and self.rotate_third_pass:
+      gate, output = output.T, gate.T
     inputs = inputs.astype(cfg.dtype)
 
     def project(x, kernel):
@@ -898,7 +900,9 @@ class LoomDecoderLayer(nn.Module):
       if (self.quant is not None or cfg.fused_mlp or cfg.mlp_compute_multiple or cfg.mgate_dim >= 2
           or "xmlp" in cfg.deep_embed_type or lc.loom_situ_beta1 or lc.loom_situ_beta2):
         raise ValueError("Loom vector FFN rotation requires a plain unfused SwiGLU")
-      self.ffn_x = LoomRotatingFFN(cfg, ffn_x_dim, lc.loom_init_std, name="ffn_x")
+      self.ffn_x = LoomRotatingFFN(
+          cfg, ffn_x_dim, lc.loom_init_std, rotate_third_pass=lc.loom_loop_ffn_x_rotate_third, name="ffn_x"
+      )
     else:
       self.ffn_x = linears.MlpBlock(
           config=cfg,

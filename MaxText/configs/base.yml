@@ -860,6 +860,7 @@ loom_loop_middle: 0
 loom_loop_untie_read: False
 loom_loop_untie_write: False
 loom_loop_rotate_ffn_x: False # Rotate the existing vector FFN kernels across three middle passes.
+loom_loop_ffn_x_rotate_third: True # With rotation enabled, give the third pass its own permutation.
 loom_loop_boundary_gate: False
 loom_loop_anchor_init: 0.15
 loom_situ_beta1: 0.0

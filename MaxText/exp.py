@@ -24449,6 +24449,13 @@ class LoomFormerMediumP5M8x3C5WriteVNormFFNRotate(LoomFormerMediumP5M8x3C5WriteV
     compare_runs = ['LoomFormerMediumP5M8x3C5WriteVNorm']
 
 
+class LoomFormerMediumP5M8x3C5WriteVNormFFNSwapPass2(LoomFormerMediumP5M8x3C5WriteVNormFFNRotate):
+    """Swap the middle vector SwiGLU input and output kernels only on pass two."""
+    model_name = 'LoomFormerMediumP5M8x3C5WriteVNormFFNSwapPass2'
+    loom_loop_ffn_x_rotate_third = False
+    compare_runs = ['LoomFormerMediumP5M8x3C5WriteVNorm', 'LoomFormerMediumP5M8x3C5']
+
+
 class LoomFormerMediumP5M8x3C5WriteVNormMudd(LoomFormerMediumP5M8x3C5WriteVNorm):
     """Two post-normalized history routes for the attention and FFN/residual streams."""
     # code_commit: cdc196d1; v5p-16 in UC1a, startup 0.357 step/s.

@@ -112,3 +112,5 @@ Loop spike windows.
 - The audit at `origin/refactor-bam` `5ca40001` found no new changes to
   MaxText's training, checkpointing, TensorBoard writer, optimizer, or AOT
   entry points since the previous audit at `cae0255e8`.
+- Runtime `7e376d3` loaded the pinned v5p-16 AOT in us-central1-a. The
+  startup gate reached step 15 with loss 10.179612 and 0.398 step/s.

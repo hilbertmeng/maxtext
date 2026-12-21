@@ -24443,6 +24443,7 @@ class LoomFormerMediumP5M8x3C5WriteVNorm(LoomFormerMediumP5M8x3C5):
 
 class LoomFormerMediumP5M8x3C5WriteVNormFFNRotate(LoomFormerMediumP5M8x3C5WriteVNorm):
     """Rotate the three shared vector SwiGLU kernels across the middle passes."""
+    # code_commit: 7e376d3; UC1a v5p-16, startup 0.398 step/s.
     model_name = 'LoomFormerMediumP5M8x3C5WriteVNormFFNRotate'
     loom_loop_rotate_ffn_x = True
     compare_runs = ['LoomFormerMediumP5M8x3C5WriteVNorm']

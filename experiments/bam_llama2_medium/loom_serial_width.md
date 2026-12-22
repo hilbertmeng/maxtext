@@ -40,3 +40,13 @@ H's fixed divisor. The Pallas kernel normalizes content internally and the nativ
 reference explicitly normalizes its last dimension. The prior against the matching
 raw paths was a faster start then final deficits +.001 and +.002 respectively,
 and within 1% throughput. Both compare to serial H as well.
+
+## Delta-only content
+
+LoomFormerMediumRoPEOverwriteSerialFFNMDeltaContent uses cfe761b on the
+same branch (xd-v5p-16-swdelta-1222-maxtext). The 2:1 serial H control,
+not a width variant, supplies the matched loss and speed reference. The
+content branch consumes ln_m(df_x). Address and gate consume ln_m(x_out)
+with the same RMSNorm weights. Fixed-input and fixed-parameter layer tests
+showed a change to content only. Pre-run prediction: -.0015 gap vs serial H
+and less than 1% slowdown. Log files include deltaprobe.log and deltatest.log.

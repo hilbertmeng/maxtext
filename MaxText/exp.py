@@ -24023,6 +24023,7 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMDeltaContent(LoomFormerMediumRoPEOv
 class LoomFormerMediumRoPEOverwriteSerialFFNMContextLocalO(LoomFormerMediumRoPEOverwriteSerialFFNM):
     # ledger only: codex/loom-serial-width, /home/xd/.codex/worktrees/loom-serial-width/maxtext.
     # code_commit: c5c32af; UC1a xd-v5p-16-swctx-1222-maxtext, startup mean .59689 step/s.
+    # User stop CP13203/P2. Early deficit reversed, then faded to parity (-.000087 / 1.00051x vs H through 13k), ~17% slower.
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMContextLocalO'
     loom_context_local_o = True
     base_mlp_dim = 2499
@@ -24033,6 +24034,7 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMContextLocalO(LoomFormerMediumRoPEO
 class LoomFormerMediumRoPEOverwriteSerialFFNMDeltaContentNoInputNorm(LoomFormerMediumRoPEOverwriteSerialFFNMDeltaContent):
     # ledger only: codex/loom-serial-width, /home/xd/.codex/worktrees/loom-serial-width/maxtext.
     # code_commit: f64803b; retained UC1a xd-v5p-16-swdelta-1222-maxtext, steps 20-99 mean .71718 step/s.
+    # User stop CP11321/P2. Absolute deficit narrowed but gain fell to .85764x (+.025528 vs H through 11.2k).
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMDeltaContentNoInputNorm'
     loom_ffn_m_raw_delta = True
     compare_runs = ['LoomFormerMediumRoPEOverwriteSerialFFNM', 'LoomFormerMediumRoPEOverwriteSerialFFNMDeltaContent']

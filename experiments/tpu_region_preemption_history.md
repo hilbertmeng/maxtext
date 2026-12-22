@@ -1094,6 +1094,9 @@ active leases are censored, and manual migration releases are not preemptions.
 | `LoomFormerMediumRoPEOverwriteSerialFFNMLinearWriteNorm` | v5p-16 (`xd-v5p-16-swln-1222-maxtext`) | `us-central1-a` | 2026-12-22 01:55:12 | 2026-12-22 07:57:42 | run_stop | UE5a primary, UC1a backup |
 | `LoomFormerMediumRoPEOverwriteSerialFFNMRatio3to1` | v5p-16 (`xd-v5p-16-swr3-1222-maxtext`) | `us-east5-a` | 2026-12-22 01:36:10 | 2026-12-22 01:51:23 | resource_switch | UE5a primary, UC1a backup |
 | `LoomFormerMediumRoPEOverwriteSerialFFNMRatio3to1` | v5p-16 (`xd-v5p-16-swr3-1222-maxtext`) | `us-central1-a` | 2026-12-22 01:51:23 | 2026-12-22 08:38:15 | run_stop | UE5a primary, UC1a backup |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMContextLocalO` | v5p-16 (`xd-v5p-16-swctx-1222-maxtext`) | `us-east5-a` | 2026-12-22 02:51:28 | 2026-12-22 03:04:20 | resource_switch | UE5a primary, UC1a backup |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMContextLocalO` | v5p-16 (`xd-v5p-16-swctx-1222-maxtext`) | `us-central1-a` | 2026-12-22 03:04:20 | 2026-12-22 09:56:49 | run_stop | UE5a primary, UC1a backup |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMDeltaContentNoInputNorm` | v5p-16 (`xd-v5p-16-swdelta-1222-maxtext`) | `us-central1-a` | 2026-12-22 04:52:05 | 2026-12-22 09:56:47 | run_stop | UE5a primary, UC1a backup |
 
 ## READY leases
 
@@ -2588,12 +2591,18 @@ active leases are censored, and manual migration releases are not preemptions.
 | `LoomFormerMediumRoPEOverwriteSerialFFNMGELU` | 3 | `us-central1-a` | 2026-12-22 03:05:32 | 2026-12-22 04:45:48 | 1:40:16 | user stop, released |
 | `LoomFormerMediumRoPEOverwriteSerialFFNMDeltaContent` | 1 | `us-central1-a` | 2026-12-22 03:16:43 | 2026-12-22 04:50:54 | 1:34:11 | hot_switch_run_boundary |
 | `LoomFormerMediumRoPEOverwriteSerialFFNMLinear` | 2 | `us-central1-a` | 2026-12-22 03:05:34 | 2026-12-22 05:53:50 | 2:48:16 | preempted |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMDeltaContentNoInputNorm` | 1 | `us-central1-a` | 2026-12-22 04:52:10 | 2026-12-22 05:54:07 | 1:01:57 | preempted |
 | `LoomFormerMediumRoPEOverwriteSerialFFNMLinearWriteNorm` | 2 | `us-central1-a` | 2026-12-22 03:07:56 | 2026-12-22 05:54:11 | 2:46:15 | preempted |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMContextLocalO` | 1 | `us-central1-a` | 2026-12-22 03:04:25 | 2026-12-22 05:54:23 | 2:49:58 | preempted |
 | `LoomFormerMediumRoPEOverwriteSerialFFNMRatio3to1` | 3 | `us-central1-a` | 2026-12-22 03:12:56 | 2026-12-22 05:55:06 | 2:42:10 | preempted |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMDeltaContentNoInputNorm` | 2 | `us-central1-a` | 2026-12-22 06:10:22 | 2026-12-22 06:17:37 | 0:07:15 | preempted |
 | `LoomFormerMediumRoPEOverwriteSerialFFNMRatio3to1` | 4 | `us-central1-a` | 2026-12-22 05:55:44 | 2026-12-22 06:17:47 | 0:22:03 | preempted |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMContextLocalO` | 2 | `us-central1-a` | 2026-12-22 06:10:50 | 2026-12-22 06:18:49 | 0:07:59 | preempted |
 | `LoomFormerMediumRoPEOverwriteSerialFFNMLinear` | 3 | `us-central1-a` | 2026-12-22 06:10:56 | 2026-12-22 07:49:52 | 1:38:56 | completed, released |
 | `LoomFormerMediumRoPEOverwriteSerialFFNMLinearWriteNorm` | 3 | `us-central1-a` | 2026-12-22 06:09:59 | 2026-12-22 07:57:42 | 1:47:43 | completed, released |
 | `LoomFormerMediumRoPEOverwriteSerialFFNMRatio3to1` | 5 | `us-central1-a` | 2026-12-22 06:30:27 | 2026-12-22 08:38:15 | 2:07:48 | completed, released |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMDeltaContentNoInputNorm` | 3 | `us-central1-a` | 2026-12-22 06:30:26 | 2026-12-22 09:56:47 | 3:26:21 | user stop, released |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMContextLocalO` | 3 | `us-central1-a` | 2026-12-22 06:33:29 | 2026-12-22 09:56:49 | 3:23:20 | user stop, released |
 | `Llama2XLPropTruePileMHA` | 1 | `us-east5-a` | 2026-09-28 09:44:22 | by 2026-09-29 00:16:16 | ≤14h31m54s | paused for distinct-data extension; TPU/queue verified absent, no preemption |
 
 | `BamPythia2p8BSotaIndependentR768PallasShortTrainMemoryMLPRatio2to1AllR640SeparateVOKeys` | 1 | `us-east5-a` | 2026-10-25 14:23:32 | 2026-10-26 09:26:09 | 19h02m37s | common-horizon pause21554; P0; CP committed, all workers stopped, guard release plus independent node/queue absence checks, TB synced |

@@ -54,6 +54,7 @@ class LoomConfig:
   loom_rope_dim: int = 18
   rope_overwrite: bool = False  # Replace trailing M-read Q/K coordinates instead of appending RoPE.
   loom_serial_ffn_m: bool = False
+  loom_ffn_m_type: str = "swiglu"
   loom_mha_head_gate: bool = False
   loom_dme_enabled: bool = False
   loom_dme_slots: int = 16
@@ -130,6 +131,10 @@ class LoomConfig:
       raise ValueError(f"loom_rope_dim must be even, got {self.loom_rope_dim}")
     if not isinstance(self.rope_overwrite, bool):
       raise ValueError(f"rope_overwrite must be bool, got {self.rope_overwrite!r}")
+    if self.loom_ffn_m_type not in ("swiglu", "gelu", "linear", "linear_gelu"):
+      raise ValueError(f"Unknown memory FFN type: {self.loom_ffn_m_type}")
+    if self.loom_ffn_m_type != "swiglu" and not self.loom_serial_ffn_m:
+      raise ValueError("Alternative memory FFNs require serial FFN_m")
     if self.loom_serial_ffn_m and self.loom_backbone != "llama":
       raise ValueError("Serial FFN_m requires the Llama LoomFormer backbone")
     if not isinstance(self.loom_mha_head_gate, bool):
@@ -1060,18 +1065,21 @@ class LoomDecoderLayer(nn.Module):
       up_lead = None if replicate_rank_up(lc, n, cfg.num_decoder_layers, self.mesh, d_r) else "embed"
       if lc.loom_serial_ffn_m:
         self.ln_m = rms_norm_layer(cfg, "ln_m")
-      self.ffn_m = linears.MlpBlock(
-          config=cfg,
-          intermediate_dim=lc.loom_ffn_m_dim,
-          activations=("silu", "linear"),
-          kernel_init=lambda k, s, dt, *_: loom_init(k, s, dt),
-          intermediate_dropout_rate=cfg.dropout_rate,
-          dtype=cfg.dtype,
-          weight_dtype=cfg.weight_dtype,
-          use_bias=False,
-          quant=self.quant,
-          name="ffn_m",
-      )
+      if lc.loom_ffn_m_type in ("linear", "linear_gelu"):
+        self.ffn_m = dense_proj(cfg.emb_dim, loom_init, ("embed", "mlp"), cfg, quant=self.quant, name="ffn_m")
+      else:
+        self.ffn_m = linears.MlpBlock(
+            config=cfg,
+            intermediate_dim=lc.loom_ffn_m_dim,
+            activations=("gelu",) if lc.loom_ffn_m_type == "gelu" else ("silu", "linear"),
+            kernel_init=lambda k, s, dt, *_: loom_init(k, s, dt),
+            intermediate_dropout_rate=cfg.dropout_rate,
+            dtype=cfg.dtype,
+            weight_dtype=cfg.weight_dtype,
+            use_bias=False,
+            quant=self.quant,
+            name="ffn_m",
+        )
       self.ffn_W_w1 = dense_proj(d_r, loom_init, ("embed", None), cfg, quant=self.quant, name="ffn_W_w1")
       self.ffn_m_write = MWrite(config=cfg, loom_cfg=lc, up_lead_axis=up_lead, name="ffn_m_write")
 
@@ -1114,7 +1122,13 @@ class LoomDecoderLayer(nn.Module):
       ) if lc.loom_serial_ffn_m else h2
       n, d = cfg.num_query_heads, cfg.head_dim
       write_eps = float(lc.loom_write_eps if lc.loom_write_eps is not None else cfg.normalization_layer_epsilon)
-      o_ffn = self.ffn_m(hm, deterministic=deterministic).reshape(hm.shape[:2] + (n, d))  # bt(nd)->btnd
+      if lc.loom_ffn_m_type in ("linear", "linear_gelu"):
+        o_ffn = self.ffn_m(hm)
+        if lc.loom_ffn_m_type == "linear_gelu":
+          o_ffn = nn.gelu(o_ffn)
+      else:
+        o_ffn = self.ffn_m(hm, deterministic=deterministic)
+      o_ffn = o_ffn.reshape(hm.shape[:2] + (n, d))
       xw_f = nn.gelu(self.ffn_W_w1(hm))                                       # btD,Dm->btm
 
       if lc.loom_pallas and is_tpu_target(cfg, self.mesh):

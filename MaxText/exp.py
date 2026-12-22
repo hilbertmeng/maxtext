@@ -23938,6 +23938,46 @@ class LoomFormerMediumRoPEOverwriteSerialFFNM(LoomFormerMediumRoPEOverwrite):
     compare_runs = ['LoomFormerMediumRoPEOverwrite']
 
 
+class LoomFormerMediumRoPEOverwriteSerialFFNMLinear(LoomFormerMediumRoPEOverwriteSerialFFNM):
+    model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinear'
+    loom_ffn_m_type = 'linear'
+    base_mlp_dim = 3238
+    loom_ffn_m_dim = 1200
+    compare_runs = ['LoomFormerMediumRoPEOverwriteSerialFFNM']
+
+
+class LoomFormerMediumRoPEOverwriteSerialFFNMLinearGELU(LoomFormerMediumRoPEOverwriteSerialFFNM):
+    model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearGELU'
+    loom_ffn_m_type = 'linear_gelu'
+    base_mlp_dim = 3238
+    loom_ffn_m_dim = 1200
+    compare_runs = ['LoomFormerMediumRoPEOverwriteSerialFFNM']
+
+
+class LoomFormerMediumRoPEOverwriteSerialFFNMRatio3to1(LoomFormerMediumRoPEOverwriteSerialFFNM):
+    model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMRatio3to1'
+    loom_ffn_m_type = 'swiglu'
+    base_mlp_dim = 2824
+    loom_ffn_m_dim = 814
+    compare_runs = ['LoomFormerMediumRoPEOverwriteSerialFFNM']
+
+
+class LoomFormerMediumRoPEOverwriteSerialFFNMRatio4to1(LoomFormerMediumRoPEOverwriteSerialFFNM):
+    model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMRatio4to1'
+    loom_ffn_m_type = 'swiglu'
+    base_mlp_dim = 3012
+    loom_ffn_m_dim = 626
+    compare_runs = ['LoomFormerMediumRoPEOverwriteSerialFFNM']
+
+
+class LoomFormerMediumRoPEOverwriteSerialFFNMGELU(LoomFormerMediumRoPEOverwriteSerialFFNM):
+    model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMGELU'
+    loom_ffn_m_type = 'gelu'
+    base_mlp_dim = 2886
+    loom_ffn_m_dim = 1128
+    compare_runs = ['LoomFormerMediumRoPEOverwriteSerialFFNM']
+
+
 class LoomFormerMediumRoPEOverwriteEmbedNorm(LoomFormerMediumRoPEOverwrite):
     # ledger only: codex/loom-gc-ffnm, /home/xd/.codex/worktrees/loom-gc-ffnm/maxtext.
     # code_commit: 5c04204; UE5a xd-v5p-16-gcpg-1221-maxtext, steps 20-99 mean .72630 step/s.

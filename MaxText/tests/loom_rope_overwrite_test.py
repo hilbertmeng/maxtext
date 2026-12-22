@@ -65,7 +65,14 @@ class RoPEOverwriteTest(unittest.TestCase):
     self._check_gradients(cases)
 
   def test_serial_ffn_m(self):
-    exp = 'LoomFormerMediumRoPEOverwriteSerialFFNM'
+    self._check_serial('LoomFormerMediumRoPEOverwriteSerialFFNM')
+
+  def test_serial_ffn_m_capacity(self):
+    for suffix in ('Linear', 'LinearGELU', 'Ratio3to1', 'Ratio4to1', 'GELU'):
+      with self.subTest(suffix=suffix):
+        self._check_serial('LoomFormerMediumRoPEOverwriteSerialFFNM' + suffix)
+
+  def _check_serial(self, exp):
     with tempfile.TemporaryDirectory() as tmp:
       (Path(tmp) / "loom_merge_test").mkdir()
       cfg = _init_cfg(tmp, [f'exp_name={exp}', 'per_device_batch_size=1', 'max_target_length=128'])

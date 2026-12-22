@@ -24508,6 +24508,20 @@ class LoomFormerMediumP5M8x3C5WriteVNormMudd(LoomFormerMediumP5M8x3C5WriteVNorm)
     compare_runs = ['LoomFormerMediumP5M8x3C5WriteVNorm', 'LoomFormerMediumP5M8x3C5']
 
 
+class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopMudd(LoomFormerMediumP5M8x3C5WriteVNormPlainLoop):
+    """Route the embedding and each logical layer output across all three passes."""
+    model_name = 'LoomFormerMediumP5M8x3C5WriteVNormPlainLoopMudd'
+    loom_vector_mudd = True
+    mudd_postnorm = True
+    dynamic_dense_hidden_round = False
+    # Use the gated MUDD widths for the same router budget. Total: 431,997,020.
+    base_mlp_dim = 2287
+    loom_last_ffn_x_dim = 3690
+    compare_runs = ['LoomFormerMediumP5M8x3C5WriteVNormPlainLoop',
+                    'LoomFormerMediumP5M8x3C5WriteVNormMudd',
+                    'LoomFormerMediumP5M8x3C5WriteVNorm']
+
+
 class LoomFormerMediumDME16G6(LoomFormerMedium):
     """Segment ROM:6 x [50432,16,75], independent q/k/v/o ports, shared xr.
 

@@ -11095,6 +11095,16 @@ class LlamaMediumPropP5M8x3C5GatedLoop(LlamaMediumPropTruePile2X):
                     'LoomFormerMediumP5M8x3C5WriteVNormPlainLoop']
 
 
+class LlamaMediumProp34LTruePile(LlamaMediumPropTruePile2X):
+    """Independent Llama layers matching the gated loop's executed depth."""
+    model_name = 'LlamaMediumProp34LTruePile'
+    base_num_decoder_layers = 34
+    steps = 15600
+    learning_rate_schedule_steps = 15600
+    compare_runs = ['LlamaMediumPropP5M8x3C5GatedLoop', 'LlamaMediumPropTruePile2X',
+                    'LoomFormerMediumP5M8x3C5WriteVNormPlainLoopUnshared']
+
+
 class MuddLlama2MediumPropTruePile(Mudd, BamMHAMediumPropC256TruePile):
     """MediumProp TruePile4096 Mudd, matched RoPE74/C256 MHA backbone."""
     # Ledger only: codex/mudd-xlprop-truepile, /data0/xd/mudd-xlprop-truepile.

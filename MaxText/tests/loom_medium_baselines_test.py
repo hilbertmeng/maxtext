@@ -19,6 +19,7 @@ import train
 UNSHARED = "LoomFormerMediumP5M8x3C5WriteVNormPlainLoopUnshared"
 LLAMA_2X = "LlamaMediumPropTruePile2X"
 LLAMA_LOOP = "LlamaMediumPropP5M8x3C5GatedLoop"
+LLAMA_DEEP = "LlamaMediumProp34LTruePile"
 
 
 class LoomMediumBaselinesTest(unittest.TestCase):
@@ -55,6 +56,14 @@ class LoomMediumBaselinesTest(unittest.TestCase):
     self.assertEqual({k for k in decoder if k.endswith("_layers")}, {"prelude_layers", "middle_layers", "coda_layers"})
     for name, count in (("prelude_layers", 5), ("middle_layers", 8), ("coda_layers", 5)):
       self.assertTrue(all(leaf.shape[1] == count for leaf in jax.tree.leaves(decoder[name])))
+
+    cfg, decoder, deep_total = self.decoder_shapes(LLAMA_DEEP)
+    self.assertEqual((cfg.num_decoder_layers, cfg.llama_loop_repeats), (34, 1))
+    self.assertEqual((cfg.steps, cfg.learning_rate_schedule_steps), (15600, 15600))
+    self.assertEqual(deep_total, 708_639_600)
+    self.assertEqual({k for k in decoder if k == "layers" or k.endswith("_layers")}, {"layers"})
+    self.assertTrue(all(leaf.shape[1] == 34 for leaf in jax.tree.leaves(decoder["layers"])))
+    self.assertFalse(any(k.startswith("loop_boundary_") for k in decoder))
 
   def test_llama_gate_initial_mix_and_full_remat_updates(self):
     cfg = _init_cfg(self.tmp, [

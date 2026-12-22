@@ -30,3 +30,13 @@ found the initial FFN_m write RMS relative to H was 46.39x linear, 23.91x
 linear then GELU, .81x and .69x for 3:1 and 4:1, and 5.08x for two-matrix
 GELU. This is a mechanism check, not a training observation. Extra evidence
 and probe code in /data0/xd/bam_diagnostics/loom-serial-width-1222.
+
+The two follow-ups in the same registry group run ec213d6 on the same branch:
+LoomFormerMediumRoPEOverwriteSerialFFNMLinearWriteNorm (xd-v5p-16-swln-1222-maxtext)
+and LoomFormerMediumRoPEOverwriteSerialFFNMLinearGELUWriteNorm (xd-v5p-16-swgn-1222-maxtext).
+Both use parameter-free per-head content RMSNorm immediately before FFN_m
+writes. For GELU the normalization follows the activation. Embedding still uses
+H's fixed divisor. The Pallas kernel normalizes content internally and the native
+reference explicitly normalizes its last dimension. The prior against the matching
+raw paths was a faster start then final deficits +.001 and +.002 respectively,
+and within 1% throughput. Both compare to serial H as well.

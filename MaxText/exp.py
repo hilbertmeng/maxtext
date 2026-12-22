@@ -24451,6 +24451,16 @@ class LoomFormerMediumP5M8x3C5WriteVNormPlainLoop(LoomFormerMediumP5M8x3C5WriteV
                     'LoomFormerMediumP5M8x3C5WriteVNormMudd', 'LoomFormerMediumP5M8x3C5']
 
 
+class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopUntiedGates(LoomFormerMediumP5M8x3C5WriteVNormPlainLoop):
+    """Untie the projection kernels of the Loom memory gates across middle passes."""
+    model_name = 'LoomFormerMediumP5M8x3C5WriteVNormPlainLoopUntiedGates'
+    loom_loop_untie_gate_kernels = True
+    # Repay 3,686,400 gate parameters, keeping the Plain Loop's parameter budget exact.
+    base_mlp_dim = 2255
+    loom_last_ffn_x_dim = 3653
+    compare_runs = ['LoomFormerMediumP5M8x3C5WriteVNormPlainLoop']
+
+
 class LoomFormerMediumP5M8x3C5WriteVNormParcae(LoomFormerMediumP5M8x3C5WriteVNorm):
     """Replace loop boundary gates with Parcae prelude norm, ZOH/Euler injection, and coda readout."""
     # code_commit: 62aba3c; v5p-16 UE5a, 0.400 step/s at step 19.

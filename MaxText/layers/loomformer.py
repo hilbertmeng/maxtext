@@ -85,6 +85,7 @@ class LoomConfig:
   loom_loop_middle: int = 0
   loom_loop_untie_read: bool = False
   loom_loop_untie_write: bool = False
+  loom_loop_untie_gate_kernels: bool = False
   loom_loop_rotate_ffn_x: bool = False
   loom_loop_ffn_x_rotate_third: bool = True
   loom_loop_ffn_x_block_shifts: tuple[int, ...] = ()
@@ -159,9 +160,13 @@ class LoomConfig:
       if type(val) is not int or val < minimum:
         raise ValueError(f"{name} must be an integer >= {minimum}, got {val!r}")
     for name in ("loom_loop_untie_read", "loom_loop_untie_write", "loom_loop_boundary_gate",
-                 "loom_loop_rotate_ffn_x", "loom_loop_ffn_x_rotate_third"):
+                 "loom_loop_rotate_ffn_x", "loom_loop_ffn_x_rotate_third", "loom_loop_untie_gate_kernels"):
       if not isinstance(getattr(self, name), bool):
         raise ValueError(f"{name} must be bool")
+    if self.loom_loop_untie_gate_kernels and not (
+        self.loom_loop_repeats > 1 and self.loom_loop_untie_read and self.loom_loop_untie_write
+    ):
+      raise ValueError("Per-pass Loom gate kernels require repeated layers and untied reads and writes")
     if self.loom_loop_rotate_ffn_x and self.loom_loop_repeats != 3:
       raise ValueError("Loom vector FFN rotation requires exactly three loop passes")
     shifts = self.loom_loop_ffn_x_block_shifts
@@ -273,6 +278,37 @@ def pass_param(module, name, initializer, axes, shape, num_passes):
 
 def select_pass(value, num_passes, pass_idx):
   return value[pass_idx] if num_passes > 1 else value
+
+
+class LoomPassGateProjection(nn.Module):
+  """Store independent per-pass gate matrices with identical initial values."""
+
+  config: Any
+  features: int
+  axes: tuple[str, str]
+  kernel_init: Any
+  num_passes: int
+
+  @nn.compact
+  def __call__(self, x, pass_idx):
+    def broadcast_init(key, shape, dtype):
+      return jnp.broadcast_to(self.kernel_init(key, shape[1:], dtype), shape)
+
+    kernel = pass_param(self, "kernel", broadcast_init, self.axes,
+                        (x.shape[-1], self.features), self.num_passes)
+    dtype = self.config.dtype
+    return jnp.matmul(x.astype(dtype), kernel[pass_idx].astype(dtype),
+                      precision=lax.Precision(self.config.matmul_precision))
+
+
+def gate_projection(cfg, lc, num_passes, features, init, axes, name):
+  if lc.loom_loop_untie_gate_kernels and num_passes > 1:
+    return LoomPassGateProjection(cfg, features, axes, init, num_passes, name=name)
+  return dense_proj(features, init, axes, cfg, name=name)
+
+
+def apply_gate_projection(projection, x, pass_idx):
+  return projection(x, pass_idx) if isinstance(projection, LoomPassGateProjection) else projection(x)
 
 
 class LoomPassRankUp(nn.Module):
@@ -432,13 +468,13 @@ class MShift(nn.Module):
   def setup(self):
     cfg, lc = self.config, self.loom_cfg
     d_k = lc.loom_d_k
-    self.W_sg = dense_proj(d_k, nn.initializers.zeros, ("embed", "kv"), cfg, name="W_sg")
+    self.W_sg = gate_projection(cfg, lc, self.num_passes, d_k, nn.initializers.zeros, ("embed", "kv"), "W_sg")
     self.b_sg = pass_param(self, "b_sg", nn.initializers.constant(logit(lc.loom_m_shift_init)),
                            ("kv",), (d_k,), self.num_passes)
 
   def logits(self, x: Array, pass_idx: int = 0) -> Array:
     bias = select_pass(self.b_sg, self.num_passes, pass_idx)
-    return self.W_sg(x).astype(jnp.float32) + bias.astype(jnp.float32)  # btD,Dk->btk
+    return apply_gate_projection(self.W_sg, x, pass_idx).astype(jnp.float32) + bias.astype(jnp.float32)
 
   def __call__(self, M: Array, x: Array, segment_ids=None, positions=None, pass_idx: int = 0) -> Array:
     M_prev = jnp.concatenate((M[:, :1], M[:, :-1]), axis=1)
@@ -470,11 +506,11 @@ class MRead(nn.Module):
     qbar_init = nn.initializers.normal(d_k ** -0.5) if self.is_value_arm else zeros_init
 
     self.W_r2 = rank_up_projection(cfg, lc, self.up_lead_axis, up_init, self.num_passes, "W_r2")
-    self.W_rg = dense_proj(n, zeros_init, ("embed", "q_heads"), cfg, name="W_rg")
+    self.W_rg = gate_projection(cfg, lc, self.num_passes, n, zeros_init, ("embed", "q_heads"), "W_rg")
     self.b_rg = pass_param(self, "b_rg", nn.initializers.constant(logit(read_open)),
                            ("q_heads",), (n,), self.num_passes)
     self.q_bar = pass_param(self, "q_bar", qbar_init, ("q_heads", "kv"), (n, d_k), self.num_passes)
-    self.W_rg_bar = dense_proj(n, zeros_init, ("embed", "q_heads"), cfg, name="W_rg_bar")
+    self.W_rg_bar = gate_projection(cfg, lc, self.num_passes, n, zeros_init, ("embed", "q_heads"), "W_rg_bar")
     self.b_rg_bar = pass_param(self, "b_rg_bar", nn.initializers.constant(stat_bias),
                                ("q_heads",), (n,), self.num_passes)
 
@@ -483,8 +519,10 @@ class MRead(nn.Module):
     cfg, lc = self.config, self.loom_cfg
     stat_init = float(lc.loom_static_read_gate_init)
     qm_raw = self.W_r2(xr, pass_idx) if self.num_passes > 1 else self.W_r2(xr)
-    dyn_logits = self.W_rg(x) + jnp.asarray(select_pass(self.b_rg, self.num_passes, pass_idx), cfg.dtype)
-    stat_logits = self.W_rg_bar(x) + jnp.asarray(select_pass(self.b_rg_bar, self.num_passes, pass_idx), cfg.dtype)
+    dyn_logits = apply_gate_projection(self.W_rg, x, pass_idx)
+    dyn_logits += jnp.asarray(select_pass(self.b_rg, self.num_passes, pass_idx), cfg.dtype)
+    stat_logits = apply_gate_projection(self.W_rg_bar, x, pass_idx)
+    stat_logits += jnp.asarray(select_pass(self.b_rg_bar, self.num_passes, pass_idx), cfg.dtype)
     stat_gate = (1.1 / stat_init) * jax.nn.sigmoid(stat_logits)
     return qm_raw, dyn_logits, stat_gate
 
@@ -516,7 +554,7 @@ class MWrite(nn.Module):
     loom_init = nn.initializers.normal(lc.loom_init_std)
 
     self.W_w2 = rank_up_projection(cfg, lc, self.up_lead_axis, loom_init, self.num_passes, "W_w2")
-    self.W_wg = dense_proj(n, loom_init, ("embed", "q_heads"), cfg, name="W_wg")
+    self.W_wg = gate_projection(cfg, lc, self.num_passes, n, loom_init, ("embed", "q_heads"), "W_wg")
     self.b_wg = pass_param(self, "b_wg", nn.initializers.constant(logit(lc.loom_write_gate_init)),
                            ("q_heads",), (n,), self.num_passes)
 
@@ -529,7 +567,7 @@ class MWrite(nn.Module):
   def factors(self, o: Array, x: Array, xw: Array, pass_idx: int = 0) -> tuple[Array, Array, Array]:
     """Raw `(o, wg_logits, km_raw)` write factors (used directly by fused TPU Pallas `write`)."""
     km_raw = self.project(xw, pass_idx)
-    wg_logits = self.W_wg(x) + self.gate_bias(pass_idx)
+    wg_logits = apply_gate_projection(self.W_wg, x, pass_idx) + self.gate_bias(pass_idx)
     return o, wg_logits, km_raw
 
   def __call__(self, o: Array, x: Array, xw: Array, pass_idx: int = 0) -> Array:

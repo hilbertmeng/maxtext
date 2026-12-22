@@ -183,3 +183,35 @@ Step 0 loss was 10.852958 on both workers. At step 19, throughput was
 0.391 step/s and loss was 10.043921. WriteVNorm previously sustained about
 0.396 step/s. This measures startup throughput. A paired device-profile
 measurement remains open.
+
+## Plain Loop with per-pass memory gate projections
+
+`LoomFormerMediumP5M8x3C5WriteVNormPlainLoopUntiedGates` derives from the
+trained Plain Loop runtime `a9a909f`. Each middle layer selects the gate
+matrix for the current pass. This covers `MShift.W_sg`, both writers'
+`W_wg`, and all four read arms' `W_rg` and `W_rg_bar`. The matrices have
+independent gradients and the three copies start from identical values.
+The gate biases already had three pass slices. The packed TPU projection
+selects the gate kernels before constructing the fused dot.
+
+The new pass dimensions add 3,686,400 parameters across the eight physical
+layers. Vector FFN widths 2,255 and 3,653 for regular and final layers repay
+that exact count, leaving 431,995,364 parameters. The leading forward
+count including the LM head is 1,619,679,872 FLOPs/token, 0.853% below Plain
+Loop. The run retains the 15,600-step TruePile4096 schedule and 524,288
+tokens/update. Use Plain Loop as the direct control and compare same-step
+and matched-compute late loss, plus raw gradient norm.
+
+Before launch, expect about 0.397 step/s and a trailing loss gap near
+-0.002 vs. Plain Loop (plausible -0.008 to +0.007). Independent gates can
+specialize to the matrix state at each pass. The smaller vector FFN may
+offset some of that gain.
+
+The runtime worktree is `.auto-agent/worktrees/loom-plain-untied-gates-1222`
+on branch `mqy/loom-plain-untied-gates-1222`. The audit against
+`origin/refactor-bam` at `54f890f4` found no training, checkpoint, optimizer,
+AOT or summary-writer fixes to backport. The remaining runtime-config
+differences are model options and preserve the sealed Plain Loop lineage.
+Use spot `xd-v5p-16-loom-medium-untied-gates-1222-maxtext`,
+us-central1-a primary (the Plain Loop's primary and longest recent lease)
+and us-east5-a backup.

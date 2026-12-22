@@ -10,6 +10,7 @@ import unittest
 from unittest import mock
 
 from flax import linen as nn
+from flax.core import unfreeze
 from flax.linen import partitioning as nn_partitioning
 from flax.traverse_util import flatten_dict
 import jax
@@ -25,6 +26,8 @@ import train
 
 LOOP_EXP = "LoomFormerMediumP5M8x3C5"
 WRITE_V_NORM_EXP = "LoomFormerMediumP5M8x3C5WriteVNorm"
+UNTIED_GATES_EXP = "LoomFormerMediumP5M8x3C5WriteVNormPlainLoopUntiedGates"
+GATE_KERNEL_NAMES = ("W_rg", "W_rg_bar", "W_sg", "W_wg")
 PARCAE_EXP = "LoomFormerMediumP5M8x3C5WriteVNormParcae"
 A2_EXP = "LoomFormerMediumP5M8x3C5WriteVNormA2"
 MUDD_EXP = "LoomFormerMediumP5M8x3C5WriteVNormMudd"
@@ -72,13 +75,14 @@ class LoomLoopTest(unittest.TestCase):
   def test_formal_parameter_budget_and_weight_decay(self):
     for exp, total in (("LoomFormerMedium2X", 432_112_228), (LOOP_EXP, 432_113_060),
                        (WRITE_V_NORM_EXP, 432_113_060), (A2_EXP, 432_113_060), (MUDD_EXP, 432_114_716),
-                       (ROTATE_EXP, 432_113_060), (SWAP_EXP, 432_113_060), (PARCAE_EXP, 432_112_708)):
+                       (ROTATE_EXP, 432_113_060), (SWAP_EXP, 432_113_060), (PARCAE_EXP, 432_112_708),
+                       (UNTIED_GATES_EXP, 431_995_364)):
       with self.subTest(exp=exp):
         cfg = _init_cfg(self.tmp, [
             f"exp_name={exp}", "per_device_batch_size=1", "max_target_length=128", "loom_pallas=False",
         ])
         self.assertEqual(cfg.loom_ffn_write_v_norm,
-                         exp in (WRITE_V_NORM_EXP, A2_EXP, MUDD_EXP, ROTATE_EXP, SWAP_EXP, PARCAE_EXP))
+                         exp in (WRITE_V_NORM_EXP, A2_EXP, MUDD_EXP, ROTATE_EXP, SWAP_EXP, PARCAE_EXP, UNTIED_GATES_EXP))
         if cfg.loom_ffn_write_v_norm:
           self.assertIsNone(cfg.loom_embed_write_divisor)
         model, mesh = _make_model_and_mesh(cfg)
@@ -129,10 +133,19 @@ class LoomLoopTest(unittest.TestCase):
         for writer in (mid["loom_mha"]["m_write"], mid["ffn_m_write"]):
           self.assertEqual(writer["W_w2"]["kernel"].shape, (3, 8, 256, 16, 32))
           self.assertEqual(writer["W_w2"]["bias"].shape, (3, 8, 16, 32))
-          self.assertEqual(writer["W_wg"]["kernel"].shape, (1200, 8, 16))
+          shape = (3, 8, 1200, 16) if exp == UNTIED_GATES_EXP else (1200, 8, 16)
+          self.assertEqual(writer["W_wg"]["kernel"].shape, shape)
           self.assertEqual(writer["b_wg"].shape, (3, 8, 16))
         boxed = shapes["params"]["decoder"]["middle_layers"]["ffn_m_write"]["W_w2"]["kernel"]
         self.assertEqual(boxed.names[:2], (None, "layers"))
+        if exp == UNTIED_GATES_EXP:
+          boxed_mid = flatten_dict(shapes["params"]["decoder"]["middle_layers"])
+          gates = {path: leaf for path, leaf in boxed_mid.items()
+                   if path[-1] == "kernel" and path[-2] in GATE_KERNEL_NAMES}
+          self.assertEqual(len(gates), 11)
+          for path, leaf in gates.items():
+            self.assertEqual(leaf.value.shape, (3, 8, 1200, 32 if path[-2] == "W_sg" else 16))
+            self.assertEqual(leaf.names[:3], (None, "layers", "embed"))
         wd = train.get_wd_tree(cfg, params)
         exempt = {"bias", "b_wg", "b_sg", "b_rg", "b_rg_bar", "c_qk", "c_vo",
                   "scale", "b_x_bias", "b_m_bias", "e_loop_bias"}
@@ -327,6 +340,9 @@ class LoomLoopTest(unittest.TestCase):
   def test_write_value_normalization_fused_forward_and_gradients(self):
     self.check_fused_adapter([f"exp_name={WRITE_V_NORM_EXP}", *SMALL_LOOP[1:]], "full", None)
 
+  def test_untied_gates_fused_forward_and_gradients(self):
+    self.check_fused_adapter([f"exp_name={UNTIED_GATES_EXP}", *SMALL_LOOP[1:]], "full", None)
+
   def test_parcae_fused_forward_and_gradients(self):
     self.check_fused_adapter([f"exp_name={PARCAE_EXP}", *SMALL_LOOP[1:]], "full", None)
 
@@ -484,14 +500,33 @@ class LoomLoopTest(unittest.TestCase):
       xent, _, _ = mod.apply({"params": params}, *args, enable_dropout=False)
       return jnp.mean(xent), xent
 
+    def perturb_middle_gates(params):
+      # Distinct slices expose a fused path or gradient wired to only pass zero.
+      params = unfreeze(params)
+      for path, leaf in flatten_dict(params["decoder"]["middle_layers"]).items():
+        if path[-1] != "kernel" or path[-2] not in GATE_KERNEL_NAMES:
+          continue
+        current = params["decoder"]["middle_layers"]
+        for item in path[:-1]:
+          current = current[item]
+        initial = leaf.value
+        np.testing.assert_array_equal(initial, jnp.broadcast_to(initial[0], initial.shape))
+        offset = jnp.array([-.03, .01, .02], initial.dtype).reshape(3, 1, 1, 1)
+        current[path[-1]] = leaf.replace(value=initial + offset)
+      return params
+
     with mesh, nn_partitioning.axis_rules(cfg.logical_axis_rules):
       key = jax.random.PRNGKey(0)
       params = model.init({"params": key}, *args, enable_dropout=False)["params"]
+      if cfg.loom_loop_untie_gate_kernels:
+        params = perturb_middle_gates(params)
       (expected, ref_xent), ref_grads = jax.jit(jax.value_and_grad(lambda p: loss(model, p), has_aux=True))(params)
       with mock.patch.object(lf, "is_tpu_target", return_value=True), \
            mock.patch.object(lp, "read", side_effect=lambda *a, **kw: read(*a, **kw, interpret=True)), \
            mock.patch.object(lp, "write", side_effect=write_interpreted):
         fused_params = fused.init({"params": key}, *args, enable_dropout=False)["params"]
+        if cfg.loom_loop_untie_gate_kernels:
+          fused_params = params
         (actual, xent), grads = jax.jit(jax.value_and_grad(lambda p: loss(fused, p), has_aux=True))(fused_params)
     np.testing.assert_allclose(actual, expected, rtol=1e-5, atol=1e-6)
     np.testing.assert_allclose(xent, ref_xent, rtol=1e-5, atol=1e-6)
@@ -502,7 +537,8 @@ class LoomLoopTest(unittest.TestCase):
     # components differently. Compare each gradient tensor at its own scale
     # and check each middle rank-up pass separately.
     for path, ref in ref_grads.items():
-      slices = 3 if path[1] == "middle_layers" and path[-2] in ("W_r2", "W_w2") else 1
+      per_pass_gates = cfg.loom_loop_untie_gate_kernels and path[-1] == "kernel" and path[-2] in GATE_KERNEL_NAMES
+      slices = 3 if path[1] == "middle_layers" and (path[-2] in ("W_r2", "W_w2") or per_pass_gates) else 1
       ref = np.asarray(ref).reshape(slices, -1)
       actual = np.asarray(grads[path]).reshape(slices, -1)
       error = np.linalg.norm(actual - ref, axis=1)

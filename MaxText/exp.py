@@ -23996,6 +23996,14 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMDeltaContent(LoomFormerMediumRoPEOv
     compare_runs = ['LoomFormerMediumRoPEOverwriteSerialFFNM']
 
 
+class LoomFormerMediumRoPEOverwriteSerialFFNMContextLocalO(LoomFormerMediumRoPEOverwriteSerialFFNM):
+    model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMContextLocalO'
+    loom_context_local_o = True
+    base_mlp_dim = 2499
+    loom_last_ffn_x_dim = 3899
+    compare_runs = ['LoomFormerMediumRoPEOverwriteSerialFFNM']
+
+
 class LoomFormerMediumRoPEOverwriteEmbedNorm(LoomFormerMediumRoPEOverwrite):
     # ledger only: codex/loom-gc-ffnm, /home/xd/.codex/worktrees/loom-gc-ffnm/maxtext.
     # code_commit: 5c04204; UE5a xd-v5p-16-gcpg-1221-maxtext, steps 20-99 mean .72630 step/s.

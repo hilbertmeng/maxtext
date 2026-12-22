@@ -53,6 +53,7 @@ class LoomConfig:
   loom_d_r: int = 256
   loom_rope_dim: int = 18
   rope_overwrite: bool = False  # Replace trailing M-read Q/K coordinates instead of appending RoPE.
+  loom_context_local_o: bool = False
   loom_serial_ffn_m: bool = False
   loom_ffn_m_delta_content: bool = False
   loom_ffn_m_type: str = "swiglu"
@@ -133,6 +134,8 @@ class LoomConfig:
       raise ValueError(f"loom_rope_dim must be even, got {self.loom_rope_dim}")
     if not isinstance(self.rope_overwrite, bool):
       raise ValueError(f"rope_overwrite must be bool, got {self.rope_overwrite!r}")
+    if self.loom_context_local_o and (self.loom_backbone != "llama" or self.loom_dme_enabled or self.loom_attention != "splash"):
+      raise ValueError("Context-conditioned O supports plain LoomFormer attention only")
     if self.loom_ffn_m_delta_content and not self.loom_serial_ffn_m:
       raise ValueError("Delta content requires serial FFN_m")
     if self.loom_ffn_m_type not in ("swiglu", "gelu", "linear", "linear_gelu"):
@@ -458,11 +461,12 @@ class MRead(nn.Module):
     return qm_raw, dyn_logits, stat_gate
 
   def __call__(self, M: Array, x: Array, xr: Array, scale: Array) -> Array:
+    return self.from_ports(M, scale, *self.raw_ports(x, xr))
+
+  def from_ports(self, M, scale, qm_raw, dyn_logits, g_bar):
     cfg, lc = self.config, self.loom_cfg
     read_eps = float(lc.loom_read_key_eps)
     key_scale = float(lc.loom_read_key_scale)
-
-    qm_raw, dyn_logits, g_bar = self.raw_ports(x, xr)
     g = jax.nn.sigmoid(dyn_logits)[..., None]                                 # btn->btn1
     qm_dyn = key_scale * g * rms_norm_unit(qm_raw, read_eps)                  # btn1,btnk->btnk
     qm_stat = jnp.asarray(self.q_bar, M.dtype) * g_bar[..., None]             # nk,btn1->btnk
@@ -760,6 +764,11 @@ class LoomMHA(nn.Module):
     loom_init = nn.initializers.normal(lc.loom_init_std)
     up_lead = None if replicate_rank_up(lc, n, cfg.num_decoder_layers, self.mesh, d_r) else "embed"
 
+    if lc.loom_context_local_o:
+      self.context_to_o = self.param(
+          "context_to_o", nn.with_logical_partitioning(
+              nn.initializers.normal(0.001), ("q_heads", None, "kv")),
+          (n, cfg.head_dim, lc.loom_d_k), cfg.weight_dtype)
     self.m_shift = MShift(config=cfg, loom_cfg=lc, name="m_shift")
     self.W_r1 = dense_proj(d_r, loom_init, ("embed", None), cfg, name="W_r1")
 
@@ -965,6 +974,11 @@ class LoomMHA(nn.Module):
     outputs = jnp.split(values, 4, axis=-2)
     return scale_outputs(outputs)
 
+  def context_local_o(self, context, M_tilde, raw_key, dyn_logits, stat_gate):
+    unit = rms_norm_unit(context, float(self.config.normalization_layer_epsilon))
+    delta = jnp.einsum("btnd,ndk->btnk", unit, jnp.asarray(self.context_to_o, unit.dtype))
+    return self.read_o.from_ports(M_tilde, self.c_vo[0], raw_key + delta, dyn_logits, stat_gate)
+
   def __call__(self, x: Array, positions: Array, segment_ids, M_in: Array, window: int, E=None):
     cfg, lc = self.config, self.loom_cfg
     d = cfg.head_dim
@@ -985,7 +999,11 @@ class LoomMHA(nn.Module):
     xr = nn.gelu(self.W_r1(x))                                                # btD,Dm->btm
     q_tilde = self.read_q(M_tilde, x, xr, self.c_qk[0])                       # btnk,btkd->btnd
     k_tilde = self.read_k(M_tilde, x, xr, self.c_qk[0])                       # btnk,btkd->btnd
-    o_m = self.read_o(M_tilde, x, xr, self.c_vo[0])                           # btnk,btkd->btnd (run before read_v for vo_clone_init)
+    # Create O parameters before V for the shared initialization.
+    if lc.loom_context_local_o:
+      o_ports = self.read_o.raw_ports(x, xr)
+    else:
+      o_m = self.read_o(M_tilde, x, xr, self.c_vo[0])
     v = self.read_v(M_tilde, x, xr, self.c_vo[0])                             # btnk,btkd->btnd
     if lc.loom_dme_enabled:
       if E is None:
@@ -1019,6 +1037,8 @@ class LoomMHA(nn.Module):
     dc_args = self.compute_dc_args(x, xr) if use_dc else None
     q_scaled = q / jnp.sqrt(jnp.asarray(d, cfg.dtype))
     context = self.attend(q_scaled, k, v, segment_ids, window, seq_minor_default=True, dc_args=dc_args)
+    if lc.loom_context_local_o:
+      o_m = self.context_local_o(context, M_tilde, *o_ports)
     o = mix_attention_outputs(self, x, context, o_m)                          # btnd
     o = nn.with_logical_constraint(o, ("activation_batch", "activation_length", "activation_heads", "activation_kv"))
     dx = self.W_o(o)                                                          # btnd,(nd)D->btD

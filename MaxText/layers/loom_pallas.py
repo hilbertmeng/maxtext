@@ -1679,6 +1679,15 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
 
   attend_kwargs = {"dc_args": dc_args} if use_dc else {}
   context = mha.attend(q, k, v, segment_ids, window, seq_minor_default=False, **attend_kwargs)
+  if lc.loom_context_local_o:
+    # The fused read predates context. Reuse its projected ports and masked shift,
+    # replacing only O outside the kernel. M_pass stays on the unshifted write path.
+    from layers.loomformer import m_norm
+    o_raw = packed_qkvo[:, :, 3 * n:, :].transpose(0, 3, 2, 1) if fused else o_key
+    prev = jnp.concatenate((M_in[:, :1], M_in[:, :-1]), axis=1)
+    z = shift[..., None]
+    M_tilde = m_norm(z * prev + (1 - z) * M_in, float(cfg.normalization_layer_epsilon))
+    o_m = mha.context_local_o(context, M_tilde, o_raw, dyn["o"], stat["o"])
   gate_logits = raw[("W_head_gate",)] if fused and lc.loom_mha_head_gate else None
   o = mix_attention_outputs(mha, x, context, o_m, gate_logits=gate_logits)
   o = nn.with_logical_constraint(o, ("activation_batch", "activation_length", "activation_heads", "activation_kv"))

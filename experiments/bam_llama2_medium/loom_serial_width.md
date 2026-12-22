@@ -50,3 +50,16 @@ content branch consumes ln_m(df_x). Address and gate consume ln_m(x_out)
 with the same RMSNorm weights. Fixed-input and fixed-parameter layer tests
 showed a change to content only. Pre-run prediction: -.0015 gap vs serial H
 and less than 1% slowdown. Log files include deltaprobe.log and deltatest.log.
+
+## Context-conditioned local O
+
+LoomFormerMediumRoPEOverwriteSerialFFNMContextLocalO (c5c32af,
+xd-v5p-16-swctx-1222-maxtext) is a separate child of serial H. It adds a
+per-head 75×32 projection (normal std .001) of unit-RMS context to raw
+dynamic O addresses before port normalization. Static addresses and both gates
+are unchanged. The JAX wrapper uses the masked shift and packed O ports of
+the existing read, discards the early O result and computes the new O after
+Splash. No TPU kernel internals change. Repayment: 18×16×75×32 = 691,200,
+equal to 3×1200×(17×11+5). Widths 2499/1128/3899. Pre-run prediction
+-.003 against serial H, .65 steps/s. Native and interpreted fused full-model
+gradients and the parent regression passed. See ctxtest.log.

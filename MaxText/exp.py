@@ -24029,6 +24029,7 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMContextLocalO(LoomFormerMediumRoPEO
 
 class LoomFormerMediumRoPEOverwriteSerialFFNMDeltaContentNoInputNorm(LoomFormerMediumRoPEOverwriteSerialFFNMDeltaContent):
     # ledger only: codex/loom-serial-width, /home/xd/.codex/worktrees/loom-serial-width/maxtext.
+    # code_commit: f64803b; retained UC1a xd-v5p-16-swdelta-1222-maxtext, steps 20-99 mean .71718 step/s.
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMDeltaContentNoInputNorm'
     loom_ffn_m_raw_delta = True
     compare_runs = ['LoomFormerMediumRoPEOverwriteSerialFFNM', 'LoomFormerMediumRoPEOverwriteSerialFFNMDeltaContent']

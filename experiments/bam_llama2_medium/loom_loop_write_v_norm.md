@@ -215,3 +215,7 @@ differences are model options and preserve the sealed Plain Loop lineage.
 Use spot `xd-v5p-16-loom-medium-untied-gates-1222-maxtext`,
 us-central1-a primary (the Plain Loop's primary and longest recent lease)
 and us-east5-a backup.
+
+The 2026-12-22 launch used runtime `8b3cb41` on us-central1-a v5p-16.
+Both workers loaded the AOT train step and logged identical loss through
+step 18. Worker 0's median over steps 10–18 was 0.401 step/s.

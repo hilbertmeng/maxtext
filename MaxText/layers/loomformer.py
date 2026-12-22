@@ -54,6 +54,7 @@ class LoomConfig:
   loom_rope_dim: int = 18
   rope_overwrite: bool = False  # Replace trailing M-read Q/K coordinates instead of appending RoPE.
   loom_serial_ffn_m: bool = False
+  loom_ffn_m_delta_content: bool = False
   loom_ffn_m_type: str = "swiglu"
   loom_mha_head_gate: bool = False
   loom_dme_enabled: bool = False
@@ -132,6 +133,8 @@ class LoomConfig:
       raise ValueError(f"loom_rope_dim must be even, got {self.loom_rope_dim}")
     if not isinstance(self.rope_overwrite, bool):
       raise ValueError(f"rope_overwrite must be bool, got {self.rope_overwrite!r}")
+    if self.loom_ffn_m_delta_content and not self.loom_serial_ffn_m:
+      raise ValueError("Delta content requires serial FFN_m")
     if self.loom_ffn_m_type not in ("swiglu", "gelu", "linear", "linear_gelu"):
       raise ValueError(f"Unknown memory FFN type: {self.loom_ffn_m_type}")
     if self.loom_ffn_m_type != "swiglu" and not self.loom_serial_ffn_m:
@@ -1117,18 +1120,19 @@ class LoomDecoderLayer(nn.Module):
 
     x_out = x_mid + df_x
     if write_here:
-      # All three memory write factors use the same normalized residual.
+      # Address and gate always use the normalized residual, even for delta content.
       hm = nn.with_logical_constraint(
           self.ln_m(x_out), ("activation_batch", "activation_norm_length", "activation_embed")
       ) if lc.loom_serial_ffn_m else h2
+      content_input = self.ln_m(df_x) if lc.loom_ffn_m_delta_content else hm
       n, d = cfg.num_query_heads, cfg.head_dim
       write_eps = float(lc.loom_write_eps if lc.loom_write_eps is not None else cfg.normalization_layer_epsilon)
       if lc.loom_ffn_m_type in ("linear", "linear_gelu"):
-        o_ffn = self.ffn_m(hm)
+        o_ffn = self.ffn_m(content_input)
         if lc.loom_ffn_m_type == "linear_gelu":
           o_ffn = nn.gelu(o_ffn)
       else:
-        o_ffn = self.ffn_m(hm, deterministic=deterministic)
+        o_ffn = self.ffn_m(content_input, deterministic=deterministic)
       o_ffn = o_ffn.reshape(hm.shape[:2] + (n, d))
       xw_f = nn.gelu(self.ffn_W_w1(hm))                                       # btD,Dm->btm
 

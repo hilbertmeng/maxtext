@@ -77,10 +77,14 @@ class RoPEOverwriteTest(unittest.TestCase):
       with self.subTest(suffix=suffix):
         self._check_serial('LoomFormerMediumRoPEOverwriteSerialFFNM' + suffix)
 
+  def test_serial_delta_content(self):
+    self._check_serial('LoomFormerMediumRoPEOverwriteSerialFFNMDeltaContent')
+
   def _check_serial(self, exp):
     with tempfile.TemporaryDirectory() as tmp:
       (Path(tmp) / "loom_merge_test").mkdir()
       cfg = _init_cfg(tmp, [f'exp_name={exp}', 'per_device_batch_size=1', 'max_target_length=128'])
+      self.assertEqual(cfg.loom_ffn_m_delta_content, exp.endswith('DeltaContent'))
       self.assertEqual(cfg.loom_ffn_m_write_content_norm, exp.endswith('WriteNorm'))
       self.assertEqual(cfg.loom_embed_write_divisor, 0.0016052833)
       self.assertTrue(cfg.loom_serial_ffn_m and cfg.rope_overwrite and cfg.loom_pallas and cfg.loom_splash)

@@ -24522,6 +24522,17 @@ class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopMudd(LoomFormerMediumP5M8x3C5Wr
                     'LoomFormerMediumP5M8x3C5WriteVNorm']
 
 
+class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopMuddPerPass(LoomFormerMediumP5M8x3C5WriteVNormPlainLoopMudd):
+    """Size each logical MUDD router to its history and untie all middle router parameters."""
+    model_name = 'LoomFormerMediumP5M8x3C5WriteVNormPlainLoopMuddPerPass'
+    loom_vector_mudd_per_pass = True
+    # Each router has a 2 * history_slots bottleneck. Same FFNs, -2,126 parameters vs the shared-router run.
+    compare_runs = ['LoomFormerMediumP5M8x3C5WriteVNormPlainLoopMudd',
+                    'LoomFormerMediumP5M8x3C5WriteVNormPlainLoop',
+                    'LoomFormerMediumP5M8x3C5WriteVNormMudd',
+                    'LoomFormerMediumP5M8x3C5WriteVNorm']
+
+
 class LoomFormerMediumDME16G6(LoomFormerMedium):
     """Segment ROM:6 x [50432,16,75], independent q/k/v/o ports, shared xr.
 

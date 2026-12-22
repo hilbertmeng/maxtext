@@ -28,6 +28,7 @@ WRITE_V_NORM_EXP = "LoomFormerMediumP5M8x3C5WriteVNorm"
 PARCAE_EXP = "LoomFormerMediumP5M8x3C5WriteVNormParcae"
 A2_EXP = "LoomFormerMediumP5M8x3C5WriteVNormA2"
 MUDD_EXP = "LoomFormerMediumP5M8x3C5WriteVNormMudd"
+PER_PASS_MUDD_EXP = "LoomFormerMediumP5M8x3C5WriteVNormPlainLoopMuddPerPass"
 ROTATE_EXP = "LoomFormerMediumP5M8x3C5WriteVNormFFNRotate"
 SWAP_EXP = "LoomFormerMediumP5M8x3C5WriteVNormFFNSwapPass2"
 SMALL_LOOP = [
@@ -467,6 +468,82 @@ class LoomLoopTest(unittest.TestCase):
 
   def test_mudd_fused_forward_and_gradients(self):
     self.check_fused_adapter([f"exp_name={MUDD_EXP}", *SMALL_LOOP[1:]], "full", None)
+
+  def test_mudd_per_pass_parameter_budget_and_slots(self):
+    cfg = _init_cfg(self.tmp, [
+        f"exp_name={PER_PASS_MUDD_EXP}", "per_device_batch_size=1",
+        "max_target_length=128", "loom_pallas=False",
+    ])
+    model, mesh = _make_model_and_mesh(cfg)
+    with mesh, nn_partitioning.axis_rules(cfg.logical_axis_rules):
+      shapes = jax.eval_shape(
+          lambda key: model.init({"params": key}, *model_args(make_batch()), enable_dropout=False),
+          jax.random.PRNGKey(0),
+      )
+    params = max_utils.unbox_logicallypartioned(shapes["params"])
+    self.assertEqual(sum(leaf.size for leaf in jax.tree.leaves(params)), 431_994_894)
+    decoder = params["decoder"]
+    self.assertFalse(any(name.startswith("loop_boundary_") for name in decoder))
+    wd = train.get_wd_tree(cfg, params)["decoder"]
+    routers = [
+        (f"prelude_layer_{i}", "vector_mudd", 1 + i, False) for i in range(5)
+    ] + [
+        (f"middle_layer_{i}", f"vector_mudd_pass_{p}", 6 + 8 * p + i, True)
+        for p in range(3) for i in range(8)
+    ] + [
+        (f"coda_layer_{i}", "vector_mudd", 30 + i, False) for i in range(4)
+    ] + [("last_layer", "vector_mudd", 34, False)]
+    for layer, name, slots, learned_prenorm in routers:
+      with self.subTest(layer=layer, name=name):
+        route = decoder[layer][name]
+        router = route["router"]
+        self.assertEqual(router["dynamic_dense_conn1"]["kernel"].shape, (1200, 2 * slots))
+        self.assertEqual(router["dynamic_dense_conn2"]["kernel"].shape, (2 * slots, 2, slots))
+        self.assertEqual(router["dense_proj2.bias"].shape, (2, slots))
+        self.assertEqual("pre_dense_proj1_norm" in router, learned_prenorm)
+        self.assertEqual(wd[layer][name]["router"]["dense_proj2.bias"], 0.0)
+        if learned_prenorm:
+          self.assertEqual(wd[layer][name]["router"]["pre_dense_proj1_norm"]["scale"], 0.0)
+        for norm in ("attn_postnorm", "ffn_residual_postnorm"):
+          self.assertEqual(route[norm]["scale"].shape, (1200,))
+          self.assertEqual(wd[layer][name][norm]["scale"], 0.0)
+
+  def test_mudd_per_pass_trains_all_routes_and_slots(self):
+    cfg = _init_cfg(self.tmp, [
+        f"exp_name={PER_PASS_MUDD_EXP}", *SMALL_LOOP[1:], "loom_pallas=False",
+        "remat_policy=full", "record_training_health_metrics=True", "warmup_steps_fraction=0",
+    ])
+    key, _, _, mesh, model, _, tx = train.setup_mesh_and_model(cfg)
+    state, _, _, _ = max_utils.setup_training_state(model, None, tx, cfg, key, mesh, None)
+    batch = make_batch()
+
+    def loss(params):
+      xent, _, _ = model.apply(params, *model_args(batch), enable_dropout=False)
+      return jnp.mean(xent)
+
+    step = jax.jit(lambda st, rng: train.train_step(model, cfg, None, st, batch, rng))
+    with mesh, nn_partitioning.axis_rules(cfg.logical_axis_rules):
+      state, first = step(state, jax.random.PRNGKey(10))
+      state, second = step(state, jax.random.PRNGKey(11))
+      grads = jax.jit(jax.grad(loss))(state.params)
+    losses = [float(metrics["scalar"]["learning/loss"]) for metrics in (first, second)]
+    self.assertTrue(np.isfinite(losses).all())
+    self.assertLess(losses[1], losses[0])
+
+    decoder = max_utils.unbox_logicallypartioned(grads)["params"]["decoder"]
+    for layer in range(2):
+      for pass_idx in range(3):
+        route = decoder[f"middle_layer_{layer}"][f"vector_mudd_pass_{pass_idx}"]
+        for path, grad in flatten_dict(route).items():
+          with self.subTest(layer=layer, pass_idx=pass_idx, path=path):
+            values = np.asarray(grad)
+            self.assertTrue(np.isfinite(values).all())
+            self.assertTrue(np.any(values != 0))
+        self.assertTrue(np.any(np.asarray(route["router"]["dynamic_dense_conn2"]["kernel"]) != 0,
+                               axis=(0, 1)).all())
+
+  def test_mudd_per_pass_fused_forward_and_gradients(self):
+    self.check_fused_adapter([f"exp_name={PER_PASS_MUDD_EXP}", *SMALL_LOOP[1:]], "full", None)
 
   def check_fused_adapter(self, overrides, remat, ffn_divisor):
     cfg = _init_cfg(self.tmp, overrides + ["loom_pallas=False", f"remat_policy={remat}"])

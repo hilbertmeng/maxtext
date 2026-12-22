@@ -56,12 +56,13 @@ class Mlp(nn.Module):
   C: int = 4
   force_router: bool = False  # Reuse the native controller at selective BAM sites.
   hidden_expand_override: Optional[int] = None
+  learned_prenorm: bool = False
 
   def setup(self):
     cfg = self.config
     if not cfg.dense_conn and not self.force_router: return
 
-    if not getattr(cfg, 'mudd_prenorm', False):
+    if not (self.learned_prenorm or getattr(cfg, 'mudd_prenorm', False)):
         self.pre_dense_proj1_norm = normalizations.get_rmsnorm("pre_dense_proj1_norm", cfg, scale_init=None)
     else:
       self.pre_dense_proj1_norm = normalizations.get_rmsnorm("pre_dense_proj1_norm", cfg)

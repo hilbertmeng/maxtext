@@ -96,6 +96,7 @@ class LoomConfig:
   loom_embed_write_divisor: Optional[float] = None
   loom_ffn_write_v_norm: bool = False
   loom_vector_mudd: bool = False
+  loom_vector_mudd_per_pass: bool = False
   loom_qk_scale_dim: str = "head_dim"  # 'head_dim' | 'qk_dim'
   loom_clone_vo_init: bool = True
   loom_init_std: float = 0.006
@@ -142,6 +143,10 @@ class LoomConfig:
       raise ValueError(f"loom_backbone must be 'llama' or 'pythia', got {self.loom_backbone!r}")
     if self.loom_vector_mudd and self.loom_backbone != "llama":
       raise ValueError("Loom vector MUDD requires the Llama backbone")
+    if type(self.loom_vector_mudd_per_pass) is not bool:
+      raise ValueError("loom_vector_mudd_per_pass must be bool")
+    if self.loom_vector_mudd_per_pass and not self.loom_vector_mudd:
+      raise ValueError("Per-pass Loom routers require vector MUDD")
     if num_heads * head_dim != emb_dim:
       raise ValueError(f"LoomFormer requires emb_dim == num_query_heads * head_dim ({emb_dim} != {num_heads} * {head_dim})")
     for name in ("loom_d_k", "loom_d_r", "loom_rope_dim", "loom_ffn_m_dim", "loom_last_ffn_x_dim"):
@@ -1142,16 +1147,21 @@ class LoomVectorMudd(nn.Module):
   mesh: Any
   quant: Any
   history_slots: int
+  exact_history: bool = False
+  learned_prenorm: bool = False
 
   @nn.compact
   def __call__(self, x, history):
     cfg = self.config
+    if self.exact_history and len(history) != self.history_slots:
+      raise ValueError(f"Loom vector MUDD expected {self.history_slots} history slots, got {len(history)}")
     weights = mudd.Mlp(
         cfg, self.mesh, self.quant, self.history_slots, C=2, force_router=True,
-        hidden_expand_override=1, name="router",
+        hidden_expand_override=1, learned_prenorm=self.learned_prenorm, name="router",
     )(x)
-    # Use only the populated slots without materializing a stacked history.
-    weights = jnp.moveaxis(weights[..., :len(history)], -2, 0)[..., None]
+    if not self.exact_history:
+      weights = weights[..., :len(history)]
+    weights = jnp.moveaxis(weights, -2, 0)[..., None]
     mixed = mudd.wsum(weights, history)
     return tuple(
         x + normalizations.get_rmsnorm(
@@ -1255,7 +1265,7 @@ class LoomDecoderLayer(nn.Module):
   write_M: bool = True
   is_last_layer: bool = False
   num_passes: int = 1
-  history_slots: int = 0
+  history_slots: int | tuple[int, ...] = 0
 
   def setup(self):
     cfg, lc = self.config, self.loom_cfg
@@ -1322,7 +1332,15 @@ class LoomDecoderLayer(nn.Module):
       )
 
     self.dropout = nn.Dropout(rate=cfg.dropout_rate, broadcast_dims=(-2,))
-    if self.history_slots:
+    if isinstance(self.history_slots, tuple):
+      self.vector_mudd_passes = tuple(
+          LoomVectorMudd(
+              cfg, self.mesh, self.quant, slots, exact_history=True, learned_prenorm=self.num_passes > 1,
+              name=f"vector_mudd_pass_{pass_idx}" if self.num_passes > 1 else "vector_mudd",
+          )
+          for pass_idx, slots in enumerate(self.history_slots)
+      )
+    elif self.history_slots:
       self.vector_mudd = LoomVectorMudd(cfg, self.mesh, self.quant, self.history_slots, name="vector_mudd")
 
   def __call__(self, carry, decoder_segment_ids, decoder_positions,
@@ -1347,7 +1365,12 @@ class LoomDecoderLayer(nn.Module):
     x = checkpoint_name(x, "decoder_layer_input")
 
     # 1. LoomMHA sub-layer
-    x_attn, x_base = self.vector_mudd(x, carry[2]) if self.history_slots else (x, x)
+    if isinstance(self.history_slots, tuple):
+      x_attn, x_base = self.vector_mudd_passes[pass_idx](x, carry[2])
+    elif self.history_slots:
+      x_attn, x_base = self.vector_mudd(x, carry[2])
+    else:
+      x_attn, x_base = x, x
     h1 = self.ln_1(x_attn, pass_idx) if self.untie_norms else self.ln_1(x_attn)
     h1 = nn.with_logical_constraint(h1, ("activation_batch", "activation_norm_length", "activation_embed"))
     dx, M, attn_write = self.loom_mha(h1, decoder_positions, decoder_segment_ids, M, cfg.max_target_length, pass_idx, E=E)
@@ -1589,25 +1612,28 @@ class LoomDecoder(nn.Module):
       coda = cfg.num_decoder_layers - prelude - middle - 1
       history_slots = cfg.num_decoder_layers + (repeats - 1) * middle
 
-      def make_layers(prefix, count, passes=1):
+      def make_layers(prefix, count, first_slot, passes=1):
         Layer = remat_layer((3, 4)) if passes > 1 else RematLayer
         return tuple(
             Layer(config=cfg, mesh=self.mesh, quant=self.quant, loom_cfg=lc, name=f"{prefix}_{i}",
-                  num_passes=passes, history_slots=history_slots)
+                  num_passes=passes,
+                  history_slots=tuple(first_slot + i + r * count for r in range(passes))
+                  if lc.loom_vector_mudd_per_pass else history_slots)
             for i in range(count)
         )
 
       # With an explicit tuple of earlier outputs, remat receives references to
       # those outputs instead of a dense history snapshot at every scan step.
-      self.prelude_layers = make_layers("prelude_layer", prelude)
-      self.middle_layers = make_layers("middle_layer", middle, repeats)
-      self.coda_layers = make_layers("coda_layer", coda)
+      self.prelude_layers = make_layers("prelude_layer", prelude, 1)
+      self.middle_layers = make_layers("middle_layer", middle, 1 + prelude, repeats)
+      self.coda_layers = make_layers("coda_layer", coda, 1 + prelude + repeats * middle)
       self.loop_boundaries = tuple(
           LoomLoopBoundary(cfg, lc, name=f"loop_boundary_{r}") for r in range(repeats - 1)
       ) if lc.loom_loop_boundary_gate else ()
       self.last_layer = RematLayer(
           config=cfg, mesh=self.mesh, quant=self.quant, loom_cfg=lc, name="last_layer",
-          write_M=False, is_last_layer=True, history_slots=history_slots,
+          write_M=False, is_last_layer=True,
+          history_slots=(history_slots,) if lc.loom_vector_mudd_per_pass else history_slots,
       )
     elif cfg.scan_layers and cfg.num_decoder_layers > 1:
       if lc.loom_loop_repeats == 1:
@@ -1682,7 +1708,8 @@ class LoomDecoder(nn.Module):
 
     del model_mode
     bcast = (decoder_segment_ids, decoder_positions, deterministic)
-    static_pass = self.loom_cfg.loom_loop_rotate_ffn_x or self.loom_cfg.loom_loop_ffn_x_block_shifts
+    static_pass = (self.loom_cfg.loom_loop_rotate_ffn_x or self.loom_cfg.loom_loop_ffn_x_block_shifts
+                   or self.loom_cfg.loom_vector_mudd_per_pass)
     get_pass = LoomStaticPass if static_pass else int
     if self.loom_cfg.loom_dme_enabled:
       lc = self.loom_cfg

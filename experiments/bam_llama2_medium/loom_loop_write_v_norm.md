@@ -219,3 +219,25 @@ and us-east5-a backup.
 The 2026-12-22 launch used runtime `8b3cb41` on us-central1-a v5p-16.
 Both workers loaded the AOT train step and logged identical loss through
 step 18. Worker 0's median over steps 10–18 was 0.401 step/s.
+
+Training completed all 15,600 steps on 2026-12-22 at 23:11 UTC with no
+preemption. Verified the checkpoint commit marker, Orbax metadata, and
+data cursor at step 15,600, followed by TPU and queue release in both
+zones. The terminal checkpoint is
+`gs://newproject-1-llm_base_models_us-central1/log/LoomFormerMediumP5M8x3C5WriteVNormPlainLoopUntiedGates/checkpoints/15600`.
+
+At the last shared TensorBoard sample (15,590), trailing 1,000-step
+training loss was 2.184309 for Untied Gates and 2.184357 for Plain Loop
+(−0.000048). At the last shared leading-forward-FLOPs budget
+(1.32395 × 10¹⁹, including the LM head), loss was 2.184631 vs. 2.190367
+(−0.005736), averaged over 1,000 Plain Loop-equivalent updates. At that
+budget the arms have about 15,591 and 15,458 updates, respectively. The
+equal-compute gain is an endpoint comparison of training loss in the
+combined narrower-FFN and untied-gate configuration.
+
+After step 14,000 the sampled raw gradient norm medians were 0.2123 and
+0.2093 (Untied Gates and Plain Loop), and maxima were 0.2642 and 0.2485.
+Both former Original Loop spike windows stayed below 0.274 in sampled
+raw gradient norm for both arms. No nonfinite values were observed in
+the recorded gradient samples. The comparisons and plots are in
+`training_reports/loomformer_write_v_norm_plain_loop_untied_gates_20261222`.

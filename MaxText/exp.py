@@ -24453,7 +24453,7 @@ class LoomFormerMediumP5M8x3C5WriteVNormPlainLoop(LoomFormerMediumP5M8x3C5WriteV
 
 class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopUntiedGates(LoomFormerMediumP5M8x3C5WriteVNormPlainLoop):
     """Untie the projection kernels of the Loom memory gates across middle passes."""
-    # code_commit: 8b3cb41; UC1a v5p-16, startup median 0.401 step/s.
+    # code_commit: 8b3cb41; UC1a v5p-16; completed 15,600 steps without preemption.
     model_name = 'LoomFormerMediumP5M8x3C5WriteVNormPlainLoopUntiedGates'
     loom_loop_untie_gate_kernels = True
     # Repay 3,686,400 gate parameters, keeping the Plain Loop's parameter budget exact.

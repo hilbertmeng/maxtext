@@ -24004,6 +24004,13 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearGELUWriteNorm(LoomFormerMediu
     compare_runs = ['LoomFormerMediumRoPEOverwriteSerialFFNM', 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearGELU']
 
 
+class LoomFormerMediumRoPEOverwriteSerialFFNMDeltaContent(LoomFormerMediumRoPEOverwriteSerialFFNM):
+    # ledger only: codex/loom-serial-width, /home/xd/.codex/worktrees/loom-serial-width/maxtext.
+    model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMDeltaContent'
+    loom_ffn_m_delta_content = True
+    compare_runs = ['LoomFormerMediumRoPEOverwriteSerialFFNM']
+
+
 class LoomFormerMediumRoPEOverwriteEmbedNorm(LoomFormerMediumRoPEOverwrite):
     # ledger only: codex/loom-gc-ffnm, /home/xd/.codex/worktrees/loom-gc-ffnm/maxtext.
     # code_commit: 5c04204; UE5a xd-v5p-16-gcpg-1221-maxtext, steps 20-99 mean .72630 step/s.

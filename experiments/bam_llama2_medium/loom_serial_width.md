@@ -63,3 +63,8 @@ Splash. No TPU kernel internals change. Repayment: 18×16×75×32 = 691,200,
 equal to 3×1200×(17×11+5). Widths 2499/1128/3899. Pre-run prediction
 -.003 against serial H, .65 steps/s. Native and interpreted fused full-model
 gradients and the parent regression passed. See ctxtest.log.
+
+Reporting groups: loom-serial-width-1222 combines the seven FFN variants
+and DeltaContent. ContextLocalO uses its own loom-context-o-1222 group and
+clock because it changes attention read timing, not FFN_m. Both report every
+4,000 steps with no scheduled eliminations, against the serial H parent.

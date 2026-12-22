@@ -881,6 +881,7 @@ loom_loop_ffn_x_block_shifts: [] # Optional per-pass 128-channel rolls at the mi
 loom_loop_boundary_gate: False
 loom_loop_anchor_init: 0.15
 loom_loop_parcae: False # Parcae prelude norm, ZOH/Euler injection, and coda readout over (x, M).
+loom_loop_m_attnres: False # Route M between the prelude anchor and the last pass's writes.
 loom_loop_parcae_decay_init: 0.4472135954999579 # sqrt(1/5), matching Parcae ssm_decay init.
 loom_situ_beta1: 0.0
 loom_situ_beta2: 0.0

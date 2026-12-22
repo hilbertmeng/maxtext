@@ -24533,6 +24533,16 @@ class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopMuddPerPass(LoomFormerMediumP5M
                     'LoomFormerMediumP5M8x3C5WriteVNorm']
 
 
+class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopMuddPerPassMSlotAttnRes(
+    LoomFormerMediumP5M8x3C5WriteVNormPlainLoopMuddPerPass):
+    """Route per-slot M at pass transitions and the coda entrance."""
+    model_name = 'LoomFormerMediumP5M8x3C5WriteVNormPlainLoopMuddPerPassMSlotAttnRes'
+    loom_loop_m_attnres = True
+    # Three 2 * 32 * 75 boundaries add 14,400 params at fixed FFN widths.
+    compare_runs = ['LoomFormerMediumP5M8x3C5WriteVNormPlainLoopMuddPerPass',
+                    *LoomFormerMediumP5M8x3C5WriteVNormPlainLoopMuddPerPass.compare_runs]
+
+
 class LoomFormerMediumDME16G6(LoomFormerMedium):
     """Segment ROM:6 x [50432,16,75], independent q/k/v/o ports, shared xr.
 

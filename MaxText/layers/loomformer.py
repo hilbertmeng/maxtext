@@ -111,6 +111,7 @@ class LoomConfig:
   loom_loop_boundary_gate: bool = False
   loom_loop_anchor_init: float = 0.15
   loom_loop_parcae: bool = False
+  loom_loop_m_attnres: bool = False
   loom_loop_parcae_decay_init: float = math.sqrt(0.2)
   loom_situ_beta1: float = 0.0
   loom_situ_beta2: float = 0.0
@@ -229,6 +230,13 @@ class LoomConfig:
         raise ValueError("Loom Parcae requires multiple loop passes")
       if self.loom_loop_boundary_gate or self.loom_vector_mudd:
         raise ValueError("Loom Parcae is incompatible with loop boundary gates and vector MUDD")
+    if type(self.loom_loop_m_attnres) is not bool:
+      raise ValueError("loom_loop_m_attnres must be bool")
+    if self.loom_loop_m_attnres:
+      if self.loom_loop_repeats <= 1:
+        raise ValueError("Loom matrix AttnRes requires multiple loop passes")
+      if self.loom_loop_boundary_gate or self.loom_loop_parcae:
+        raise ValueError("Loom matrix AttnRes is incompatible with other loop boundaries")
     if self.loom_loop_repeats > 1:
       if self.loom_backbone != "llama" or not scan_layers:
         raise ValueError("Repeated Loom layers require the Llama backbone and scan_layers=True")
@@ -1458,6 +1466,36 @@ class LoomLoopBoundary(nn.Module):
     return x_mix.reshape(x.shape) + e_loop.astype(x.dtype), M_mix.reshape(M.shape)
 
 
+class LoomMSlotAttnRes(nn.Module):
+  """Attend per matrix slot to the prelude anchor and the previous pass's writes."""
+
+  config: Any
+  loom_cfg: LoomConfig
+
+  @nn.compact
+  def __call__(self, M_pre, dM_loop):
+    cfg = self.config
+    slot_shape = (self.loom_cfg.loom_d_k, cfg.head_dim)
+    matrix_shape = (*M_pre.shape[:2], *slot_shape)
+    sources = tuple(value.reshape(matrix_shape).astype(jnp.float32) for value in (M_pre, dM_loop))
+    query = self.param(
+        "query", nn.with_logical_partitioning(nn.initializers.zeros, ("kv", None)),
+        slot_shape, cfg.weight_dtype,
+    ).astype(jnp.float32)
+    key_scale = self.param(
+        "key_scale", nn.with_logical_partitioning(nn.initializers.ones, ("kv", None)),
+        slot_shape, cfg.weight_dtype,
+    ).astype(jnp.float32)
+    # Only the keys are normalized. Mix the original values at their native scale.
+    scores = [jnp.einsum("btkd,kd->btk", rms_norm_unit(value, 1e-6) * key_scale, query) for value in sources]
+    weights = jax.nn.softmax(jnp.stack(scores, axis=-1), axis=-1)
+    mixed = weights[..., 0, None] * sources[0] + weights[..., 1, None] * sources[1]
+    mixed = mixed.astype(M_pre.dtype).reshape(M_pre.shape)
+    if M_pre.ndim == 3:
+      mixed = nn.with_logical_constraint(mixed, ("activation_batch", "activation_norm_length", None))
+    return mixed
+
+
 class LoomParcaeLoop(nn.Module):
   """Normalize the prelude anchors, inject them each pass, and read out both streams."""
 
@@ -1557,6 +1595,11 @@ class LoomDecoder(nn.Module):
 
     self.emb_dropout = nn.Dropout(rate=cfg.dropout_rate, broadcast_dims=(-2,))
     self.embed_write = LoomEmbedWrite(config=cfg, loom_cfg=lc, name="embed_write")
+    if lc.loom_loop_m_attnres:
+      self.m_loop_boundaries = tuple(
+          LoomMSlotAttnRes(cfg, lc, name=f"m_loop_res_{r}") for r in range(lc.loom_loop_repeats - 1)
+      )
+      self.m_coda_boundary = LoomMSlotAttnRes(cfg, lc, name="m_coda_res")
 
     policy = models_lib.get_remat_policy(cfg)
 
@@ -1684,6 +1727,16 @@ class LoomDecoder(nn.Module):
         hidden_states, deterministic=deterministic, mtp_layer=mtp_layer
     )
 
+  def _run_m_attnres_loop(self, carry, run_pass):
+    M_pre = M_in = carry[1]
+    for pass_idx, boundary in enumerate((*self.m_loop_boundaries, self.m_coda_boundary)):
+      carry = run_pass(carry, pass_idx)
+      M_out = carry[1]
+      delta = (M_out.astype(jnp.float32) - M_in.astype(jnp.float32)).astype(M_out.dtype)
+      M_in = boundary(M_pre, delta)
+      carry = (carry[0], M_in, *carry[2:])
+    return carry
+
   def __call__(
       self,
       decoder_input_tokens: Array,
@@ -1761,13 +1814,21 @@ class LoomDecoder(nn.Module):
       carry = (x, M, (x,))
       for layer in self.prelude_layers:
         carry, _ = layer(carry, *bcast)
-      anchor = carry[:2]
-      for pass_idx in range(self.loom_cfg.loom_loop_repeats):
-        if pass_idx and self.loop_boundaries:
-          x, M = self.loop_boundaries[pass_idx - 1](carry[:2], anchor)
-          carry = (x, M, carry[2][:-1] + (x,))
+
+      def run_pass(carry, pass_idx):
         for layer in self.middle_layers:
           carry, _ = layer(carry, *bcast, get_pass(pass_idx))
+        return carry
+
+      if self.loom_cfg.loom_loop_m_attnres:
+        carry = self._run_m_attnres_loop(carry, run_pass)
+      else:
+        anchor = carry[:2]
+        for pass_idx in range(self.loom_cfg.loom_loop_repeats):
+          if pass_idx and self.loop_boundaries:
+            x, M = self.loop_boundaries[pass_idx - 1](carry[:2], anchor)
+            carry = (x, M, carry[2][:-1] + (x,))
+          carry = run_pass(carry, pass_idx)
       for layer in self.coda_layers:
         carry, _ = layer(carry, *bcast)
       carry, _ = self.last_layer(carry, *bcast)
@@ -1783,6 +1844,10 @@ class LoomDecoder(nn.Module):
             carry = self.parcae_loop.inject(carry, prepared)
             carry, _ = self.middle_layers(carry, *bcast, get_pass(pass_idx))
           carry = self.parcae_loop.readout(carry)
+        elif self.loom_cfg.loom_loop_m_attnres:
+          carry = self._run_m_attnres_loop(
+              carry, lambda c, p: self.middle_layers(c, *bcast, get_pass(p))[0],
+          )
         else:
           anchor = carry
           for pass_idx in range(self.loom_cfg.loom_loop_repeats):

@@ -17,7 +17,7 @@ import jax.numpy as jnp
 import numpy as np
 
 from loomformer_merge_test import _init_cfg, _make_model_and_mesh
-from layers import linears, loomformer as lf, loom_pallas as lp
+from layers import linears, loomformer as lf, loom_pallas as lp, residual_connections
 import max_utils
 import maxtext_utils
 import train
@@ -29,6 +29,7 @@ PARCAE_EXP = "LoomFormerMediumP5M8x3C5WriteVNormParcae"
 A2_EXP = "LoomFormerMediumP5M8x3C5WriteVNormA2"
 MUDD_EXP = "LoomFormerMediumP5M8x3C5WriteVNormMudd"
 PER_PASS_MUDD_EXP = "LoomFormerMediumP5M8x3C5WriteVNormPlainLoopMuddPerPass"
+M_SLOT_ATTNRES_EXP = PER_PASS_MUDD_EXP + "MSlotAttnRes"
 ROTATE_EXP = "LoomFormerMediumP5M8x3C5WriteVNormFFNRotate"
 SWAP_EXP = "LoomFormerMediumP5M8x3C5WriteVNormFFNSwapPass2"
 SMALL_LOOP = [
@@ -544,6 +545,109 @@ class LoomLoopTest(unittest.TestCase):
 
   def test_mudd_per_pass_fused_forward_and_gradients(self):
     self.check_fused_adapter([f"exp_name={PER_PASS_MUDD_EXP}", *SMALL_LOOP[1:]], "full", None)
+
+  def test_m_slot_attnres_matches_native_attention_and_flat_carry(self):
+    cfg = SimpleNamespace(head_dim=3, weight_dtype=jnp.float32, attnres_norm_epsilon=1e-6)
+    module = lf.LoomMSlotAttnRes(cfg, replace(lf.LoomConfig(), loom_d_k=2))
+    values = jnp.array([[[[1.0, -2.0, 3.0], [7.0, -3.0, 4.0]],
+                         [[2.0, 1.0, -1.0], [0.0, 0.0, 0.0]]]], dtype=jnp.bfloat16)
+    delta = jnp.flip(values, axis=-1) * 4
+    params = module.init(jax.random.PRNGKey(0), values, delta)["params"]
+    np.testing.assert_array_equal(
+        module.apply({"params": params}, values, delta),
+        ((values.astype(jnp.float32) + delta.astype(jnp.float32)) * 0.5).astype(values.dtype),
+    )
+    query = jnp.array([[0.7, 0.2, -0.3], [0.1, -0.4, 0.2]])
+    scale = jnp.array([[1.1, 1.0, 1.1], [0.9, 1.2, 1.0]])
+    params = {"query": params["query"].replace_boxed(query), "key_scale": params["key_scale"].replace_boxed(scale)}
+    reference = residual_connections.FullAttentionResidual(cfg)
+    expected = jnp.stack([
+        reference.apply({"params": {"query": query[k], "key_scale": scale[k]}},
+                        (values[..., k, :], delta[..., k, :]))
+        for k in range(2)
+    ], axis=-2)
+    actual = module.apply({"params": params}, values, delta)
+    flat = module.apply({"params": params}, values.reshape(1, 2, 6), delta.reshape(1, 2, 6))
+    np.testing.assert_array_equal(actual, expected)
+    np.testing.assert_array_equal(flat.reshape(values.shape), actual)
+
+  def test_m_slot_attnres_budget_and_weight_decay(self):
+    cfg = _init_cfg(self.tmp, [
+        f"exp_name={M_SLOT_ATTNRES_EXP}", "per_device_batch_size=1",
+        "max_target_length=128", "loom_pallas=False",
+    ])
+    model, mesh = _make_model_and_mesh(cfg)
+    args = model_args(make_batch())
+    with mesh, nn_partitioning.axis_rules(cfg.logical_axis_rules):
+      shapes = jax.eval_shape(
+          lambda key: model.init({"params": key}, *args, enable_dropout=False), jax.random.PRNGKey(0),
+      )
+    params = max_utils.unbox_logicallypartioned(shapes["params"])
+    self.assertEqual(sum(leaf.size for leaf in jax.tree.leaves(params)), 432_009_294)
+    wd = train.get_wd_tree(cfg, params)["decoder"]
+    for name in ("m_loop_res_0", "m_loop_res_1", "m_coda_res"):
+      route = shapes["params"]["decoder"][name]
+      self.assertEqual(set(route), {"query", "key_scale"})
+      for leaf in route.values():
+        self.assertEqual(leaf.value.shape, (32, 75))
+        self.assertEqual(leaf.names, ("kv", None))
+      self.assertEqual(wd[name]["query"], cfg.adam_weight_decay)
+      self.assertEqual(wd[name]["key_scale"], 0.0)
+
+  def test_m_slot_attnres_carries_only_latest_delta_and_preserves_vector_history(self):
+    cfg = _init_cfg(self.tmp, [f"exp_name={M_SLOT_ATTNRES_EXP}", *SMALL_LOOP[1:],
+                              "loom_pallas=False", "remat_policy=none", "loom_flat_m_carry=True"])
+    model, mesh = _make_model_and_mesh(cfg)
+    layers, boundaries = [], []
+
+    def record(next_fun, args, kwargs, context):
+      result = next_fun(*args, **kwargs)
+      if context.method_name == "__call__":
+        if isinstance(context.module, lf.LoomDecoderLayer):
+          layers.append((args[0], result[0]))
+        elif isinstance(context.module, lf.LoomMSlotAttnRes):
+          boundaries.append((context.module.name, args, result))
+      return result
+
+    with mesh, nn_partitioning.axis_rules(cfg.logical_axis_rules), nn.intercept_methods(record):
+      model.init({"params": jax.random.PRNGKey(0)}, *model_args(make_batch()), enable_dropout=False)
+    self.assertEqual([name for name, _, _ in boundaries], ["m_loop_res_0", "m_loop_res_1", "m_coda_res"])
+    anchor = layers[0][1][1]
+    self.assertIs(layers[1][0][1], anchor)
+    for p, (_, (source, delta), mixed) in enumerate(boundaries):
+      entry = layers[1 + 2 * p][0]
+      exit_carry = layers[2 + 2 * p][1]
+      following = layers[3 + 2 * p][0]
+      self.assertIs(source, anchor)
+      np.testing.assert_array_equal(delta, exit_carry[1] - entry[1])
+      np.testing.assert_array_equal(following[1], mixed)
+      self.assertIs(following[0], exit_carry[0])
+      self.assertIs(following[2], exit_carry[2])
+
+  def test_m_slot_attnres_scanned_plain_loop(self):
+    opts = [*SMALL_LOOP, "loom_loop_boundary_gate=False", "loom_loop_m_attnres=True",
+            "loom_pallas=False", "remat_policy=full"]
+    cfg = _init_cfg(self.tmp, opts)
+    model, mesh = _make_model_and_mesh(cfg)
+    flat, _ = _make_model_and_mesh(_init_cfg(self.tmp, opts + ["loom_flat_m_carry=True"]))
+    args = model_args(make_batch())
+
+    def loss(mod, params):
+      xent, _, _ = mod.apply({"params": params}, *args, enable_dropout=False)
+      return jnp.mean(xent)
+
+    with mesh, nn_partitioning.axis_rules(cfg.logical_axis_rules):
+      params = model.init({"params": jax.random.PRNGKey(0)}, *args, enable_dropout=False)["params"]
+      expected, grads = jax.jit(jax.value_and_grad(lambda p: loss(model, p)))(params)
+      actual = jax.jit(lambda p: loss(flat, p))(params)
+    np.testing.assert_array_equal(actual, expected)
+    for name in ("m_loop_res_0", "m_loop_res_1", "m_coda_res"):
+      query_grad = np.asarray(nn.meta.unbox(grads["decoder"][name]["query"]))
+      self.assertTrue(np.isfinite(query_grad).all())
+      self.assertTrue(np.any(query_grad != 0))
+
+  def test_m_slot_attnres_per_pass_mudd_fused(self):
+    self.check_fused_adapter([f"exp_name={M_SLOT_ATTNRES_EXP}", *SMALL_LOOP[1:]], "full", None)
 
   def check_fused_adapter(self, overrides, remat, ffn_divisor):
     cfg = _init_cfg(self.tmp, overrides + ["loom_pallas=False", f"remat_policy={remat}"])

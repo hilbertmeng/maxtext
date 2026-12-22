@@ -65,10 +65,19 @@ class RoPEOverwriteTest(unittest.TestCase):
     self._check_gradients(cases)
 
   def test_serial_ffn_m(self):
-    exp = 'LoomFormerMediumRoPEOverwriteSerialFFNM'
+    self._check_serial('LoomFormerMediumRoPEOverwriteSerialFFNM')
+
+  def test_serial_ffn_m_linear(self):
+    self._check_serial('LoomFormerMediumRoPEOverwriteSerialFFNMLinear')
+
+  def _check_serial(self, exp):
     with tempfile.TemporaryDirectory() as tmp:
       (Path(tmp) / "loom_merge_test").mkdir()
       cfg = _init_cfg(tmp, [f'exp_name={exp}', 'per_device_batch_size=1', 'max_target_length=128'])
+      linear = exp.endswith("Linear")
+      self.assertEqual(cfg.loom_ffn_m_type, "linear" if linear else "swiglu")
+      self.assertEqual(cfg.mlp_dim, 3238 if linear else 2510)
+      self.assertEqual(cfg.loom_last_ffn_x_dim, 3904)
       self.assertTrue(cfg.loom_serial_ffn_m and cfg.rope_overwrite and cfg.loom_pallas and cfg.loom_splash)
       model, mesh = _make_model_and_mesh(cfg)
       tok = jnp.ones((1, 128), jnp.int32)
@@ -77,6 +86,12 @@ class RoPEOverwriteTest(unittest.TestCase):
             tok, tok.astype(jnp.float32), tok, enable_dropout=False), jax.random.PRNGKey(0))
       params = max_utils.unbox_logicallypartioned(tree['params'])
       self.assertEqual(sum(np.prod(x.shape) for x in jax.tree.leaves(params)), 432112228 + 17 * 1200)
+      if linear:
+        kernels = [v.shape for path, v in jax.tree.leaves_with_path(params)
+                   if any(getattr(key, "key", None) == "ffn_m" for key in path)]
+        shape = [cfg.emb_dim, cfg.emb_dim]
+        shape.insert(cfg.param_scan_axis, cfg.num_decoder_layers - 1)
+        self.assertEqual(kernels, [tuple(shape)])
     self._check_gradients([(exp, [])])
 
   def _check_gradients(self, cases):

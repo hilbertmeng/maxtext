@@ -23939,7 +23939,7 @@ class LoomFormerMediumRoPEOverwriteSerialFFNM(LoomFormerMediumRoPEOverwrite):
 
 
 class LoomFormerMediumRoPEOverwriteSerialFFNMLinear(LoomFormerMediumRoPEOverwriteSerialFFNM):
-    # ledger only: codex/loom-serial-width, /home/xd/.codex/worktrees/loom-serial-width/maxtext.
+    """Serial H with a bias-free linear FFN_m and the savings returned to FFN_x."""
     # code_commit: 3f4085c; UC1a xd-v5p-16-swlinear-1222-maxtext, steps 20-99 mean 0.71775 step/s.
     # Completed 13,500. Early lead persisted, final five -.001813 / 1.01034x vs serial H, P2.
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinear'

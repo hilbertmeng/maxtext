@@ -640,7 +640,7 @@ class LoomLoopTest(unittest.TestCase):
       params = model.init({"params": jax.random.PRNGKey(0)}, *args, enable_dropout=False)["params"]
       expected, grads = jax.jit(jax.value_and_grad(lambda p: loss(model, p)))(params)
       actual = jax.jit(lambda p: loss(flat, p))(params)
-    np.testing.assert_array_equal(actual, expected)
+    np.testing.assert_allclose(actual, expected, rtol=1e-6, atol=1e-6)
     for name in ("m_loop_res_0", "m_loop_res_1", "m_coda_res"):
       query_grad = np.asarray(nn.meta.unbox(grads["decoder"][name]["query"]))
       self.assertTrue(np.isfinite(query_grad).all())

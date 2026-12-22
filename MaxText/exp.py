@@ -11074,6 +11074,27 @@ class MHAMediumPropSplashFP32CETruePile(MHAMediumPropHeadGateTruePile):
     compare_runs = ['BamMHAMediumPropC256TruePile']
 
 
+class LlamaMediumPropTruePile2X(MHAMediumPropSplashFP32CETruePile):
+    """Full-attention Llama MediumProp matched to LoomFormerMedium2X tokens."""
+    model_name = 'LlamaMediumPropTruePile2X'
+    steps = 27000
+    learning_rate_schedule_steps = 27000
+    eval_interval = 0
+    compare_runs = ['LoomFormerMedium2X', 'BamMHAMediumPropC256TruePile']
+
+
+class LlamaMediumPropP5M8x3C5GatedLoop(LlamaMediumPropTruePile2X):
+    """Llama with 8 shared middle layers and two learned vector anchor gates."""
+    model_name = 'LlamaMediumPropP5M8x3C5GatedLoop'
+    llama_loop_repeats = 3
+    llama_loop_prelude = 5
+    llama_loop_middle = 8
+    steps = 15600
+    learning_rate_schedule_steps = 15600
+    compare_runs = ['LlamaMediumPropTruePile2X', 'LoomFormerMediumP5M8x3C5WriteVNorm',
+                    'LoomFormerMediumP5M8x3C5WriteVNormPlainLoop']
+
+
 class MuddLlama2MediumPropTruePile(Mudd, BamMHAMediumPropC256TruePile):
     """MediumProp TruePile4096 Mudd, matched RoPE74/C256 MHA backbone."""
     # Ledger only: codex/mudd-xlprop-truepile, /data0/xd/mudd-xlprop-truepile.
@@ -24450,6 +24471,18 @@ class LoomFormerMediumP5M8x3C5WriteVNormPlainLoop(LoomFormerMediumP5M8x3C5WriteV
     # Keep the FFN widths fixed. Removing the two boundaries leaves 431,995,364 parameters.
     compare_runs = ['LoomFormerMediumP5M8x3C5WriteVNorm', 'LoomFormerMediumP5M8x3C5WriteVNormParcae',
                     'LoomFormerMediumP5M8x3C5WriteVNormMudd', 'LoomFormerMediumP5M8x3C5']
+
+
+class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopUnshared(LoomFormerMediumP5M8x3C5WriteVNormPlainLoop):
+    """Materialize the Plain Loop's 34 layer applications with independent weights."""
+    model_name = 'LoomFormerMediumP5M8x3C5WriteVNormPlainLoopUnshared'
+    base_num_decoder_layers = 34
+    loom_loop_repeats = 1
+    loom_loop_prelude = 0
+    loom_loop_middle = 0
+    loom_loop_untie_read = False
+    loom_loop_untie_write = False
+    compare_runs = ['LoomFormerMediumP5M8x3C5WriteVNormPlainLoop', 'LoomFormerMedium2X']
 
 
 class LoomFormerMediumP5M8x3C5WriteVNormParcae(LoomFormerMediumP5M8x3C5WriteVNorm):

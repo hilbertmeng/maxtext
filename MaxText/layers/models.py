@@ -532,6 +532,33 @@ class EmbeddingBamWrite(nn.Module):
     return original
 
 
+class LlamaLoopBoundary(nn.Module):
+  """Mix the current vector and the prelude anchor with a per-head gate."""
+
+  config: Config
+
+  @nn.compact
+  def __call__(self, x, anchor):
+    from layers.loomformer import dense_proj, logit, rms_norm_unit
+
+    cfg = self.config
+    zeros = nn.initializers.zeros
+    heads = cfg.num_query_heads
+    normalized = rms_norm_unit(x, cfg.normalization_layer_epsilon)
+    logits = dense_proj(heads, zeros, ("embed", "q_heads"), cfg, name="gate_x")(normalized)
+    gate_bias = self.param(
+        "b_x_bias", nn.with_logical_partitioning(nn.initializers.constant(logit(0.15)), ("q_heads",)),
+        (heads,), cfg.weight_dtype,
+    )
+    loop_bias = self.param(
+        "e_loop_bias", nn.with_logical_partitioning(zeros, ("embed",)), (cfg.emb_dim,), cfg.weight_dtype,
+    )
+    gate = jax.nn.sigmoid(logits.astype(jnp.float32) + gate_bias.astype(jnp.float32)).astype(x.dtype)[..., None]
+    head_shape = x.shape[:2] + (heads, cfg.head_dim)
+    mixed = gate * anchor.reshape(head_shape) + (1 - gate) * x.reshape(head_shape)
+    return mixed.reshape(x.shape) + loop_bias.astype(x.dtype)
+
+
 class Decoder(nn.Module):
   """A stack of decoder layers as a part of an encoder-decoder architecture."""
 
@@ -812,7 +839,30 @@ class Decoder(nn.Module):
       max_logging.log(f'Outside layers use remat', debug=cfg.debug)
       RemattedBlockLayers = self.set_remat_policy(self.decoder_layer, get_remat_policy(cfg)) 
 
-    if cfg.residual_connection != 'none':
+    if cfg.llama_loop_repeats != 1:
+      repeats, prelude, middle = cfg.llama_loop_repeats, cfg.llama_loop_prelude, cfg.llama_loop_middle
+      coda = cfg.num_decoder_layers - prelude - middle
+      if any(type(v) is not int or v < 1 for v in (repeats, prelude, middle, coda)) or repeats < 2:
+        raise ValueError("Llama loop requires at least two passes and nonempty prelude, middle and coda")
+      if (cfg.decoder_block != 'fusion' or not cfg.scan_layers or cfg.partial_scan_layers
+          or cfg.using_pipeline_parallelism or cfg.bam_enabled or cfg.dense_conn
+          or cfg.residual_connection != 'none' or cfg.mtp_num_layers or deep_embeddings is not None
+          or cfg.use_compressed_vocab or cfg.engram_sizes_layers or cfg.me_nums is not None
+          or cfg.sliding_window_size not in (None, cfg.max_target_length)):
+        raise ValueError("Llama loop requires plain scanned Fusion layers with global attention")
+      layer = RemattedBlockLayers[1]
+      prefix = self.scan_decoder_layers(cfg, layer, prelude, "prelude_layers", mesh, all_global_attention=True)
+      shared = self.scan_decoder_layers(cfg, layer, middle, "middle_layers", mesh, all_global_attention=True)
+      suffix = self.scan_decoder_layers(cfg, layer, coda, "coda_layers", mesh, all_global_attention=True)
+      args = (decoder_segment_ids, decoder_positions, decoder_input_tokens, None, deterministic, model_mode, eos_sum)
+      y, _ = prefix(y, *args)
+      anchor = y
+      for pass_idx in range(repeats):
+        if pass_idx:
+          y = LlamaLoopBoundary(cfg, name=f"loop_boundary_{pass_idx - 1}")(y, anchor)
+        y, _ = shared(y, *args)
+      y, _ = suffix(y, *args)
+    elif cfg.residual_connection != 'none':
       from layers.residual_connections import ResidualDecoderStack
       y = ResidualDecoderStack(cfg, mesh, self.quant, name='residual_stack')(
           y, decoder_segment_ids, decoder_positions, decoder_input_tokens, deterministic, model_mode)

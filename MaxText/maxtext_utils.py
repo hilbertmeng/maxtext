@@ -251,11 +251,19 @@ def calculate_tflops_training_per_device(config, log=True):
     attention_tflops = attention_flops * config.num_decoder_layers * 3 / 10**12
   else:
     # multiply by 3 for both feed forward and back propagation flops
+    physical_layers = config.num_decoder_layers
+    loop_repeats = getattr(config, "llama_loop_repeats", 1)
+    logical_layers = physical_layers
+    boundary_flops = 0
+    if loop_repeats > 1:
+      logical_layers += (loop_repeats - 1) * config.llama_loop_middle
+      boundary_flops = (2 * config.per_device_batch_size * config.max_target_length
+                        * config.emb_dim * config.num_query_heads * (loop_repeats - 1))
     learnable_weight_tflops = (
-        ((total_ffn_flops + qkv_flops + projection_flops) * config.num_decoder_layers + embedding_flops) * 3 / 10**12
+        ((total_ffn_flops + qkv_flops + projection_flops) * logical_layers + embedding_flops + boundary_flops) * 3 / 10**12
     )
     # megatron tflops calculation does not account for causality in attention
-    attention_tflops = attention_flops * config.num_decoder_layers * 3 / 10**12
+    attention_tflops = attention_flops * logical_layers * 3 / 10**12
 
   learnable_weight_tflops = learnable_weight_tflops * config.gradient_accumulation_steps
   attention_tflops = attention_tflops * config.gradient_accumulation_steps

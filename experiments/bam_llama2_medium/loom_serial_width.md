@@ -68,3 +68,11 @@ Reporting groups: loom-serial-width-1222 combines the seven FFN variants
 and DeltaContent. ContextLocalO uses its own loom-context-o-1222 group and
 clock because it changes attention read timing, not FFN_m. Both report every
 4,000 steps with no scheduled eliminations, against the serial H parent.
+
+DeltaContent was paused at committed checkpoint 3833. Its v5p-16 was
+transferred on UC1a to LoomFormerMediumRoPEOverwriteSerialFFNMDeltaContentNoInputNorm
+(f64803b, new 13,500-step plan from scratch). Input to the memory content
+FFN is df_x without RMSNorm. The address and write gate still use ln_m(x_out).
+The comparison with normalized DeltaContent ends at 3.6k. Serial H supplies
+the complete comparison. The prior was -.008 vs normalized DeltaContent on
+the shared prefix and +.012 vs serial H at the end.

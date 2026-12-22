@@ -23941,6 +23941,7 @@ class LoomFormerMediumRoPEOverwriteSerialFFNM(LoomFormerMediumRoPEOverwrite):
 class LoomFormerMediumRoPEOverwriteSerialFFNMLinear(LoomFormerMediumRoPEOverwriteSerialFFNM):
     # ledger only: codex/loom-serial-width, /home/xd/.codex/worktrees/loom-serial-width/maxtext.
     # code_commit: 3f4085c; UC1a xd-v5p-16-swlinear-1222-maxtext, steps 20-99 mean 0.71775 step/s.
+    # Completed 13,500. Early lead persisted, final five -.001813 / 1.01034x vs serial H, P2.
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinear'
     loom_ffn_m_type = 'linear'
     base_mlp_dim = 3238
@@ -23962,6 +23963,7 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearGELU(LoomFormerMediumRoPEOver
 class LoomFormerMediumRoPEOverwriteSerialFFNMRatio3to1(LoomFormerMediumRoPEOverwriteSerialFFNM):
     # ledger only: codex/loom-serial-width, /home/xd/.codex/worktrees/loom-serial-width/maxtext.
     # code_commit: 3f4085c; UC1a xd-v5p-16-swr3-1222-maxtext, steps 20-99 mean 0.71479 step/s.
+    # Completed 13,500. Early small lead faded to parity, final five -.000158 / 1.00091x vs H, P4.
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMRatio3to1'
     loom_ffn_m_type = 'swiglu'
     base_mlp_dim = 2824
@@ -23994,6 +23996,7 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMGELU(LoomFormerMediumRoPEOverwriteS
 class LoomFormerMediumRoPEOverwriteSerialFFNMLinearWriteNorm(LoomFormerMediumRoPEOverwriteSerialFFNMLinear):
     # ledger only: codex/loom-serial-width, /home/xd/.codex/worktrees/loom-serial-width/maxtext.
     # code_commit: ec213d6; UC1a xd-v5p-16-swln-1222-maxtext, steps 20-99 mean 0.71337 step/s.
+    # Completed 13,500. Recovered to parity with serial H (+.000041 / .99978x), +.001854 vs linear, P2.
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearWriteNorm'
     loom_ffn_m_write_content_norm = True
     compare_runs = ['LoomFormerMediumRoPEOverwriteSerialFFNM', 'LoomFormerMediumRoPEOverwriteSerialFFNMLinear']

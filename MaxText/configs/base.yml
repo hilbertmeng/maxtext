@@ -795,6 +795,7 @@ rope_overwrite: False # Loom: replace trailing M-read Q/K coordinates with stand
 loom_ffn_m_type: swiglu # swiglu, gelu (two projections), linear or linear_gelu (one projection)
 loom_ffn_m_delta_content: False # Only FFN_m content sees normalized FFN_x delta
 loom_context_local_o: False # Condition local O address on per-head context
+loom_ffn_m_raw_delta: False # Skip RMSNorm only for the delta content input
 loom_serial_ffn_m: False # Feed memory FFN and write controls from the post-vector-FFN residual.
 loom_mha_head_gate: False # Token-dependent sigmoid gate on context attention output, before adding localO.
 loom_dme_enabled: False # Segment-specific read-only matrix token embeddings, separate from M.

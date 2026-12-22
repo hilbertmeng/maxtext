@@ -56,6 +56,7 @@ class LoomConfig:
   loom_context_local_o: bool = False
   loom_serial_ffn_m: bool = False
   loom_ffn_m_delta_content: bool = False
+  loom_ffn_m_raw_delta: bool = False
   loom_ffn_m_type: str = "swiglu"
   loom_mha_head_gate: bool = False
   loom_dme_enabled: bool = False
@@ -136,6 +137,8 @@ class LoomConfig:
       raise ValueError(f"rope_overwrite must be bool, got {self.rope_overwrite!r}")
     if self.loom_context_local_o and (self.loom_backbone != "llama" or self.loom_dme_enabled or self.loom_attention != "splash"):
       raise ValueError("Context-conditioned O supports plain LoomFormer attention only")
+    if self.loom_ffn_m_raw_delta and not self.loom_ffn_m_delta_content:
+      raise ValueError("Raw delta requires delta content")
     if self.loom_ffn_m_delta_content and not self.loom_serial_ffn_m:
       raise ValueError("Delta content requires serial FFN_m")
     if self.loom_ffn_m_type not in ("swiglu", "gelu", "linear", "linear_gelu"):
@@ -1144,7 +1147,9 @@ class LoomDecoderLayer(nn.Module):
       hm = nn.with_logical_constraint(
           self.ln_m(x_out), ("activation_batch", "activation_norm_length", "activation_embed")
       ) if lc.loom_serial_ffn_m else h2
-      content_input = self.ln_m(df_x) if lc.loom_ffn_m_delta_content else hm
+      content_input = hm
+      if lc.loom_ffn_m_delta_content:
+        content_input = df_x if lc.loom_ffn_m_raw_delta else self.ln_m(df_x)
       n, d = cfg.num_query_heads, cfg.head_dim
       write_eps = float(lc.loom_write_eps if lc.loom_write_eps is not None else cfg.normalization_layer_epsilon)
       if lc.loom_ffn_m_type in ("linear", "linear_gelu"):

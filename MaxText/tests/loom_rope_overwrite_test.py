@@ -83,12 +83,16 @@ class RoPEOverwriteTest(unittest.TestCase):
   def test_serial_context_local_o(self):
     self._check_serial('LoomFormerMediumRoPEOverwriteSerialFFNMContextLocalO')
 
+  def test_serial_raw_delta(self):
+    self._check_serial('LoomFormerMediumRoPEOverwriteSerialFFNMDeltaContentNoInputNorm')
+
   def _check_serial(self, exp):
     with tempfile.TemporaryDirectory() as tmp:
       (Path(tmp) / "loom_merge_test").mkdir()
       cfg = _init_cfg(tmp, [f'exp_name={exp}', 'per_device_batch_size=1', 'max_target_length=128'])
       self.assertEqual(cfg.loom_context_local_o, exp.endswith('ContextLocalO'))
-      self.assertEqual(cfg.loom_ffn_m_delta_content, exp.endswith('DeltaContent'))
+      self.assertEqual(cfg.loom_ffn_m_delta_content, 'DeltaContent' in exp)
+      self.assertEqual(cfg.loom_ffn_m_raw_delta, exp.endswith('NoInputNorm'))
       self.assertEqual(cfg.loom_ffn_m_write_content_norm, exp.endswith('WriteNorm'))
       self.assertEqual(cfg.loom_embed_write_divisor, 0.0016052833)
       self.assertTrue(cfg.loom_serial_ffn_m and cfg.rope_overwrite and cfg.loom_pallas and cfg.loom_splash)

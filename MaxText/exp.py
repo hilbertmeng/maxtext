@@ -23978,6 +23978,18 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMGELU(LoomFormerMediumRoPEOverwriteS
     compare_runs = ['LoomFormerMediumRoPEOverwriteSerialFFNM']
 
 
+class LoomFormerMediumRoPEOverwriteSerialFFNMLinearWriteNorm(LoomFormerMediumRoPEOverwriteSerialFFNMLinear):
+    model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearWriteNorm'
+    loom_ffn_m_write_content_norm = True
+    compare_runs = ['LoomFormerMediumRoPEOverwriteSerialFFNM', 'LoomFormerMediumRoPEOverwriteSerialFFNMLinear']
+
+
+class LoomFormerMediumRoPEOverwriteSerialFFNMLinearGELUWriteNorm(LoomFormerMediumRoPEOverwriteSerialFFNMLinearGELU):
+    model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearGELUWriteNorm'
+    loom_ffn_m_write_content_norm = True
+    compare_runs = ['LoomFormerMediumRoPEOverwriteSerialFFNM', 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearGELU']
+
+
 class LoomFormerMediumRoPEOverwriteEmbedNorm(LoomFormerMediumRoPEOverwrite):
     # ledger only: codex/loom-gc-ffnm, /home/xd/.codex/worktrees/loom-gc-ffnm/maxtext.
     # code_commit: 5c04204; UE5a xd-v5p-16-gcpg-1221-maxtext, steps 20-99 mean .72630 step/s.

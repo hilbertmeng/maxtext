@@ -828,6 +828,7 @@ loom_m_shift_init: 0.5
 loom_read_key_scale: 0.1
 loom_read_key_eps: 1.0e-4
 loom_write_eps: null
+loom_ffn_m_write_content_norm: False # Parameter-free per-head RMSNorm on FFN_m content
 loom_embed_write_divisor: null
 loom_qk_scale_dim: 'head_dim' # 'head_dim' | 'qk_dim'
 loom_clone_vo_init: True

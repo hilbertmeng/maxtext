@@ -24464,6 +24464,7 @@ class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopUntiedGates(LoomFormerMediumP5M
 
 class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopSharedRankUp(LoomFormerMediumP5M8x3C5WriteVNormPlainLoop):
     """Share the large rank-up kernels and let all middle gate projections vary by pass."""
+    # code_commit: 0f4c282 (v5p-16 UC1a, about 0.400 steps/s at steps 23–26).
     model_name = 'LoomFormerMediumP5M8x3C5WriteVNormPlainLoopSharedRankUp'
     loom_loop_untie_gate_kernels = True
     loom_loop_share_rank_up_kernels = True

@@ -11108,6 +11108,9 @@ class LlamaMediumProp34LTruePile(LlamaMediumPropTruePile2X):
 class LlamaMediumPropP5M8x3C5Parcae(LlamaMediumPropP5M8x3C5GatedLoop):
     """Match the gated loop's depth and replace its boundaries with Parcae dynamics."""
     # code_commit: c91ceac7; v5p-16 us-east5-a, 0.435 steps/s at step 7.
+    # Completed 15,600 in UC1a after three preemptions. Final paired training loss
+    # gaps at equal steps: -0.00708 vs Gated, +0.01676 vs 34L, -0.04615 vs Llama 2X.
+    # Equal forward FLOP window gaps: +0.01081, +0.03372 and +0.02924 respectively.
     model_name = 'LlamaMediumPropP5M8x3C5Parcae'
     llama_loop_parcae = True
     # Repay the net 2,842,768 new parameters in the 18 physical SwiGLU blocks.

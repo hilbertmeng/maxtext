@@ -24453,6 +24453,7 @@ class LoomFormerMediumP5M8x3C5WriteVNormPlainLoop(LoomFormerMediumP5M8x3C5WriteV
 
 class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopHybridKV128(LoomFormerMediumP5M8x3C5WriteVNormPlainLoop):
     """Read first-pass KV alongside 128 strictly causal tokens of current-pass KV."""
+    # code_commit: 9d64d5d; UC1a v5p-16, startup median 0.358 step/s.
     model_name = 'LoomFormerMediumP5M8x3C5WriteVNormPlainLoopHybridKV128'
     loom_loop_kv_local_window = 128
     compare_runs = ['LoomFormerMediumP5M8x3C5WriteVNormPlainLoop']

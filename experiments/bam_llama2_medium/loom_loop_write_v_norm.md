@@ -213,3 +213,12 @@ the spot TPU `xd-v5p-16-loom-medium-hybrid-kv128-1223-maxtext` with
 us-central1-a primary and us-east5-a backup. The previous matching
 16-chip slice ran the entire per-pass gate experiment there without
 preemption.
+
+Both workers loaded the sealed `9d64d5d` AOT executable and reported
+identical finite loss through step 20. Worker 0's median speed for steps
+12–20 was 0.358 step/s, about 10% below the historical Plain Loop.
+At length 4,096, the nominal leading forward count is 1,643,294,672
+FLOPs/token (+0.59%). The hybrid mask schedules up to seven additional
+1,024 × 1,024 local KV tiles alongside ten global tiles per hybrid call.
+The tile count is a plausible source of the throughput penalty and is
+separate from nominal unmasked-pair FLOPs.

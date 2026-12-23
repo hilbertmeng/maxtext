@@ -14,6 +14,8 @@ from flax.linen import partitioning as nn_partitioning
 from flax.traverse_util import flatten_dict
 import jax
 import jax.numpy as jnp
+from jax.experimental.pallas.ops.tpu.splash_attention import splash_attention_kernel
+from jax.experimental.pallas.ops.tpu.splash_attention import splash_attention_mask
 import numpy as np
 
 from loomformer_merge_test import _init_cfg, _make_model_and_mesh
@@ -30,6 +32,8 @@ A2_EXP = "LoomFormerMediumP5M8x3C5WriteVNormA2"
 MUDD_EXP = "LoomFormerMediumP5M8x3C5WriteVNormMudd"
 ROTATE_EXP = "LoomFormerMediumP5M8x3C5WriteVNormFFNRotate"
 SWAP_EXP = "LoomFormerMediumP5M8x3C5WriteVNormFFNSwapPass2"
+PLAIN_EXP = "LoomFormerMediumP5M8x3C5WriteVNormPlainLoop"
+HYBRID_EXP = PLAIN_EXP + "HybridKV128"
 SMALL_LOOP = [
     f"exp_name={LOOP_EXP}",
     "base_emb_dim=128", "base_num_query_heads=4", "base_num_kv_heads=4", "head_dim=32",
@@ -68,6 +72,82 @@ class LoomLoopTest(unittest.TestCase):
     self.addCleanup(tmp.cleanup)
     self.tmp = tmp.name
     (Path(self.tmp) / "loom_merge_test").mkdir()
+
+  def test_hybrid_splash_joint_forward_and_backward(self):
+    t, heads, d = 256, 2, 128
+    mask = lp.hybrid_kv_splash_mask(t, 128)
+    self.assertTrue(mask[129:130, t + 1:t + 2].item())
+    self.assertFalse(mask[129:130, t:t + 1].item())
+    self.assertFalse(mask[129:130, t + 129:t + 130].item())
+    self.assertTrue(mask[129:130, :1].item())
+    block_sizes = splash_attention_kernel.BlockSizes(
+        block_q=128, block_kv=128, block_kv_compute=128,
+        block_q_dkv=128, block_kv_dkv=128, block_kv_dkv_compute=128, use_fused_bwd_kernel=True,
+    )
+    kernel = lp.make_strict_causal_splash(splash_attention_kernel.make_splash_mha(
+        splash_attention_mask.MultiHeadMask((mask,) * heads),
+        block_sizes=block_sizes, head_shards=1, q_seq_shards=1, interpret=True,
+    ))
+    segments = jnp.repeat(jnp.array([1, 2]), jnp.array([183, 73]), total_repeat_length=t)
+    packed_segments = splash_attention_kernel.SegmentIds(segments, jnp.tile(segments, 2))
+    keys = jax.random.split(jax.random.PRNGKey(8), 3)
+    q = jax.random.normal(keys[0], (heads, t, d)) / math.sqrt(d)
+    k = jax.random.normal(keys[1], (heads, 2 * t, d))
+    v = jax.random.normal(keys[2], (heads, 2 * t, d))
+
+    def reference(q, k, v):
+      q, k, v = (jnp.swapaxes(x, 0, 1)[None] for x in (q, k, v))
+      out = lf.hybrid_kv_attention_reference(q, k, v, segments[None], 128)
+      return jnp.swapaxes(out[0], 0, 1)
+
+    def objective(fn, q, k, v):
+      out = fn(q, k, v)
+      return jnp.sum(out ** 2), out
+
+    (loss, out), grads = jax.jit(jax.value_and_grad(
+        lambda q, k, v: objective(lambda *a: kernel(*a, segment_ids=packed_segments), q, k, v),
+        argnums=(0, 1, 2), has_aux=True,
+    ))(q, k, v)
+    (expected_loss, expected), expected_grads = jax.jit(jax.value_and_grad(
+        lambda q, k, v: objective(reference, q, k, v), argnums=(0, 1, 2), has_aux=True,
+    ))(q, k, v)
+    np.testing.assert_allclose(out, expected, atol=3e-5, rtol=3e-5)
+    np.testing.assert_allclose(loss, expected_loss, rtol=1e-5)
+    self.assertTrue(np.all(np.asarray(out[:, [0, 183], :]) == 0))
+    for actual, expected_grad in zip(grads, expected_grads):
+      np.testing.assert_allclose(actual, expected_grad, atol=3e-4, rtol=3e-4)
+    for grad in grads[1:]:
+      for branch in (grad[:, :t], grad[:, t:]):
+        self.assertGreater(float(jnp.linalg.norm(branch)), 0)
+
+  def test_hybrid_tree_and_training(self):
+    formal_shapes = []
+    for exp in (PLAIN_EXP, HYBRID_EXP):
+      cfg = _init_cfg(self.tmp, [f"exp_name={exp}", "per_device_batch_size=1", "max_target_length=128",
+                                "loom_pallas=False"])
+      model, mesh = _make_model_and_mesh(cfg)
+      with mesh, nn_partitioning.axis_rules(cfg.logical_axis_rules):
+        shapes = jax.eval_shape(
+            lambda key: model.init({"params": key}, *model_args(make_batch()), enable_dropout=False),
+            jax.random.PRNGKey(0),
+        )
+      formal_shapes.append({key: (leaf.shape, leaf.dtype) for key, leaf in
+                            flatten_dict(max_utils.unbox_logicallypartioned(shapes["params"])).items()})
+    self.assertEqual(formal_shapes[0], formal_shapes[1])
+    self.assertEqual(sum(math.prod(shape) for shape, _ in formal_shapes[1].values()), 431_995_364)
+
+    cfg = _init_cfg(self.tmp, SMALL_LOOP + ["loom_pallas=False", "loom_loop_boundary_gate=False",
+                                           "loom_loop_kv_local_window=128", "remat_policy=full"])
+    init_rng, _, _, mesh, model, _, tx = train.setup_mesh_and_model(cfg)
+    state, _, _, _ = max_utils.setup_training_state(model, None, tx, cfg, init_rng, mesh, None)
+    batch = make_batch()
+    step = jax.jit(lambda st, key: train.train_step(model, cfg, None, st, batch, key))
+    with mesh, nn_partitioning.axis_rules(cfg.logical_axis_rules):
+      for seed in (99, 100):
+        state, metrics = step(state, jax.random.PRNGKey(seed))
+        for key in ("learning/loss", "learning/raw_grad_norm", "learning/param_norm"):
+          self.assertTrue(np.isfinite(float(metrics["scalar"][key])))
+    self.assertEqual(int(state.step), 2)
 
   def test_formal_parameter_budget_and_weight_decay(self):
     for exp, total in (("LoomFormerMedium2X", 432_112_228), (LOOP_EXP, 432_113_060),

@@ -8,7 +8,7 @@ and port normalization/gating (forward and backward). MWrite similarly fuses por
 normalization/gating and the n-head outer-product sum onto the MXU.
 """
 import dataclasses
-from functools import partial
+from functools import lru_cache, partial
 import math
 
 import jax
@@ -16,6 +16,7 @@ from jax.ad_checkpoint import checkpoint_name
 from jax.experimental import pallas as pl
 from jax.experimental.pallas import tpu as pltpu
 import jax.numpy as jnp
+import numpy as np
 
 F32 = jnp.float32
 
@@ -1221,7 +1222,17 @@ write = write_tm
 # High-Level TPU Splash & Fused-Projection Adapters for `LoomMHA` / `LoomPythiaMHA`
 # ==============================================================================
 
-def strict_causal_splash(query, key, value, segment_ids, cfg, lc, mesh, window=None, seq_minor=False):
+@lru_cache(maxsize=4)
+def hybrid_kv_splash_mask(length, local_window):
+  """Host mask for [first-pass history | current-pass history] KV."""
+  from jax.experimental.pallas.ops.tpu.splash_attention import splash_attention_mask
+
+  distance = np.arange(length)[:, None] - np.arange(length)
+  past = distance > 0
+  return splash_attention_mask.NumpyMask(np.concatenate((past, past & (distance <= local_window)), axis=1))
+
+
+def strict_causal_splash(query, key, value, segment_ids, cfg, lc, mesh, window=None, seq_minor=False, hybrid_window=0):
   """Strictly causal (`s < t`) TPU Splash Attention wrapper."""
   from flax import linen as nn
   from jax.experimental.pallas.ops.tpu.splash_attention import splash_attention_kernel
@@ -1231,10 +1242,10 @@ def strict_causal_splash(query, key, value, segment_ids, cfg, lc, mesh, window=N
   t = q.shape[2]
   axis_names = nn.logical_to_mesh_axes(("activation_batch", "activation_heads", "activation_length", "activation_kv"))
   seg_names = nn.logical_to_mesh_axes(("activation_batch", "activation_length_no_heads"))
-  segments = (
-      None if segment_ids is None or lc.loom_splash_ignore_segments
-      else splash_attention_kernel.SegmentIds(segment_ids, segment_ids)
-  )
+  segments = None
+  if segment_ids is not None and not lc.loom_splash_ignore_segments:
+    kv_segments = jnp.concatenate((segment_ids, segment_ids), axis=1) if hybrid_window else segment_ids
+    segments = splash_attention_kernel.SegmentIds(segment_ids, kv_segments)
 
   def body(q, k, v, segments=None):
     fused = cfg.sa_use_fused_bwd_kernel
@@ -1252,9 +1263,12 @@ def strict_causal_splash(query, key, value, segment_ids, cfg, lc, mesh, window=N
         k_layout=splash_attention_kernel.QKVLayout["SEQ_MINOR" if seq_minor else cfg.sa_k_layout],
         v_layout=splash_attention_kernel.QKVLayout["SEQ_MINOR" if seq_minor else cfg.sa_v_layout],
     )
-    mask = splash_attention_mask.CausalMask(shape=(t, t), offset=-1)
-    if window is not None and window < t:
-      mask &= splash_attention_mask.LocalMask(shape=(t, t), window_size=(window - 1, 0), offset=0)
+    if hybrid_window:
+      mask = hybrid_kv_splash_mask(t, hybrid_window)
+    else:
+      mask = splash_attention_mask.CausalMask(shape=(t, t), offset=-1)
+      if window is not None and window < t:
+        mask &= splash_attention_mask.LocalMask(shape=(t, t), window_size=(window - 1, 0), offset=0)
     mask = splash_attention_mask.MultiHeadMask(masks=(mask,) * q.shape[1])
     res_name = lc.loom_splash_residual_name or None
     soft_cap = cfg.attn_logits_soft_cap if getattr(cfg, "attn_logits_soft_cap", 0.0) else None
@@ -1314,7 +1328,8 @@ def _fused_x_projections(x, params, paths, dtype, matmul_precision):
 
 
 def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
-                use_qk_norm: bool, logit_scale_dim: int, valid_shift_mask, pass_idx: int = 0):
+                use_qk_norm: bool, logit_scale_dim: int, valid_shift_mask, pass_idx: int = 0,
+                first_kv=None, return_kv=False):
   """Fused TPU Pallas execution path for `LoomMHA` and `LoomPythiaMHA`."""
   from flax import linen as nn
   from layers.loomformer import mix_attention_outputs, select_pass
@@ -1473,18 +1488,23 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
     v = nn.with_logical_constraint(v, ("activation_kv_batch", "activation_length", "activation_kv_heads", "activation_kv_head_dim"))
 
   attend_kwargs = {"dc_args": dc_args} if use_dc else {}
-  context = mha.attend(q, k, v, segment_ids, window, seq_minor_default=False, **attend_kwargs)
+  if first_kv is None:
+    context = mha.attend(q, k, v, segment_ids, window, seq_minor_default=False, **attend_kwargs)
+  else:
+    context = mha.attend_hybrid(q, k, v, first_kv, segment_ids, seq_minor_default=False)
   gate_logits = raw[("W_head_gate",)] if fused and lc.loom_mha_head_gate else None
   o = mix_attention_outputs(mha, x, context, o_m, gate_logits=gate_logits)
   o = nn.with_logical_constraint(o, ("activation_batch", "activation_length", "activation_heads", "activation_kv"))
   dx = mha.W_o(o)
 
-  if not mha.write_M:
-    return dx, M_pass, None
-  if fused:
+  factors = None
+  if mha.write_M and fused:
     xw = nn.gelu(raw[("W_w1",)])
     km_raw = mha.m_write.project(xw, pass_idx)
     wg_logits = raw[("m_write", "W_wg")] + mha.m_write.gate_bias(pass_idx)
-    return dx, M_pass, (o, wg_logits, km_raw)
-  xw = nn.gelu(mha.W_w1(x))
-  return dx, M_pass, mha.m_write.factors(o, x, xw, pass_idx)
+    factors = (o, wg_logits, km_raw)
+  elif mha.write_M:
+    xw = nn.gelu(mha.W_w1(x))
+    factors = mha.m_write.factors(o, x, xw, pass_idx)
+  result = (dx, M_pass, factors)
+  return result + ((k, v),) if return_kv else result

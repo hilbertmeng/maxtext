@@ -857,6 +857,7 @@ loom_init_std: 0.006
 loom_loop_repeats: 1
 loom_loop_prelude: 0
 loom_loop_middle: 0
+loom_loop_kv_local_window: 0 # Positive: later passes attend to first-pass KV and this many local history tokens.
 loom_loop_untie_read: False
 loom_loop_untie_write: False
 loom_loop_rotate_ffn_x: False # Rotate the existing vector FFN kernels across three middle passes.

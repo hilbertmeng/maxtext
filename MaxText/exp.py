@@ -24451,6 +24451,13 @@ class LoomFormerMediumP5M8x3C5WriteVNormPlainLoop(LoomFormerMediumP5M8x3C5WriteV
                     'LoomFormerMediumP5M8x3C5WriteVNormMudd', 'LoomFormerMediumP5M8x3C5']
 
 
+class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopHybridKV128(LoomFormerMediumP5M8x3C5WriteVNormPlainLoop):
+    """Read first-pass KV alongside 128 strictly causal tokens of current-pass KV."""
+    model_name = 'LoomFormerMediumP5M8x3C5WriteVNormPlainLoopHybridKV128'
+    loom_loop_kv_local_window = 128
+    compare_runs = ['LoomFormerMediumP5M8x3C5WriteVNormPlainLoop']
+
+
 class LoomFormerMediumP5M8x3C5WriteVNormParcae(LoomFormerMediumP5M8x3C5WriteVNorm):
     """Replace loop boundary gates with Parcae prelude norm, ZOH/Euler injection, and coda readout."""
     # code_commit: 62aba3c; v5p-16 UE5a, 0.400 step/s at step 19.

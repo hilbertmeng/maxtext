@@ -183,3 +183,33 @@ Step 0 loss was 10.852958 on both workers. At step 19, throughput was
 0.391 step/s and loss was 10.043921. WriteVNorm previously sustained about
 0.396 step/s. This measures startup throughput. A paired device-profile
 measurement remains open.
+## Plain Loop with first-pass KV and 128-token local history
+
+`LoomFormerMediumP5M8x3C5WriteVNormPlainLoopHybridKV128` derives from the
+trained Plain Loop runtime `a9a909f`. It retains the same 431,995,364
+parameters, three passes, TruePile4096 data, batch of 524,288 tokens, and
+15,600-step LR schedule. Passes two and three each read first-pass KV from
+the corresponding physical layer and their own KV at distances 1–128.
+Both banks include matching positions when available. One rectangular
+Splash mask applies the joint softmax and preserves packing boundaries.
+The first-pass KV stays in the training graph and receives gradients
+from both later passes.
+
+The hypothesis is that shared history stabilizes the long-context
+representation while the local KV preserves recent refinement. Expect a
+late trailing loss gap of +0.002 versus Plain Loop (plausible −0.008 to
++0.012) and 0.37 step/s versus about 0.40. The first pass's extra live KV
+and local Splash tiles can increase training memory and step time despite
+the same parameter budget. Compare raw gradient norms and matched-step
+loss before comparing at matched cumulative forward FLOPs.
+
+The isolated runtime worktree is
+`.auto-agent/worktrees/loom-plain-hybrid-kv128-1223`, branch
+`mqy/loom-plain-hybrid-kv128-1223`. The audit against
+`origin/refactor-bam` (`54f890f4`) found no applicable fixes to training,
+checkpointing, the TensorBoard writer, the optimizer, or AOT. The
+remaining base.yml and pyconfig.py differences are model options. Launch
+the spot TPU `xd-v5p-16-loom-medium-hybrid-kv128-1223-maxtext` with
+us-central1-a primary and us-east5-a backup. The previous matching
+16-chip slice ran the entire per-pass gate experiment there without
+preemption.

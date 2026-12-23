@@ -83,6 +83,7 @@ class LoomConfig:
   loom_loop_repeats: int = 1
   loom_loop_prelude: int = 0
   loom_loop_middle: int = 0
+  loom_loop_kv_local_window: int = 0
   loom_loop_untie_read: bool = False
   loom_loop_untie_write: bool = False
   loom_loop_rotate_ffn_x: bool = False
@@ -188,6 +189,12 @@ class LoomConfig:
           and self.loom_loop_prelude + self.loom_loop_middle >= num_decoder_layers
       ):
         raise ValueError("The Loom loop requires a nonempty middle and room for the last layer")
+    local_window = self.loom_loop_kv_local_window
+    if type(local_window) is not int or local_window < 0:
+      raise ValueError("loom_loop_kv_local_window must be a nonnegative integer")
+    if local_window and (self.loom_loop_repeats < 2 or self.loom_attention != "splash"
+                         or self.loom_loop_parcae or self.loom_vector_mudd):
+      raise ValueError("Loom hybrid KV requires a scanned loop with Splash attention")
 
 
 # ==============================================================================
@@ -382,11 +389,37 @@ def strict_causal_attention(query: Array, key: Array, value: Array, segment_ids,
   return jnp.concatenate(outs, axis=1)
 
 
+def hybrid_kv_attention_reference(query, key, value, segment_ids, local_window, soft_cap=0.0):
+  """Joint strictly causal attention over concatenated global and local KV."""
+  t = query.shape[1]
+  kv_positions = jnp.tile(jnp.arange(t), 2)
+  kv_segments = jnp.concatenate((segment_ids, segment_ids), axis=1) if segment_ids is not None else None
+  outs = []
+  for start in range(0, t, 256):
+    end = min(start + 256, t)
+    distance = jnp.arange(start, end)[:, None] - kv_positions
+    valid = (distance > 0) & ((jnp.arange(2 * t) < t) | (distance <= local_window))
+    valid = valid[None, None, :, :]
+    if kv_segments is not None:
+      valid &= segment_ids[:, None, start:end, None] == kv_segments[:, None, None, :]
+    logits = jnp.einsum("bqnh,bsnh->bnqs", query[:, start:end], key,
+                        preferred_element_type=jnp.float32)
+    if soft_cap:
+      logits = soft_cap * jnp.tanh(logits / soft_cap)
+    probs = jax.nn.softmax(jnp.where(valid, logits, NEG_INF), axis=-1)
+    probs = jnp.where(valid, probs, 0)
+    outs.append(jnp.einsum("bnqs,bsnd->bqnd", probs.astype(value.dtype), value))
+  return jnp.concatenate(outs, axis=1)
+
+
 def scan_loom_layers(parent_module: nn.Module, cfg: Any, layer_cls: Any, length: int,
                      name: str, mesh: Any, quant: Any, loom_cfg: LoomConfig, num_passes: int = 1):
   """Scan `length` homogeneous dual-stream `(x, M)` Loom layers using MaxText's `param_scan_axis`."""
   initializing = parent_module.is_mutable_collection("params")
   params_spec = cfg.param_scan_axis if initializing else ScanIn(cfg.param_scan_axis)
+  in_axes = (nn.broadcast,) * (4 if num_passes > 1 else 3)
+  if num_passes > 1 and loom_cfg.loom_loop_kv_local_window:
+    in_axes += (0,)  # Each physical layer consumes its own first-pass KV.
   scan_fn = nn.scan(
       layer_cls,
       variable_axes={
@@ -400,7 +433,7 @@ def scan_loom_layers(parent_module: nn.Module, cfg: Any, layer_cls: Any, length:
           "params": True,
           "dropout": cfg.enable_dropout,
       },
-      in_axes=(nn.broadcast,) * (4 if num_passes > 1 else 3),
+      in_axes=in_axes,
       length=length,
       unroll=int(getattr(cfg, "scan_layers_unroll", 1)),
       metadata_params={nn.PARTITION_NAME: "layers"},
@@ -741,7 +774,24 @@ class LoomMHA(nn.Module):
         residual_checkpoint_name=res_name,
     )
 
-  def __call__(self, x: Array, positions: Array, segment_ids, M_in: Array, window: int, pass_idx: int = 0):
+  def attend_hybrid(self, q, k, v, first_kv, segment_ids, seq_minor_default):
+    cfg, lc = self.config, self.loom_cfg
+    t = q.shape[1]
+    key = jnp.concatenate((first_kv[0], k), axis=1)
+    value = jnp.concatenate((first_kv[1], v), axis=1)
+    if lc.loom_splash_ignore_segments:
+      segment_ids = None
+    if lc.loom_splash and t % 128 == 0 and is_tpu_target(cfg, self.mesh):
+      seq_minor = seq_minor_default if lc.loom_splash_seq_minor is None else bool(lc.loom_splash_seq_minor)
+      return loom_pallas.strict_causal_splash(
+          q, key, value, segment_ids, cfg, lc, self.mesh, seq_minor=seq_minor,
+          hybrid_window=lc.loom_loop_kv_local_window,
+      )
+    return hybrid_kv_attention_reference(q, key, value, segment_ids, lc.loom_loop_kv_local_window,
+                                         getattr(cfg, "attn_logits_soft_cap", 0.0))
+
+  def __call__(self, x: Array, positions: Array, segment_ids, M_in: Array, window: int,
+               pass_idx: int = 0, first_kv=None):
     cfg, lc = self.config, self.loom_cfg
     d = cfg.head_dim
     use_dc = lc.loom_attention != "splash"
@@ -753,6 +803,7 @@ class LoomMHA(nn.Module):
       return loom_pallas.mha_forward(
           self, x, positions, segment_ids, M_in, window,
           use_qk_norm=fuse_qknorm, logit_scale_dim=d, valid_shift_mask=valid, pass_idx=pass_idx,
+          first_kv=first_kv, return_kv=True,
       )
 
     # 1. Vertical reads from shifted & normalized matrix memory M (Paper Eqs. 5, 7)
@@ -791,15 +842,18 @@ class LoomMHA(nn.Module):
     # 3. Strictly causal horizontal attention + local bypass o_m, then write back to M (Paper Eq. 8)
     dc_args = self.compute_dc_args(x, xr) if use_dc else None
     q_scaled = q / jnp.sqrt(jnp.asarray(d, cfg.dtype))
-    context = self.attend(q_scaled, k, v, segment_ids, window, seq_minor_default=True, dc_args=dc_args)
+    if first_kv is None:
+      context = self.attend(q_scaled, k, v, segment_ids, window, seq_minor_default=True, dc_args=dc_args)
+    else:
+      context = self.attend_hybrid(q_scaled, k, v, first_kv, segment_ids, seq_minor_default=True)
     o = mix_attention_outputs(self, x, context, o_m)                          # btnd
     o = nn.with_logical_constraint(o, ("activation_batch", "activation_length", "activation_heads", "activation_kv"))
     dx = self.W_o(o)                                                          # btnd,(nd)D->btD
 
     if not self.write_M:
-      return dx, M_in, None
+      return dx, M_in, None, (k, v)
     xw = nn.gelu(self.W_w1(x))                                                # btD,Dm->btm
-    return dx, M_in, self.m_write.factors(o, x, xw, pass_idx)
+    return dx, M_in, self.m_write.factors(o, x, xw, pass_idx), (k, v)
 
 
 class LoomVectorMudd(nn.Module):
@@ -991,7 +1045,7 @@ class LoomDecoderLayer(nn.Module):
       self.vector_mudd = LoomVectorMudd(cfg, self.mesh, self.quant, self.history_slots, name="vector_mudd")
 
   def __call__(self, carry, decoder_segment_ids, decoder_positions,
-               deterministic: bool = False, pass_idx: int | LoomStaticPass = 0):
+               deterministic: bool = False, pass_idx: int | LoomStaticPass = 0, first_kv=None):
     cfg, lc = self.config, self.loom_cfg
     if isinstance(pass_idx, LoomStaticPass):
       pass_idx = pass_idx.index
@@ -1008,7 +1062,9 @@ class LoomDecoderLayer(nn.Module):
     x_attn, x_base = self.vector_mudd(x, carry[2]) if self.history_slots else (x, x)
     h1 = self.ln_1(x_attn, pass_idx) if self.untie_norms else self.ln_1(x_attn)
     h1 = nn.with_logical_constraint(h1, ("activation_batch", "activation_norm_length", "activation_embed"))
-    dx, M, attn_write = self.loom_mha(h1, decoder_positions, decoder_segment_ids, M, cfg.max_target_length, pass_idx)
+    dx, M, attn_write, kv = self.loom_mha(
+        h1, decoder_positions, decoder_segment_ids, M, cfg.max_target_length, pass_idx, first_kv,
+    )
     x_mid = x_base + nn.with_logical_constraint(dx, ("activation_batch", "activation_norm_length", "activation_embed"))
 
     # 2. Dual-branch FFN (`ffn_x` -> vector stream `x`; `ffn_m` -> matrix stream `M`, Paper Eq. 9)
@@ -1055,7 +1111,8 @@ class LoomDecoderLayer(nn.Module):
       )
     if self.history_slots:
       return (x_out, M, carry[2] + (x_out,)), None
-    return (x_out, M), None
+    save_kv = self.num_passes > 1 and lc.loom_loop_kv_local_window and first_kv is None
+    return (x_out, M), kv if save_kv else None
 
 
 class LoomLoopBoundary(nn.Module):
@@ -1332,6 +1389,13 @@ class LoomDecoder(nn.Module):
             carry = self.parcae_loop.inject(carry, prepared)
             carry, _ = self.middle_layers(carry, *bcast, get_pass(pass_idx))
           carry = self.parcae_loop.readout(carry)
+        elif self.loom_cfg.loom_loop_kv_local_window:
+          anchor = carry
+          carry, first_kv = self.middle_layers(carry, *bcast, get_pass(0), None)
+          for pass_idx in range(1, self.loom_cfg.loom_loop_repeats):
+            if self.loop_boundaries:
+              carry = self.loop_boundaries[pass_idx - 1](carry, anchor)
+            carry, _ = self.middle_layers(carry, *bcast, get_pass(pass_idx), first_kv)
         else:
           anchor = carry
           for pass_idx in range(self.loom_cfg.loom_loop_repeats):

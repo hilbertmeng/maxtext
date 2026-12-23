@@ -551,6 +551,38 @@ class LoomLoopTest(unittest.TestCase):
   def test_mudd_per_pass_fused_forward_and_gradients(self):
     self.check_fused_adapter([f"exp_name={PER_PASS_MUDD_EXP}", *SMALL_LOOP[1:]], "full", None)
 
+  def test_serial_linear_pair(self):
+    for suffix, count in [("", 432_132_628), ("Mudd", 432_595_006)]:
+      exp = "LoomFormerMediumSerialLinearWriteVNorm" + suffix
+      cfg = _init_cfg(self.tmp, [f"exp_name={exp}", "per_device_batch_size=1", "max_target_length=128"])
+      self.assertEqual((cfg.num_decoder_layers, cfg.loom_loop_repeats, cfg.steps), (18, 1, 13500))
+      self.assertEqual((cfg.mlp_dim, cfg.loom_last_ffn_x_dim), (3238, 3904))
+      self.assertTrue(cfg.loom_serial_ffn_m and cfg.loom_serial_linear and cfg.loom_ffn_write_v_norm)
+      self.assertIsNone(cfg.loom_embed_write_divisor)
+      self.assertFalse(cfg.rope_overwrite)
+      model, mesh = _make_model_and_mesh(cfg)
+      with mesh, nn_partitioning.axis_rules(cfg.logical_axis_rules):
+        tree = jax.eval_shape(lambda k: model.init({"params": k}, *model_args(make_batch()),
+                                                   enable_dropout=False), jax.random.PRNGKey(0))
+      params = max_utils.unbox_logicallypartioned(tree["params"])
+      self.assertEqual(sum(p.size for p in jax.tree.leaves(params)), count)
+      decoder = params["decoder"]
+      self.assertNotIn("ffn_m", decoder["last_layer"])
+      if suffix:
+        for h, name in enumerate([f"coda_layer_{i}" for i in range(17)] + ["last_layer"], 1):
+          router = decoder[name]["vector_mudd"]["router"]
+          self.assertEqual(router["dynamic_dense_conn1"]["kernel"].shape, (1200, 2 * h))
+          if h < 18:
+            self.assertEqual(decoder[name]["ffn_m"]["kernel"].shape, (1200, 1200))
+      else:
+        self.assertEqual(decoder["layers"]["ffn_m"]["kernel"].size, 17 * 1200 ** 2)
+
+  def test_serial_linear_native_vs_fused(self):
+    self.check_fused_adapter(["exp_name=LoomFormerMediumSerialLinearWriteVNorm", *SMALL_UNSHARED_MUDD[1:]], "full", None)
+
+  def test_serial_linear_mudd_native_vs_fused(self):
+    self.check_fused_adapter(["exp_name=LoomFormerMediumSerialLinearWriteVNormMudd", *SMALL_UNSHARED_MUDD[1:]], "full", None)
+
   def test_unshared_mudd_exact_slots_and_budget(self):
     cfg = _init_cfg(self.tmp, [
         f"exp_name={UNSHARED_MUDD_EXP}", "per_device_batch_size=1", "max_target_length=128",

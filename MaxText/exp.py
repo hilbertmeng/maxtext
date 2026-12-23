@@ -24431,6 +24431,31 @@ class LoomFormerMedium(LoomArchitecture, SplashTunedBlocks1024, Llama2MediumProp
     compare_runs = ['BamMediumPropMShiftReadG050DedicatedMemoryMLPRatio2to1SeparateVOKeysLogitDiagNegativeQK75CommonReadScaleUnscaledMLPContentEmbeddingFixedReadScaleInitOneMPreNormQKScaleTruePile']
 
 
+class LoomFormerMediumSerialLinearWriteVNorm(LoomFormerMedium):
+    """Non-loop Medium. Linear memory values, address and gate all read ln_m(x_mid + df_x)."""
+    model_name = 'LoomFormerMediumSerialLinearWriteVNorm'
+    base_mlp_dim = 3238
+    loom_ffn_m_dim = 1200
+    loom_serial_ffn_m = True
+    loom_serial_linear = True
+    loom_embed_write_divisor = None
+    loom_ffn_write_v_norm = True
+    checkpoint_period = 200
+    tensorboard_gcs_rotate_period = 500
+    eval_interval = 0
+    compare_runs = ['LoomFormerMedium']
+
+
+class LoomFormerMediumSerialLinearWriteVNormMudd(LoomFormerMediumSerialLinearWriteVNorm):
+    """Measure incremental X history routing at unchanged FFN widths."""
+    model_name = 'LoomFormerMediumSerialLinearWriteVNormMudd'
+    loom_vector_mudd = True
+    loom_vector_mudd_per_pass = True
+    mudd_postnorm = True
+    dynamic_dense_hidden_round = False
+    compare_runs = ['LoomFormerMediumSerialLinearWriteVNorm', 'LoomFormerMedium']
+
+
 class LoomFormerMedium2X(LoomFormerMedium):
     """Fresh 27k-step clean Medium control with the full 27k LR schedule."""
     # code_commit: fc0a36f; v5p-16, UC1a primary / UE5a backup, startup .718 step/s.

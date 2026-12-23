@@ -24546,6 +24546,7 @@ class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopMuddPerPassMSlotAttnRes(
 class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopMuddPerPassMSlotDecayInject(
     LoomFormerMediumP5M8x3C5WriteVNormPlainLoopMuddPerPass):
     """Decay full M and inject the prelude M at each pass exit."""
+    # code_commit: 97c881b (v5p-16 UC1a, about 0.357 steps/s at steps 13–16).
     model_name = 'LoomFormerMediumP5M8x3C5WriteVNormPlainLoopMuddPerPassMSlotDecayInject'
     loom_loop_m_decay_inject = True
     # Three (1200 + 1) * 2 * 32 gates add 230,592 parameters.

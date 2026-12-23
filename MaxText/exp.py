@@ -24497,6 +24497,7 @@ class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopUnshared(LoomFormerMediumP5M8x3
 
 class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopUnsharedMudd(LoomFormerMediumP5M8x3C5WriteVNormPlainLoopUnshared):
     """Add exact-history vector MUDD to the 34 independently parameterized layers."""
+    # code_commit: f87388d (v5p-16 UC1a native JIT, 0.334 step/s over steps 14–19).
     model_name = 'LoomFormerMediumP5M8x3C5WriteVNormPlainLoopUnsharedMudd'
     loom_vector_mudd = True
     loom_vector_mudd_per_pass = True

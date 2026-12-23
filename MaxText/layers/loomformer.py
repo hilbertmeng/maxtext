@@ -59,6 +59,7 @@ class LoomConfig:
   loom_rope_dim: int = 18
   rope_overwrite: bool = False  # Replace trailing M-read Q/K coordinates instead of appending RoPE.
   loom_x_dynamic_rw: bool = False
+  loom_x_local_o: bool = False
   loom_serial_linear: bool = False
   loom_serial_ffn_m: bool = False
   loom_mha_head_gate: bool = False
@@ -160,6 +161,8 @@ class LoomConfig:
       raise ValueError(f"loom_rope_dim must be even, got {self.loom_rope_dim}")
     if not isinstance(self.rope_overwrite, bool):
       raise ValueError(f"rope_overwrite must be bool, got {self.rope_overwrite!r}")
+    if self.loom_x_local_o and not self.loom_x_dynamic_rw:
+      raise ValueError("X localO requires dynamic X routing")
     if self.loom_x_dynamic_rw and (self.loom_vector_mudd or self.loom_backbone != "llama"):
       raise ValueError("Dynamic X routing expects a single Llama Loom vector residual")
     if self.loom_serial_linear and not self.loom_serial_ffn_m:
@@ -1288,6 +1291,32 @@ class LoomXAddress(nn.Module):
     return x + (dq @ slots).reshape(x.shape), dk
 
 
+class LoomXLocalO(nn.Module):
+  """Read from pre-sublayer X, normalize each retrieved value, then scatter back to X."""
+
+  config: Any
+  loom_cfg: LoomConfig
+
+  @nn.compact
+  def __call__(self, x):
+    cfg, lc = self.config, self.loom_cfg
+    n, d = cfg.num_query_heads, cfg.head_dim
+    slots = x.reshape(*x.shape[:-1], n, d)
+    unit = rms_norm_unit(x, cfg.normalization_layer_epsilon).reshape(slots.shape)
+    read = self.param("read", nn.with_logical_partitioning(nn.initializers.normal(lc.loom_init_std), (None, None)),
+                      (d, n), cfg.weight_dtype)
+    # Pack one gate per retrieved value with the write address. At init only the write address learns.
+    write = self.param("write_gate", nn.with_logical_partitioning(nn.initializers.zeros, (None, None)),
+                       (d, n + 1), cfg.weight_dtype)
+    raw = unit @ jnp.concatenate((read, write), axis=-1).astype(unit.dtype)
+    r, k, gate = jnp.split(raw, (n, 2 * n), axis=-1)
+    r = rms_norm_unit(r, lc.loom_read_key_eps)
+    strength = lc.loom_read_key_scale * jax.nn.sigmoid(gate + logit(lc.loom_read_gate_init))
+    k = strength * rms_norm_unit(k, lc.loom_read_key_eps)
+    value = rms_norm_unit(r @ slots, cfg.normalization_layer_epsilon)
+    return (jnp.swapaxes(k, -2, -1) @ value).reshape(x.shape)
+
+
 def x_write_correction(dk, value):
   """Delta K transposed acts on the projected update, never on the residual."""
   v = value.reshape(*value.shape[:-1], dk.shape[-1], -1)
@@ -1314,6 +1343,9 @@ class LoomDecoderLayer(nn.Module):
     if lc.loom_x_dynamic_rw:
       self.x_address_attn = LoomXAddress(cfg, name="x_address_attn")
       self.x_address_ffn = LoomXAddress(cfg, name="x_address_ffn")
+    if lc.loom_x_local_o:
+      self.x_local_attn = LoomXLocalO(cfg, lc, name="x_local_attn")
+      self.x_local_ffn = LoomXLocalO(cfg, lc, name="x_local_ffn")
     self.untie_norms = self.num_passes > 1 and lc.loom_loop_untie_read
     self.ln_1 = (
         LoomPassRMSNorm(cfg, self.num_passes, name="ln_1") if self.untie_norms else rms_norm_layer(cfg, "ln_1")
@@ -1426,6 +1458,8 @@ class LoomDecoderLayer(nn.Module):
     # 2. Dual-branch FFN (`ffn_x` -> vector stream `x`; `ffn_m` -> matrix stream `M`, Paper Eq. 9)
     if lc.loom_x_dynamic_rw:
       x_mid = x_mid + x_write_correction(dk_attn, dx)
+      if lc.loom_x_local_o:
+        x_mid = x_mid + self.x_local_attn(x_base)
       x_ffn, dk_ffn = self.x_address_ffn(x_mid)
     else:
       x_ffn = x_mid
@@ -1444,6 +1478,8 @@ class LoomDecoderLayer(nn.Module):
     x_out = x_mid + df_x
     if lc.loom_x_dynamic_rw:
       x_out = x_out + x_write_correction(dk_ffn, df_x)
+      if lc.loom_x_local_o:
+        x_out = x_out + self.x_local_ffn(x_mid)
     if write_here:
       # All three memory write factors use the same normalized residual.
       hm = nn.with_logical_constraint(

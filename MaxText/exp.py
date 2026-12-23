@@ -24466,6 +24466,14 @@ class LoomFormerMediumSerialLinearWriteVNormE3(LoomFormerMediumSerialLinearWrite
     compare_runs = ['LoomFormerMediumSerialLinearWriteVNorm', 'LoomFormerMediumSerialLinearWriteVNormMudd']
 
 
+class LoomFormerMediumSerialLinearWriteVNormE4(LoomFormerMediumSerialLinearWriteVNormE3):
+    """E3 plus a local X read, value normalization and separate addressed write per sublayer."""
+    model_name = 'LoomFormerMediumSerialLinearWriteVNormE4'
+    loom_x_local_o = True
+    compare_runs = ['LoomFormerMediumSerialLinearWriteVNormE3', 'LoomFormerMediumSerialLinearWriteVNormMudd',
+                    'LoomFormerMediumSerialLinearWriteVNorm']
+
+
 class LoomFormerMedium2X(LoomFormerMedium):
     """Fresh 27k-step clean Medium control with the full 27k LR schedule."""
     # code_commit: fc0a36f; v5p-16, UC1a primary / UE5a backup, startup .718 step/s.

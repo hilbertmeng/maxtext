@@ -579,7 +579,58 @@ class LoomLoopTest(unittest.TestCase):
     out = x + v + lf.x_write_correction(dk, v)
     np.testing.assert_allclose(out.reshape(slots.shape), slots + (np.eye(3) + k.swapaxes(-1, -2)) @ values, atol=2e-6)
 
+  def test_e4_budget(self):
+    cfg = _init_cfg(self.tmp, ["exp_name=LoomFormerMediumSerialLinearWriteVNormE4",
+                               "per_device_batch_size=1", "max_target_length=128"])
+    self.assertTrue(cfg.loom_x_dynamic_rw and cfg.loom_x_local_o and cfg.loom_ffn_write_v_norm)
+    self.assertTrue(cfg.scan_layers and cfg.record_training_health_metrics and cfg.sa_use_fused_bwd_kernel)
+    self.assertFalse(cfg.record_internal_nn_metrics)
+    self.assertEqual((cfg.mlp_dim, cfg.loom_last_ffn_x_dim, cfg.tensorboard_gcs_rotate_period,
+                      cfg.checkpoint_period, cfg.learning_rate_schedule_steps), (3238, 3904, 500, 200, 13500))
+    model, mesh = _make_model_and_mesh(cfg)
+    with mesh, nn_partitioning.axis_rules(cfg.logical_axis_rules):
+      tree = jax.eval_shape(lambda k: model.init({"params": k}, *model_args(make_batch()),
+                                                 enable_dropout=False), jax.random.PRNGKey(0))
+    params = max_utils.unbox_logicallypartioned(tree["params"])
+    self.assertEqual(sum(p.size for p in jax.tree.leaves(params)), 432_219_028 + 36 * 75 * 33)
+
+  def test_e4_nonzero_reference(self):
+    cfg = SimpleNamespace(num_query_heads=3, head_dim=5, weight_dtype=jnp.float32, normalization_layer_epsilon=1e-6)
+    lc = lf.LoomConfig()
+    module = lf.LoomXLocalO(cfg, lc)
+    x = jax.random.normal(jax.random.PRNGKey(0), (2, 4, 15))
+    params = max_utils.unbox_logicallypartioned(module.init(jax.random.PRNGKey(1), x)["params"])
+    def run(p):
+      return module.apply({"params": p}, x)
+    def loss(p):
+      return jnp.sum(run(p) * x)
+    np.testing.assert_array_equal(run(params), 0)
+    grads = jax.grad(loss)(params)
+    np.testing.assert_array_equal(grads["read"], 0)
+    self.assertGreater(np.linalg.norm(grads["write_gate"][:, :-1]), 0)
+    updated = jax.tree.map(lambda w, g: w - 1e-4 * g, params, grads)
+    for g in jax.tree.leaves(jax.grad(loss)(updated)):
+      self.assertTrue(np.isfinite(g).all() and np.any(g != 0))
+    def norm(y, eps):
+      return y / np.sqrt(np.mean(y**2, axis=-1, keepdims=True) + eps)
+    slots = np.asarray(x).reshape(2, 4, 3, 5)
+    u = norm(np.asarray(x), 1e-6).reshape(slots.shape)
+    r = norm(u @ np.asarray(updated["read"]), 1e-4)
+    kg = u @ np.asarray(updated["write_gate"])
+    k = norm(kg[..., :-1], 1e-4) * (0.1 / (1 + 19 * np.exp(-kg[..., -1:])))
+    ref = k.swapaxes(-1, -2) @ norm(r @ slots, 1e-6)
+    np.testing.assert_allclose(run(updated), ref.reshape(x.shape), atol=1e-7, rtol=1e-5)
+
+  def test_e4_native_vs_fused(self):
+    self.check_fused_adapter(["exp_name=LoomFormerMediumSerialLinearWriteVNormE4", *SMALL_UNSHARED_MUDD[1:]], "full", None)
+
+  def test_e4_identity_and_learning(self):
+    self.check_x_identity("E3", "E4")
+
   def test_e3_identity_and_learning(self):
+    self.check_x_identity("", "E3")
+
+  def check_x_identity(self, parent, child):
     def run(suffix):
       cfg = _init_cfg(self.tmp, ["exp_name=LoomFormerMediumSerialLinearWriteVNorm" + suffix,
                                   *SMALL_UNSHARED_MUDD[1:], "loom_pallas=False"])
@@ -592,15 +643,24 @@ class LoomLoopTest(unittest.TestCase):
           return jnp.mean(xent), xent
         xent = loss(params)[1]
         leaves = flatten_dict(max_utils.unbox_logicallypartioned(params))
-        if not suffix:
+        if suffix == parent:
           return xent, leaves, None
         (_, differentiated), grads = jax.value_and_grad(loss, has_aux=True)(params)
         np.testing.assert_allclose(differentiated, xent, rtol=1e-6, atol=1e-6)
         return xent, leaves, max_utils.unbox_logicallypartioned(grads)["decoder"]
-    base, original, _ = run("")
-    actual, extended, grads = run("E3")
+    base, original, _ = run(parent)
+    actual, extended, grads = run(child)
     for path, ref in original.items():
       np.testing.assert_array_equal(extended[path], ref, err_msg="/".join(path))
+    if child == "E4":
+      np.testing.assert_array_equal(base, actual)
+      for group in ("layers", "last_layer"):
+        for name in ("x_local_attn", "x_local_ffn"):
+          np.testing.assert_array_equal(extended["decoder", group, name, "write_gate"], 0)
+          g = np.asarray(grads[group][name]["write_gate"])
+          self.assertTrue(np.isfinite(g).all() and np.any(g[..., :-1] != 0), (group, name))
+          np.testing.assert_array_equal(g[..., -1], 0)
+      return
     for path in extended.keys() - original.keys():
       self.assertIn(path[-2], ("x_address_attn", "x_address_ffn"))
       np.testing.assert_array_equal(extended[path], 0)

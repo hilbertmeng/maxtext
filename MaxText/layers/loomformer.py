@@ -112,6 +112,7 @@ class LoomConfig:
   loom_loop_anchor_init: float = 0.15
   loom_loop_parcae: bool = False
   loom_loop_m_attnres: bool = False
+  loom_loop_m_decay_inject: bool = False
   loom_loop_parcae_decay_init: float = math.sqrt(0.2)
   loom_situ_beta1: float = 0.0
   loom_situ_beta2: float = 0.0
@@ -237,6 +238,13 @@ class LoomConfig:
         raise ValueError("Loom matrix AttnRes requires multiple loop passes")
       if self.loom_loop_boundary_gate or self.loom_loop_parcae:
         raise ValueError("Loom matrix AttnRes is incompatible with other loop boundaries")
+    if type(self.loom_loop_m_decay_inject) is not bool:
+      raise ValueError("loom_loop_m_decay_inject must be bool")
+    if self.loom_loop_m_decay_inject:
+      if self.loom_loop_repeats <= 1:
+        raise ValueError("Loom matrix decay and injection require multiple loop passes")
+      if self.loom_loop_boundary_gate or self.loom_loop_parcae or self.loom_loop_m_attnres:
+        raise ValueError("Loom matrix decay and injection are incompatible with other loop boundaries")
     if self.loom_loop_repeats > 1:
       if self.loom_backbone != "llama" or not scan_layers:
         raise ValueError("Repeated Loom layers require the Llama backbone and scan_layers=True")
@@ -1496,6 +1504,40 @@ class LoomMSlotAttnRes(nn.Module):
     return mixed
 
 
+class LoomMSlotDecayInjectBoundary(nn.Module):
+  """Decay the full matrix carry and inject the fixed prelude matrix with independent gates."""
+
+  config: Any
+  loom_cfg: LoomConfig
+  gamma_init: float = 0.85
+  alpha_init: float = 0.15
+
+  @nn.compact
+  def __call__(self, x: Array, M: Array, M_pre: Array) -> Array:
+    cfg, lc = self.config, self.loom_cfg
+    k, d = lc.loom_d_k, cfg.head_dim
+    normalized_x = rms_norm_unit(x, cfg.normalization_layer_epsilon)
+    logits = dense_proj(
+        (2, k), nn.initializers.zeros, ("embed", None, "kv"), cfg, name="gate_m",
+    )(normalized_x)
+
+    def init_bias(key, shape, dtype):
+      del key
+      values = jnp.array([logit(self.gamma_init), logit(self.alpha_init)], dtype=dtype)
+      return jnp.broadcast_to(values[:, None], shape)
+
+    bias = self.param("gate_bias", nn.with_logical_partitioning(init_bias, (None, "kv")),
+                      (2, k), cfg.weight_dtype)
+    gates = jax.nn.sigmoid(logits.astype(jnp.float32) + bias.astype(jnp.float32)).astype(M.dtype)
+    slot_shape = (*x.shape[:2], k, d)
+    mixed = (gates[..., 0, :, None] * M.reshape(slot_shape)
+             + gates[..., 1, :, None] * M_pre.reshape(slot_shape))
+    if M.ndim == 3:
+      return nn.with_logical_constraint(mixed.reshape(M.shape),
+                                        ("activation_batch", "activation_norm_length", None))
+    return mixed
+
+
 class LoomParcaeLoop(nn.Module):
   """Normalize the prelude anchors, inject them each pass, and read out both streams."""
 
@@ -1600,6 +1642,12 @@ class LoomDecoder(nn.Module):
           LoomMSlotAttnRes(cfg, lc, name=f"m_loop_res_{r}") for r in range(lc.loom_loop_repeats - 1)
       )
       self.m_coda_boundary = LoomMSlotAttnRes(cfg, lc, name="m_coda_res")
+    elif lc.loom_loop_m_decay_inject:
+      self.m_loop_boundaries = tuple(
+          LoomMSlotDecayInjectBoundary(cfg, lc, name=f"m_loop_decay_inject_{r}")
+          for r in range(lc.loom_loop_repeats - 1)
+      )
+      self.m_coda_boundary = LoomMSlotDecayInjectBoundary(cfg, lc, name="m_coda_decay_inject")
 
     policy = models_lib.get_remat_policy(cfg)
 
@@ -1737,6 +1785,13 @@ class LoomDecoder(nn.Module):
       carry = (carry[0], M_in, *carry[2:])
     return carry
 
+  def _run_m_decay_inject_loop(self, carry, run_pass):
+    M_pre = carry[1]
+    for pass_idx, boundary in enumerate((*self.m_loop_boundaries, self.m_coda_boundary)):
+      x, M, *rest = run_pass(carry, pass_idx)
+      carry = (x, boundary(x, M, M_pre), *rest)
+    return carry
+
   def __call__(
       self,
       decoder_input_tokens: Array,
@@ -1822,6 +1877,8 @@ class LoomDecoder(nn.Module):
 
       if self.loom_cfg.loom_loop_m_attnres:
         carry = self._run_m_attnres_loop(carry, run_pass)
+      elif self.loom_cfg.loom_loop_m_decay_inject:
+        carry = self._run_m_decay_inject_loop(carry, run_pass)
       else:
         anchor = carry[:2]
         for pass_idx in range(self.loom_cfg.loom_loop_repeats):
@@ -1846,6 +1903,10 @@ class LoomDecoder(nn.Module):
           carry = self.parcae_loop.readout(carry)
         elif self.loom_cfg.loom_loop_m_attnres:
           carry = self._run_m_attnres_loop(
+              carry, lambda c, p: self.middle_layers(c, *bcast, get_pass(p))[0],
+          )
+        elif self.loom_cfg.loom_loop_m_decay_inject:
+          carry = self._run_m_decay_inject_loop(
               carry, lambda c, p: self.middle_layers(c, *bcast, get_pass(p))[0],
           )
         else:

@@ -30,6 +30,7 @@ A2_EXP = "LoomFormerMediumP5M8x3C5WriteVNormA2"
 MUDD_EXP = "LoomFormerMediumP5M8x3C5WriteVNormMudd"
 PER_PASS_MUDD_EXP = "LoomFormerMediumP5M8x3C5WriteVNormPlainLoopMuddPerPass"
 M_SLOT_ATTNRES_EXP = PER_PASS_MUDD_EXP + "MSlotAttnRes"
+M_SLOT_DECAY_EXP = PER_PASS_MUDD_EXP + "MSlotDecayInject"
 ROTATE_EXP = "LoomFormerMediumP5M8x3C5WriteVNormFFNRotate"
 SWAP_EXP = "LoomFormerMediumP5M8x3C5WriteVNormFFNSwapPass2"
 SMALL_LOOP = [
@@ -648,6 +649,78 @@ class LoomLoopTest(unittest.TestCase):
 
   def test_m_slot_attnres_per_pass_mudd_fused(self):
     self.check_fused_adapter([f"exp_name={M_SLOT_ATTNRES_EXP}", *SMALL_LOOP[1:]], "full", None)
+
+  def test_m_slot_decay_inject_initial_mix_layout_and_gradients(self):
+    cfg = SimpleNamespace(head_dim=3, dtype=jnp.bfloat16, weight_dtype=jnp.float32,
+                          normalization_layer_epsilon=1e-6, matmul_precision="default")
+    module = lf.LoomMSlotDecayInjectBoundary(cfg, replace(lf.LoomConfig(), loom_d_k=2))
+    x = jnp.ones((1, 2, 5), dtype=cfg.dtype)
+    M = jnp.arange(12, dtype=cfg.dtype).reshape(1, 2, 2, 3) + 1
+    anchor = M * -2
+    params = module.init(jax.random.PRNGKey(0), x, M, anchor)["params"]
+    expected = jnp.asarray(0.85, M.dtype) * M + jnp.asarray(0.15, M.dtype) * anchor
+    actual = module.apply({"params": params}, x, M, anchor)
+    flat = module.apply({"params": params}, x, M.reshape(1, 2, 6), anchor.reshape(1, 2, 6))
+    np.testing.assert_array_equal(actual, expected)
+    np.testing.assert_array_equal(flat.reshape(M.shape), actual)
+
+    grads = jax.grad(lambda p: module.apply({"params": p}, x, M, anchor).astype(jnp.float32).sum())(params)
+    for grad in jax.tree.leaves(grads):
+      self.assertTrue(np.isfinite(grad).all())
+      self.assertTrue(np.all(grad != 0))
+
+  def test_m_slot_decay_inject_budget_and_weight_decay(self):
+    cfg = _init_cfg(self.tmp, [f"exp_name={M_SLOT_DECAY_EXP}", "per_device_batch_size=1",
+                              "max_target_length=128", "loom_pallas=False"])
+    model, mesh = _make_model_and_mesh(cfg)
+    with mesh, nn_partitioning.axis_rules(cfg.logical_axis_rules):
+      shapes = jax.eval_shape(
+          lambda key: model.init({"params": key}, *model_args(make_batch()), enable_dropout=False), jax.random.PRNGKey(0),
+      )["params"]
+    params = max_utils.unbox_logicallypartioned(shapes)
+    self.assertEqual(sum(leaf.size for leaf in jax.tree.leaves(params)), 431_995_086)
+    wd = train.get_wd_tree(cfg, params)["decoder"]
+    for name in ("m_loop_decay_inject_0", "m_loop_decay_inject_1", "m_coda_decay_inject"):
+      boundary = shapes["decoder"][name]
+      kernel, bias = boundary["gate_m"]["kernel"], boundary["gate_bias"]
+      self.assertEqual((kernel.value.shape, kernel.names), ((1200, 2, 32), ("embed", None, "kv")))
+      self.assertEqual((bias.value.shape, bias.names), ((2, 32), (None, "kv")))
+      self.assertEqual(wd[name]["gate_m"]["kernel"], cfg.adam_weight_decay)
+      self.assertEqual(wd[name]["gate_bias"], 0.0)
+
+  def test_m_slot_decay_inject_carries_full_matrix_and_preserves_vector_history(self):
+    cfg = _init_cfg(self.tmp, [f"exp_name={M_SLOT_DECAY_EXP}", *SMALL_LOOP[1:],
+                              "loom_pallas=False", "remat_policy=none", "loom_flat_m_carry=True"])
+    model, mesh = _make_model_and_mesh(cfg)
+    layers, boundaries = [], []
+
+    def record(next_fun, args, kwargs, context):
+      result = next_fun(*args, **kwargs)
+      if context.method_name == "__call__":
+        if isinstance(context.module, lf.LoomDecoderLayer):
+          layers.append((args[0], result[0]))
+        elif isinstance(context.module, lf.LoomMSlotDecayInjectBoundary):
+          boundaries.append((context.module.name, args, result))
+      return result
+
+    with mesh, nn_partitioning.axis_rules(cfg.logical_axis_rules), nn.intercept_methods(record):
+      model.init({"params": jax.random.PRNGKey(0)}, *model_args(make_batch()), enable_dropout=False)
+    self.assertEqual([name for name, _, _ in boundaries],
+                     ["m_loop_decay_inject_0", "m_loop_decay_inject_1", "m_coda_decay_inject"])
+    anchor = layers[0][1][1]
+    self.assertIs(layers[1][0][1], anchor)
+    for p, (_, (x, M, M_pre), mixed) in enumerate(boundaries):
+      exit_carry = layers[2 + 2 * p][1]
+      following = layers[3 + 2 * p][0]
+      self.assertIs(M_pre, anchor)
+      self.assertIs(x, exit_carry[0])
+      self.assertIs(M, exit_carry[1])
+      self.assertIs(following[0], x)
+      self.assertIs(following[1], mixed)
+      self.assertIs(following[2], exit_carry[2])
+
+  def test_m_slot_decay_inject_per_pass_mudd_fused(self):
+    self.check_fused_adapter([f"exp_name={M_SLOT_DECAY_EXP}", *SMALL_LOOP[1:]], "full", None)
 
   def check_fused_adapter(self, overrides, remat, ffn_divisor):
     cfg = _init_cfg(self.tmp, overrides + ["loom_pallas=False", f"remat_policy={remat}"])

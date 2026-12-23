@@ -24543,6 +24543,20 @@ class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopMuddPerPassMSlotAttnRes(
                     *LoomFormerMediumP5M8x3C5WriteVNormPlainLoopMuddPerPass.compare_runs]
 
 
+class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopMuddPerPassMSlotDecayInject(
+    LoomFormerMediumP5M8x3C5WriteVNormPlainLoopMuddPerPass):
+    """Decay full M and inject the prelude M at each pass exit."""
+    model_name = 'LoomFormerMediumP5M8x3C5WriteVNormPlainLoopMuddPerPassMSlotDecayInject'
+    loom_loop_m_decay_inject = True
+    # Three (1200 + 1) * 2 * 32 gates add 230,592 parameters.
+    # Repay 230,400 in the vector FFNs. Total: 431,995,086 (+192 vs PerPass).
+    base_mlp_dim = 2284
+    loom_last_ffn_x_dim = 3677
+    compare_runs = ['LoomFormerMediumP5M8x3C5WriteVNormPlainLoopMuddPerPass',
+                    'LoomFormerMediumP5M8x3C5WriteVNormPlainLoopMuddPerPassMSlotAttnRes',
+                    'LoomFormerMediumP5M8x3C5WriteVNormMudd']
+
+
 class LoomFormerMediumDME16G6(LoomFormerMedium):
     """Segment ROM:6 x [50432,16,75], independent q/k/v/o ports, shared xr.
 

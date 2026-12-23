@@ -24433,6 +24433,7 @@ class LoomFormerMedium(LoomArchitecture, SplashTunedBlocks1024, Llama2MediumProp
 
 class LoomFormerMediumSerialLinearWriteVNorm(LoomFormerMedium):
     """Non-loop Medium. Linear memory values, address and gate all read ln_m(x_mid + df_x)."""
+    # code_commit: a6a3e63, v5p-16 UC1a, steps 10–14 mean .7152 step/s.
     model_name = 'LoomFormerMediumSerialLinearWriteVNorm'
     base_mlp_dim = 3238
     loom_ffn_m_dim = 1200
@@ -24448,6 +24449,7 @@ class LoomFormerMediumSerialLinearWriteVNorm(LoomFormerMedium):
 
 class LoomFormerMediumSerialLinearWriteVNormMudd(LoomFormerMediumSerialLinearWriteVNorm):
     """Measure incremental X history routing at unchanged FFN widths."""
+    # code_commit: a6a3e63, v5p-16 UC1a, steps 10–14 mean .6260 step/s.
     model_name = 'LoomFormerMediumSerialLinearWriteVNormMudd'
     loom_vector_mudd = True
     loom_vector_mudd_per_pass = True

@@ -222,3 +222,26 @@ FLOPs/token (+0.59%). The hybrid mask schedules up to seven additional
 1,024 × 1,024 local KV tiles alongside ten global tiles per hybrid call.
 The tile count is a plausible source of the throughput penalty and is
 separate from nominal unmasked-pair FLOPs.
+
+Training completed 15,600 updates on 2026-12-23 at 16:27 UTC, with three
+preemptions and four active leases in us-central1-a. Verified the
+checkpoint commit marker, Orbax metadata and input cursor at 15,600.
+The controller published its TensorBoard completion marker at 16:28 UTC.
+Both the TPU and queued resource were independently absent in both
+regions. See the regional lease record for the four READY intervals.
+
+At the last shared TensorBoard sample (step 15,590), trailing 1,000-step
+training loss was 2.193199 for HybridKV128 and 2.184357 for Plain Loop
+(+0.008841). The gap grew from +0.00654 at 2,000 and held near +0.0087
+after 8,000. At the final shared leading-forward-FLOPs budget
+(1.33535 × 10¹⁹, including LM head), loss was 2.196705 vs. 2.184539
+(+0.012165), averaged over 1,000 Plain Loop-equivalent updates. That
+budget supports about 15,499 and 15,591 updates, respectively.
+
+After step 14,000 the sampled raw gradient norm medians were 0.2055
+and 0.2093, and maxima were 0.2536 and 0.2485 (HybridKV128 and Plain Loop).
+Neither trace exhibited the original Loop's two historical spikes.
+The measured loss gap exceeds the +0.002 point estimate, and runtime
+throughput remained near 0.35 step/s versus about 0.40. The comparison is
+based on training loss. The paired and equal-FLOPs charts are under
+`training_reports/loomformer_write_v_norm_plain_loop_hybrid_kv128_20261223`.

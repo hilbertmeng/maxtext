@@ -24453,7 +24453,9 @@ class LoomFormerMediumP5M8x3C5WriteVNormPlainLoop(LoomFormerMediumP5M8x3C5WriteV
 
 class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopHybridKV128(LoomFormerMediumP5M8x3C5WriteVNormPlainLoop):
     """Read first-pass KV alongside 128 strictly causal tokens of current-pass KV."""
-    # code_commit: 9d64d5d; UC1a v5p-16, startup median 0.358 step/s.
+    # code_commit: 9d64d5d; UC1a v5p-16, 0.352–0.358 step/s; completed 15,600, P3.
+    # Vs Plain Loop, trailing loss gap grew from +0.00654 at 2k to +0.00884 at finish.
+    # Shared forward-FLOPs endpoint gap +0.01217; steady step rate about 11% lower.
     model_name = 'LoomFormerMediumP5M8x3C5WriteVNormPlainLoopHybridKV128'
     loom_loop_kv_local_window = 128
     compare_runs = ['LoomFormerMediumP5M8x3C5WriteVNormPlainLoop']

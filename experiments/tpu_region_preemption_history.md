@@ -3448,3 +3448,18 @@ checkpoint 13500/root cursor agree; TB SYNC_OK. Source registries, full
 lease report, short-allocation evidence and closeout receipts are under
 `/data0/xd/bam_diagnostics/loom-medium-dme-20261207/`. Scoped EW4b
 participation does not change the global UE5a-primary/UC1a-backup policy.
+
+### Plain Loop HybridKV128 formal closeout (2026-12-23)
+
+`LoomFormerMediumP5M8x3C5WriteVNormPlainLoopHybridKV128` completed 15,600
+updates on spot v5p-16. The single active-zone assignment was us-central1-a
+from launch at 03:11:16 UTC through release at 16:28:46 UTC. us-east5-a
+was a standby candidate and did not run training. Checkpoint and data
+cursor agree at 15,600, and both zones had no remaining node or queue.
+
+| READY lease | Zone | Start UTC | End UTC | Duration | Reason |
+|---|---|---|---|---|---|
+| 1 | us-central1-a | 2026-12-23 03:20:07 | 2026-12-23 04:08:36 | 48m29s | preempted |
+| 2 | us-central1-a | 2026-12-23 04:16:30 | 2026-12-23 04:23:47 | 7m17s | preempted |
+| 3 | us-central1-a | 2026-12-23 04:31:05 | 2026-12-23 14:48:01 | 10h16m56s | preempted |
+| 4 | us-central1-a | 2026-12-23 14:55:44 | 2026-12-23 16:28:46 | 1h33m02s | completed |

@@ -24468,6 +24468,8 @@ class LoomFormerMediumSerialLinearWriteVNormE3(LoomFormerMediumSerialLinearWrite
 
 class LoomFormerMediumSerialLinearWriteVNormE4(LoomFormerMediumSerialLinearWriteVNormE3):
     """E3 plus a local X read, value normalization and separate addressed write per sublayer."""
+    # code_commit: f15b38d, v5p-16 UC1a, steps 10–14 mean .5010 step/s (-12.5% vs E3).
+    # 432,308,128 params (+89,100 vs E3), unchanged FFN widths, no new history cache.
     model_name = 'LoomFormerMediumSerialLinearWriteVNormE4'
     loom_x_local_o = True
     compare_runs = ['LoomFormerMediumSerialLinearWriteVNormE3', 'LoomFormerMediumSerialLinearWriteVNormMudd',

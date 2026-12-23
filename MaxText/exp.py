@@ -24547,6 +24547,9 @@ class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopMuddPerPassMSlotDecayInject(
     LoomFormerMediumP5M8x3C5WriteVNormPlainLoopMuddPerPass):
     """Decay full M and inject the prelude M at each pass exit."""
     # code_commit: 97c881b (v5p-16 UC1a, about 0.357 steps/s at steps 13–16).
+    # User stopped at checkpoint 8270. Trailing-200 loss vs PerPass narrowed from -0.02103
+    # at 1k to -0.00061 through 8260. At 8k, the gaps vs gated MUDD and M AttnRes
+    # were +0.00013 and -0.00046 respectively.
     model_name = 'LoomFormerMediumP5M8x3C5WriteVNormPlainLoopMuddPerPassMSlotDecayInject'
     loom_loop_m_decay_inject = True
     # Three (1200 + 1) * 2 * 32 gates add 230,592 parameters.

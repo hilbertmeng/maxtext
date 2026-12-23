@@ -24495,6 +24495,20 @@ class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopUnshared(LoomFormerMediumP5M8x3
     compare_runs = ['LoomFormerMediumP5M8x3C5WriteVNormPlainLoop', 'LoomFormerMedium2X']
 
 
+class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopUnsharedMudd(LoomFormerMediumP5M8x3C5WriteVNormPlainLoopUnshared):
+    """Add exact-history vector MUDD to the 34 independently parameterized layers."""
+    model_name = 'LoomFormerMediumP5M8x3C5WriteVNormPlainLoopUnsharedMudd'
+    loom_vector_mudd = True
+    loom_vector_mudd_per_pass = True
+    mudd_postnorm = True
+    dynamic_dense_hidden_round = False
+    # 34 routers add 1,565,530 parameters. Repay 1,566,000 in the vector FFNs.
+    base_mlp_dim = 2299
+    loom_last_ffn_x_dim = 3702
+    compare_runs = ['LoomFormerMediumP5M8x3C5WriteVNormPlainLoopUnshared',
+                    'LoomFormerMediumP5M8x3C5WriteVNormPlainLoopMuddPerPass', 'LoomFormerMedium2X']
+
+
 class LoomFormerMediumP5M8x3C5WriteVNormParcae(LoomFormerMediumP5M8x3C5WriteVNorm):
     """Replace loop boundary gates with Parcae prelude norm, ZOH/Euler injection, and coda readout."""
     # code_commit: 62aba3c; v5p-16 UE5a, 0.400 step/s at step 19.

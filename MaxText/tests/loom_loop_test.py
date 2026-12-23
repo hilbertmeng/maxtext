@@ -29,6 +29,7 @@ PARCAE_EXP = "LoomFormerMediumP5M8x3C5WriteVNormParcae"
 A2_EXP = "LoomFormerMediumP5M8x3C5WriteVNormA2"
 MUDD_EXP = "LoomFormerMediumP5M8x3C5WriteVNormMudd"
 PER_PASS_MUDD_EXP = "LoomFormerMediumP5M8x3C5WriteVNormPlainLoopMuddPerPass"
+UNSHARED_MUDD_EXP = "LoomFormerMediumP5M8x3C5WriteVNormPlainLoopUnsharedMudd"
 M_SLOT_ATTNRES_EXP = PER_PASS_MUDD_EXP + "MSlotAttnRes"
 ROTATE_EXP = "LoomFormerMediumP5M8x3C5WriteVNormFFNRotate"
 SWAP_EXP = "LoomFormerMediumP5M8x3C5WriteVNormFFNSwapPass2"
@@ -40,6 +41,10 @@ SMALL_LOOP = [
     "loom_rope_dim=8", "loom_ffn_m_dim=64", "loom_last_ffn_x_dim=192",
     "max_target_length=128", "per_device_batch_size=1", "dtype=float32",
     "weight_dtype=float32", "loom_splash=False", "logits_fp32_output_bf16_backward=False",
+]
+SMALL_UNSHARED_MUDD = [
+    f"exp_name={UNSHARED_MUDD_EXP}",
+    *(arg for arg in SMALL_LOOP[1:] if not arg.startswith("loom_loop_")),
 ]
 PARCAE_LEAVES = {
     ("ln_pre_x", "scale"), ("ln_pre_m_scale",),
@@ -545,6 +550,36 @@ class LoomLoopTest(unittest.TestCase):
 
   def test_mudd_per_pass_fused_forward_and_gradients(self):
     self.check_fused_adapter([f"exp_name={PER_PASS_MUDD_EXP}", *SMALL_LOOP[1:]], "full", None)
+
+  def test_unshared_mudd_exact_slots_and_budget(self):
+    cfg = _init_cfg(self.tmp, [
+        f"exp_name={UNSHARED_MUDD_EXP}", "per_device_batch_size=1", "max_target_length=128",
+    ])
+    model, mesh = _make_model_and_mesh(cfg)
+    with mesh, nn_partitioning.axis_rules(cfg.logical_axis_rules):
+      shapes = jax.eval_shape(
+          lambda key: model.init({"params": key}, *model_args(make_batch()), enable_dropout=False),
+          jax.random.PRNGKey(0),
+      )
+    params = max_utils.unbox_logicallypartioned(shapes["params"])
+    decoder = params["decoder"]
+    self.assertEqual((cfg.num_decoder_layers, cfg.loom_loop_repeats, cfg.steps), (34, 1, 15600))
+    self.assertEqual(sum(leaf.size for leaf in jax.tree.leaves(params)), 682_670_094)
+    self.assertFalse(any(name.startswith(("middle_layer", "loop_boundary")) for name in decoder))
+    layer_names = [f"coda_layer_{i}" for i in range(33)] + ["last_layer"]
+    wd = train.get_wd_tree(cfg, params)["decoder"]
+    for slots, layer in enumerate(layer_names, start=1):
+      with self.subTest(layer=layer):
+        router = decoder[layer]["vector_mudd"]["router"]
+        self.assertEqual(router["dynamic_dense_conn1"]["kernel"].shape, (1200, 2 * slots))
+        self.assertEqual(router["dynamic_dense_conn2"]["kernel"].shape, (2 * slots, 2, slots))
+        self.assertEqual(router["dense_proj2.bias"].shape, (2, slots))
+        self.assertEqual(wd[layer]["vector_mudd"]["router"]["dense_proj2.bias"], 0.0)
+    self.assertTrue(all("ffn_m_write" in decoder[name] for name in layer_names[:-1]))
+    self.assertNotIn("ffn_m_write", decoder["last_layer"])
+
+  def test_unshared_mudd_fused_forward_and_gradients(self):
+    self.check_fused_adapter(SMALL_UNSHARED_MUDD, "full", None)
 
   def test_m_slot_attnres_matches_native_attention_and_flat_carry(self):
     cfg = SimpleNamespace(head_dim=3, weight_dtype=jnp.float32, attnres_norm_epsilon=1e-6)

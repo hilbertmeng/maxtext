@@ -24460,6 +24460,7 @@ class LoomFormerMediumSerialLinearWriteVNormMudd(LoomFormerMediumSerialLinearWri
 
 class LoomFormerMediumSerialLinearWriteVNormE3(LoomFormerMediumSerialLinearWriteVNorm):
     """Identity-initialized dynamic X reads and writes in both sublayers. No X history."""
+    # code_commit: 7d57bd7, v5p-16 UC1a, steps 10–14 mean .5728 step/s (!? -19.9% vs A).
     model_name = 'LoomFormerMediumSerialLinearWriteVNormE3'
     loom_x_dynamic_rw = True
     compare_runs = ['LoomFormerMediumSerialLinearWriteVNorm', 'LoomFormerMediumSerialLinearWriteVNormMudd']

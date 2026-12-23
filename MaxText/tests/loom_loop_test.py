@@ -590,12 +590,20 @@ class LoomLoopTest(unittest.TestCase):
         def loss(p):
           xent, _, _ = model.apply({"params": p}, *args, enable_dropout=False)
           return jnp.mean(xent), xent
+        xent = loss(params)[1]
+        leaves = flatten_dict(max_utils.unbox_logicallypartioned(params))
         if not suffix:
-          return loss(params)[1], None
-        (_, xent), grads = jax.value_and_grad(loss, has_aux=True)(params)
-        return xent, max_utils.unbox_logicallypartioned(grads)["decoder"]
-    base, _ = run("")
-    actual, grads = run("E3")
+          return xent, leaves, None
+        (_, differentiated), grads = jax.value_and_grad(loss, has_aux=True)(params)
+        np.testing.assert_allclose(differentiated, xent, rtol=1e-6, atol=1e-6)
+        return xent, leaves, max_utils.unbox_logicallypartioned(grads)["decoder"]
+    base, original, _ = run("")
+    actual, extended, grads = run("E3")
+    for path, ref in original.items():
+      np.testing.assert_array_equal(extended[path], ref, err_msg="/".join(path))
+    for path in extended.keys() - original.keys():
+      self.assertIn(path[-2], ("x_address_attn", "x_address_ffn"))
+      np.testing.assert_array_equal(extended[path], 0)
     np.testing.assert_array_equal(base, actual)
     for group in ("layers", "last_layer"):
       for name in ("x_address_attn", "x_address_ffn"):

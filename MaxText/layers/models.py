@@ -559,6 +559,51 @@ class LlamaLoopBoundary(nn.Module):
     return mixed.reshape(x.shape) + loop_bias.astype(x.dtype)
 
 
+class LlamaParcaeLoop(nn.Module):
+  """Single-stream Parcae dynamics for a fixed-depth Llama loop."""
+
+  config: Config
+
+  def setup(self):
+    cfg = self.config
+    # Start with a per-channel retention of sqrt(1/5).
+    dt = -math.log(math.sqrt(0.2))
+    inverse_softplus = dt + math.log(-math.expm1(-dt))
+
+    def identity(key, shape, dtype):
+      del key
+      return jnp.eye(*shape, dtype=dtype)
+
+    self.prelude_norm = normalizations.get_rmsnorm("prelude_norm", cfg)
+    self.A_log = self.param("A_log", nn.with_logical_partitioning(nn.initializers.zeros, ("norm",)),
+                            (cfg.emb_dim,), cfg.weight_dtype)
+    self.dt_bias = self.param(
+        "dt_bias", nn.with_logical_partitioning(nn.initializers.constant(inverse_softplus), ("norm",)),
+        (cfg.emb_dim,), cfg.weight_dtype,
+    )
+    projection_axes = ("embed", "mlp")
+    shape = (cfg.emb_dim, cfg.emb_dim)
+    self.B = self.param("B", nn.with_logical_partitioning(identity, projection_axes), shape, cfg.weight_dtype)
+    self.C = self.param("C", nn.with_logical_partitioning(identity, projection_axes), shape, cfg.weight_dtype)
+    self.precision = jax.lax.Precision(cfg.matmul_precision)
+
+  def prepare(self, prelude):
+    dtype = self.config.dtype
+    dt = jax.nn.softplus(self.dt_bias.astype(jnp.float32))
+    decay = jnp.exp(-dt * jnp.exp(self.A_log.astype(jnp.float32)))
+    anchor = self.prelude_norm(prelude)
+    projected = jnp.einsum("btd,df->btf", anchor, self.B.astype(dtype), precision=self.precision)
+    return decay, projected * dt.astype(dtype)
+
+  def inject(self, state, decay, injection):
+    hidden = (state.astype(jnp.float32) * decay).astype(self.config.dtype) + injection
+    return nn.with_logical_constraint(hidden, ("activation_batch", "activation_norm_length", "activation_embed"))
+
+  def readout(self, state):
+    hidden = jnp.einsum("btd,df->btf", state, self.C.astype(self.config.dtype), precision=self.precision)
+    return nn.with_logical_constraint(hidden, ("activation_batch", "activation_norm_length", "activation_embed"))
+
+
 class Decoder(nn.Module):
   """A stack of decoder layers as a part of an encoder-decoder architecture."""
 
@@ -839,6 +884,8 @@ class Decoder(nn.Module):
       max_logging.log(f'Outside layers use remat', debug=cfg.debug)
       RemattedBlockLayers = self.set_remat_policy(self.decoder_layer, get_remat_policy(cfg)) 
 
+    if cfg.llama_loop_parcae and cfg.llama_loop_repeats == 1:
+      raise ValueError("Llama Parcae requires a recurrent middle stack")
     if cfg.llama_loop_repeats != 1:
       repeats, prelude, middle = cfg.llama_loop_repeats, cfg.llama_loop_prelude, cfg.llama_loop_middle
       coda = cfg.num_decoder_layers - prelude - middle
@@ -856,11 +903,19 @@ class Decoder(nn.Module):
       suffix = self.scan_decoder_layers(cfg, layer, coda, "coda_layers", mesh, all_global_attention=True)
       args = (decoder_segment_ids, decoder_positions, decoder_input_tokens, None, deterministic, model_mode, eos_sum)
       y, _ = prefix(y, *args)
-      anchor = y
-      for pass_idx in range(repeats):
-        if pass_idx:
-          y = LlamaLoopBoundary(cfg, name=f"loop_boundary_{pass_idx - 1}")(y, anchor)
-        y, _ = shared(y, *args)
+      if cfg.llama_loop_parcae:
+        parcae = LlamaParcaeLoop(cfg, name="parcae_loop")
+        decay, injection = parcae.prepare(y)
+        y = jnp.zeros_like(y)
+        for _ in range(repeats):
+          y, _ = shared(parcae.inject(y, decay, injection), *args)
+        y = parcae.readout(y)
+      else:
+        anchor = y
+        for pass_idx in range(repeats):
+          if pass_idx:
+            y = LlamaLoopBoundary(cfg, name=f"loop_boundary_{pass_idx - 1}")(y, anchor)
+          y, _ = shared(y, *args)
       y, _ = suffix(y, *args)
     elif cfg.residual_connection != 'none':
       from layers.residual_connections import ResidualDecoderStack

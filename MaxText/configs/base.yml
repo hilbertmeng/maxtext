@@ -874,6 +874,7 @@ loom_loop_repeats: 1
 llama_loop_repeats: 1 # Scanned, gated repetition of a plain Llama middle stack.
 llama_loop_prelude: 0
 llama_loop_middle: 0
+llama_loop_parcae: False # Use Parcae injection and readout for the Llama loop.
 loom_loop_prelude: 0
 loom_loop_middle: 0
 loom_loop_untie_read: False

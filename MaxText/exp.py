@@ -11105,6 +11105,18 @@ class LlamaMediumProp34LTruePile(LlamaMediumPropTruePile2X):
                     'LoomFormerMediumP5M8x3C5WriteVNormPlainLoopUnshared']
 
 
+class LlamaMediumPropP5M8x3C5Parcae(LlamaMediumPropP5M8x3C5GatedLoop):
+    """Match the gated loop's depth and replace its boundaries with Parcae dynamics."""
+    model_name = 'LlamaMediumPropP5M8x3C5Parcae'
+    llama_loop_parcae = True
+    # Repay the net 2,842,768 new parameters in the 18 physical SwiGLU blocks.
+    # With width 3156, the result is 432,153,600 parameters (-8,432 vs gated).
+    base_mlp_dim = 3156
+    wd_mults = LlamaMediumPropP5M8x3C5GatedLoop.wd_mults + [(r'.*/parcae_loop/.*', 0.0)]
+    compare_runs = ['LlamaMediumPropP5M8x3C5GatedLoop', 'LlamaMediumProp34LTruePile',
+                    'LlamaMediumPropTruePile2X']
+
+
 class MuddLlama2MediumPropTruePile(Mudd, BamMHAMediumPropC256TruePile):
     """MediumProp TruePile4096 Mudd, matched RoPE74/C256 MHA backbone."""
     # Ledger only: codex/mudd-xlprop-truepile, /data0/xd/mudd-xlprop-truepile.

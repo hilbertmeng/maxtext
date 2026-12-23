@@ -257,8 +257,12 @@ def calculate_tflops_training_per_device(config, log=True):
     boundary_flops = 0
     if loop_repeats > 1:
       logical_layers += (loop_repeats - 1) * config.llama_loop_middle
-      boundary_flops = (2 * config.per_device_batch_size * config.max_target_length
-                        * config.emb_dim * config.num_query_heads * (loop_repeats - 1))
+      if getattr(config, "llama_loop_parcae", False):
+        # The injection projection is reused across passes, followed by one readout.
+        boundary_flops = 4 * config.per_device_batch_size * config.max_target_length * config.emb_dim**2
+      else:
+        boundary_flops = (2 * config.per_device_batch_size * config.max_target_length
+                          * config.emb_dim * config.num_query_heads * (loop_repeats - 1))
     learnable_weight_tflops = (
         ((total_ffn_flops + qkv_flops + projection_flops) * logical_layers + embedding_flops + boundary_flops) * 3 / 10**12
     )

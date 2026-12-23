@@ -1333,11 +1333,12 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
 
   fused = not mha.is_initializing()
   read_passes = getattr(mha, "read_passes", 1)
+  read_kernel_passes = 1 if getattr(lc, "loom_loop_share_rank_up_kernels", False) else read_passes
   dc_args = None
 
-  def read_param(params, path):
+  def read_param(params, path, num_passes=read_passes):
     value = nn.meta.unbox(_lookup_subtree(params, path))
-    return select_pass(value, read_passes, pass_idx)
+    return select_pass(value, num_passes, pass_idx)
 
   if fused:
     params = mha.variables["params"]
@@ -1370,7 +1371,8 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
         )
         for a in ("q", "k", "v", "o")
     }
-    kernels = [jnp.asarray(read_param(params, (f"read_{a}", "W_r2", "kernel")), cfg.dtype) for a in ("q", "k", "v", "o")]
+    kernels = [jnp.asarray(read_param(params, (f"read_{a}", "W_r2", "kernel"), read_kernel_passes), cfg.dtype)
+               for a in ("q", "k", "v", "o")]
     biases = [jnp.asarray(read_param(params, (f"read_{a}", "W_r2", "bias")), cfg.dtype) for a in ("q", "k", "v", "o")]
     ones_tok = jnp.ones((b, t, 1), xr.dtype)
     weight_up = jnp.concatenate((jnp.concatenate(kernels, axis=1), jnp.concatenate(biases, axis=0)[None]), axis=0)

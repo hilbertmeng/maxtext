@@ -860,6 +860,7 @@ loom_loop_middle: 0
 loom_loop_untie_read: False
 loom_loop_untie_write: False
 loom_loop_untie_gate_kernels: False # Use per-pass memory shift/read/write gate projections in the middle stack.
+loom_loop_share_rank_up_kernels: False # Share middle rank-up kernels while keeping per-pass biases.
 loom_loop_rotate_ffn_x: False # Rotate the existing vector FFN kernels across three middle passes.
 loom_loop_ffn_x_rotate_third: True # With rotation enabled, give the third pass its own permutation.
 loom_loop_ffn_x_block_shifts: [] # Optional per-pass 128-channel rolls at the middle vector FFN output input.

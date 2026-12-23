@@ -24462,6 +24462,17 @@ class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopUntiedGates(LoomFormerMediumP5M
     compare_runs = ['LoomFormerMediumP5M8x3C5WriteVNormPlainLoop']
 
 
+class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopSharedRankUp(LoomFormerMediumP5M8x3C5WriteVNormPlainLoop):
+    """Share the large rank-up kernels and let all middle gate projections vary by pass."""
+    model_name = 'LoomFormerMediumP5M8x3C5WriteVNormPlainLoopSharedRankUp'
+    loom_loop_untie_gate_kernels = True
+    loom_loop_share_rank_up_kernels = True
+    # Share six rank-up kernels (-12,582,912) and untie eleven gate kernels (+3,686,400).
+    # At the Plain Loop FFN widths, the total is 423,098,852 parameters.
+    compare_runs = ['LoomFormerMediumP5M8x3C5WriteVNormPlainLoop',
+                    'LoomFormerMediumP5M8x3C5WriteVNormPlainLoopUntiedGates']
+
+
 class LoomFormerMediumP5M8x3C5WriteVNormParcae(LoomFormerMediumP5M8x3C5WriteVNorm):
     """Replace loop boundary gates with Parcae prelude norm, ZOH/Euler injection, and coda readout."""
     # code_commit: 62aba3c; v5p-16 UE5a, 0.400 step/s at step 19.

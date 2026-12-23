@@ -86,6 +86,7 @@ class LoomConfig:
   loom_loop_untie_read: bool = False
   loom_loop_untie_write: bool = False
   loom_loop_untie_gate_kernels: bool = False
+  loom_loop_share_rank_up_kernels: bool = False
   loom_loop_rotate_ffn_x: bool = False
   loom_loop_ffn_x_rotate_third: bool = True
   loom_loop_ffn_x_block_shifts: tuple[int, ...] = ()
@@ -160,13 +161,18 @@ class LoomConfig:
       if type(val) is not int or val < minimum:
         raise ValueError(f"{name} must be an integer >= {minimum}, got {val!r}")
     for name in ("loom_loop_untie_read", "loom_loop_untie_write", "loom_loop_boundary_gate",
-                 "loom_loop_rotate_ffn_x", "loom_loop_ffn_x_rotate_third", "loom_loop_untie_gate_kernels"):
+                 "loom_loop_rotate_ffn_x", "loom_loop_ffn_x_rotate_third", "loom_loop_untie_gate_kernels",
+                 "loom_loop_share_rank_up_kernels"):
       if not isinstance(getattr(self, name), bool):
         raise ValueError(f"{name} must be bool")
     if self.loom_loop_untie_gate_kernels and not (
         self.loom_loop_repeats > 1 and self.loom_loop_untie_read and self.loom_loop_untie_write
     ):
       raise ValueError("Per-pass Loom gate kernels require repeated layers and untied reads and writes")
+    if self.loom_loop_share_rank_up_kernels and not (
+        self.loom_loop_repeats > 1 and self.loom_loop_untie_read and self.loom_loop_untie_write
+    ):
+      raise ValueError("Shared rank-up kernels require repeated layers with per-pass read and write biases")
     if self.loom_loop_rotate_ffn_x and self.loom_loop_repeats != 3:
       raise ValueError("Loom vector FFN rotation requires exactly three loop passes")
     shifts = self.loom_loop_ffn_x_block_shifts
@@ -312,22 +318,24 @@ def apply_gate_projection(projection, x, pass_idx):
 
 
 class LoomPassRankUp(nn.Module):
-  """Independent rank-up kernels and biases, selected before the dot product."""
+  """Rank-up projection with per-pass bias and optional kernel sharing."""
 
   config: Any
   features: tuple[int, int]
   axes: tuple[Optional[str], ...]
   kernel_init: Any
   num_passes: int
+  share_kernel: bool = False
 
   @nn.compact
   def __call__(self, x, pass_idx):
+    kernel_passes = 1 if self.share_kernel else self.num_passes
     kernel = pass_param(self, "kernel", self.kernel_init, self.axes,
-                        (x.shape[-1], *self.features), self.num_passes)
+                        (x.shape[-1], *self.features), kernel_passes)
     bias = pass_param(self, "bias", nn.initializers.zeros, self.axes[1:], self.features, self.num_passes)
     dtype = self.config.dtype
     return jnp.einsum(
-        "...r,rhk->...hk", x.astype(dtype), kernel[pass_idx].astype(dtype),
+        "...r,rhk->...hk", x.astype(dtype), select_pass(kernel, kernel_passes, pass_idx).astype(dtype),
         precision=lax.Precision(self.config.matmul_precision),
     ) + bias[pass_idx].astype(dtype)
 
@@ -336,7 +344,8 @@ def rank_up_projection(cfg, lc, up_lead_axis, initializer, num_passes, name):
   features = (cfg.num_query_heads, lc.loom_d_k)
   axes = (up_lead_axis, "q_heads", "kv")
   if num_passes > 1:
-    return LoomPassRankUp(cfg, features, axes, initializer, num_passes, name=name)
+    return LoomPassRankUp(cfg, features, axes, initializer, num_passes,
+                          share_kernel=lc.loom_loop_share_rank_up_kernels, name=name)
   return dense_proj(features, initializer, axes, cfg, use_bias=True, name=name)
 
 

@@ -58,6 +58,7 @@ class LoomConfig:
   loom_d_r: int = 256
   loom_rope_dim: int = 18
   rope_overwrite: bool = False  # Replace trailing M-read Q/K coordinates instead of appending RoPE.
+  loom_x_dynamic_rw: bool = False
   loom_serial_linear: bool = False
   loom_serial_ffn_m: bool = False
   loom_mha_head_gate: bool = False
@@ -159,6 +160,8 @@ class LoomConfig:
       raise ValueError(f"loom_rope_dim must be even, got {self.loom_rope_dim}")
     if not isinstance(self.rope_overwrite, bool):
       raise ValueError(f"rope_overwrite must be bool, got {self.rope_overwrite!r}")
+    if self.loom_x_dynamic_rw and (self.loom_vector_mudd or self.loom_backbone != "llama"):
+      raise ValueError("Dynamic X routing expects a single Llama Loom vector residual")
     if self.loom_serial_linear and not self.loom_serial_ffn_m:
       raise ValueError("Linear memory content requires the post-FFN residual")
     if self.loom_serial_ffn_m and self.loom_backbone != "llama":
@@ -1266,6 +1269,31 @@ class LoomRotatingFFN(nn.Module):
     return project(hidden, output)
 
 
+class LoomXAddress(nn.Module):
+  """Generate independent query and write corrections from the same pre-sublayer X."""
+
+  config: Any
+
+  @nn.compact
+  def __call__(self, x):
+    cfg = self.config
+    n, d = cfg.num_query_heads, cfg.head_dim
+    # Pack Wq and Wk along the output axis. Share across slots only.
+    w = self.param("kernel", nn.with_logical_partitioning(nn.initializers.zeros, (None, None)),
+                   (d, 2 * n), cfg.weight_dtype)
+    slots = x.reshape(*x.shape[:-1], n, d)
+    # One parameter-free RMS over all n*d entries per token, before reshaping.
+    unit = rms_norm_unit(x, cfg.normalization_layer_epsilon).reshape(slots.shape)
+    dq, dk = jnp.split(unit @ w.astype(unit.dtype), 2, axis=-1)
+    return x + (dq @ slots).reshape(x.shape), dk
+
+
+def x_write_correction(dk, value):
+  """Delta K transposed acts on the projected update, never on the residual."""
+  v = value.reshape(*value.shape[:-1], dk.shape[-1], -1)
+  return (jnp.swapaxes(dk, -2, -1) @ v).reshape(value.shape)
+
+
 class LoomDecoderLayer(nn.Module):
   """Single LoomFormer block `(x, M) <- (x, M) + LoomMHA + FFN` (Paper Eqs. 9, 11)."""
 
@@ -1283,6 +1311,9 @@ class LoomDecoderLayer(nn.Module):
     loom_init = nn.initializers.normal(lc.loom_init_std)
     write_here = self.write_M and not self.is_last_layer
 
+    if lc.loom_x_dynamic_rw:
+      self.x_address_attn = LoomXAddress(cfg, name="x_address_attn")
+      self.x_address_ffn = LoomXAddress(cfg, name="x_address_ffn")
     self.untie_norms = self.num_passes > 1 and lc.loom_loop_untie_read
     self.ln_1 = (
         LoomPassRMSNorm(cfg, self.num_passes, name="ln_1") if self.untie_norms else rms_norm_layer(cfg, "ln_1")
@@ -1385,13 +1416,20 @@ class LoomDecoderLayer(nn.Module):
       x_attn, x_base = self.vector_mudd(x, carry[2])
     else:
       x_attn, x_base = x, x
+    if lc.loom_x_dynamic_rw:
+      x_attn, dk_attn = self.x_address_attn(x_attn)
     h1 = self.ln_1(x_attn, pass_idx) if self.untie_norms else self.ln_1(x_attn)
     h1 = nn.with_logical_constraint(h1, ("activation_batch", "activation_norm_length", "activation_embed"))
     dx, M, attn_write = self.loom_mha(h1, decoder_positions, decoder_segment_ids, M, cfg.max_target_length, pass_idx, E=E)
     x_mid = x_base + nn.with_logical_constraint(dx, ("activation_batch", "activation_norm_length", "activation_embed"))
 
     # 2. Dual-branch FFN (`ffn_x` -> vector stream `x`; `ffn_m` -> matrix stream `M`, Paper Eq. 9)
-    h2 = self.ln_2(x_mid, pass_idx) if self.untie_norms else self.ln_2(x_mid)
+    if lc.loom_x_dynamic_rw:
+      x_mid = x_mid + x_write_correction(dk_attn, dx)
+      x_ffn, dk_ffn = self.x_address_ffn(x_mid)
+    else:
+      x_ffn = x_mid
+    h2 = self.ln_2(x_ffn, pass_idx) if self.untie_norms else self.ln_2(x_ffn)
     h2 = nn.with_logical_constraint(h2, ("activation_batch", "activation_norm_length", "activation_embed"))
     if self.rotate_ffn_x:
       df_x = self.ffn_x(h2, pass_idx, deterministic=deterministic)
@@ -1404,6 +1442,8 @@ class LoomDecoderLayer(nn.Module):
     df_x = nn.with_logical_constraint(df_x, ("activation_batch", "activation_norm_length", "activation_embed"))
 
     x_out = x_mid + df_x
+    if lc.loom_x_dynamic_rw:
+      x_out = x_out + x_write_correction(dk_ffn, df_x)
     if write_here:
       # All three memory write factors use the same normalized residual.
       hm = nn.with_logical_constraint(

@@ -551,6 +551,60 @@ class LoomLoopTest(unittest.TestCase):
   def test_mudd_per_pass_fused_forward_and_gradients(self):
     self.check_fused_adapter([f"exp_name={PER_PASS_MUDD_EXP}", *SMALL_LOOP[1:]], "full", None)
 
+  def test_e3_budget(self):
+    cfg = _init_cfg(self.tmp, ["exp_name=LoomFormerMediumSerialLinearWriteVNormE3",
+                               "per_device_batch_size=1", "max_target_length=128"])
+    self.assertTrue(cfg.loom_x_dynamic_rw and cfg.loom_serial_linear and cfg.loom_ffn_write_v_norm)
+    self.assertFalse(cfg.loom_vector_mudd)
+    self.assertIsNone(cfg.loom_embed_write_divisor)
+    model, mesh = _make_model_and_mesh(cfg)
+    with mesh, nn_partitioning.axis_rules(cfg.logical_axis_rules):
+      tree = jax.eval_shape(lambda k: model.init({"params": k}, *model_args(make_batch()),
+                                                 enable_dropout=False), jax.random.PRNGKey(0))
+    params = max_utils.unbox_logicallypartioned(tree["params"])
+    self.assertEqual(sum(p.size for p in jax.tree.leaves(params)), 432_219_028)
+    for group, count in (("layers", 17), ("last_layer", 1)):
+      for name in ("x_address_attn", "x_address_ffn"):
+        self.assertEqual(params["decoder"][group][name]["kernel"].size, count * 75 * 32)
+
+  def test_e3_nonzero_reference(self):
+    cfg = SimpleNamespace(num_query_heads=3, head_dim=5, weight_dtype=jnp.float32, normalization_layer_epsilon=1e-6)
+    x, v = jax.random.normal(jax.random.PRNGKey(0), (2, 2, 4, 15))
+    w = jax.random.normal(jax.random.PRNGKey(1), (5, 6)) * .1
+    u, dk = lf.LoomXAddress(cfg).apply({"params": {"kernel": w}}, x)
+    slots, values = np.asarray(x).reshape(2, 4, 3, 5), np.asarray(v).reshape(2, 4, 3, 5)
+    unit = slots / np.sqrt(np.mean(slots**2, axis=(-2, -1), keepdims=True) + 1e-6)
+    q, k = np.split(unit @ np.asarray(w), 2, axis=-1)
+    np.testing.assert_allclose(u.reshape(slots.shape), (np.eye(3) + q) @ slots, atol=2e-6)
+    out = x + v + lf.x_write_correction(dk, v)
+    np.testing.assert_allclose(out.reshape(slots.shape), slots + (np.eye(3) + k.swapaxes(-1, -2)) @ values, atol=2e-6)
+
+  def test_e3_identity_and_learning(self):
+    def run(suffix):
+      cfg = _init_cfg(self.tmp, ["exp_name=LoomFormerMediumSerialLinearWriteVNorm" + suffix,
+                                  *SMALL_UNSHARED_MUDD[1:], "loom_pallas=False"])
+      model, mesh = _make_model_and_mesh(cfg)
+      args = model_args(make_batch())
+      with mesh, nn_partitioning.axis_rules(cfg.logical_axis_rules):
+        params = model.init({"params": jax.random.PRNGKey(11)}, *args, enable_dropout=False)["params"]
+        def loss(p):
+          xent, _, _ = model.apply({"params": p}, *args, enable_dropout=False)
+          return jnp.mean(xent), xent
+        if not suffix:
+          return loss(params)[1], None
+        (_, xent), grads = jax.value_and_grad(loss, has_aux=True)(params)
+        return xent, max_utils.unbox_logicallypartioned(grads)["decoder"]
+    base, _ = run("")
+    actual, grads = run("E3")
+    np.testing.assert_array_equal(base, actual)
+    for group in ("layers", "last_layer"):
+      for name in ("x_address_attn", "x_address_ffn"):
+        for g in np.split(np.asarray(grads[group][name]["kernel"]), 2, axis=-1):
+          self.assertTrue(np.isfinite(g).all() and np.any(g != 0), (group, name))
+
+  def test_e3_native_vs_fused(self):
+    self.check_fused_adapter(["exp_name=LoomFormerMediumSerialLinearWriteVNormE3", *SMALL_UNSHARED_MUDD[1:]], "full", None)
+
   def test_serial_linear_pair(self):
     for suffix, count in [("", 432_132_628), ("Mudd", 432_595_006)]:
       exp = "LoomFormerMediumSerialLinearWriteVNorm" + suffix

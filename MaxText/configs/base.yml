@@ -828,6 +828,7 @@ loom_d_k: 32
 loom_d_r: 256
 loom_rope_dim: 18
 rope_overwrite: False # Loom: replace trailing M-read Q/K coordinates with standard RoPE instead of appending.
+loom_x_dynamic_rw: False # Residual slot read and write around attention and FFN.
 loom_serial_linear: False # Replace the serial memory content MLP by a single dense projection.
 loom_serial_ffn_m: False # Feed memory FFN and write controls from the post-vector-FFN residual.
 loom_mha_head_gate: False # Token-dependent sigmoid gate on context attention output, before adding localO.

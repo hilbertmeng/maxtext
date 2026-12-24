@@ -24476,6 +24476,15 @@ class LoomFormerMediumSerialLinearWriteVNormE4(LoomFormerMediumSerialLinearWrite
                     'LoomFormerMediumSerialLinearWriteVNorm']
 
 
+class LoomFormerMediumSerialLinearWriteVNormE5(LoomFormerMediumSerialLinearWriteVNorm):
+    """Two gated X reads and writes per sublayer. Offset routing parameters in the first 17 FFNs."""
+    model_name = 'LoomFormerMediumSerialLinearWriteVNormE5'
+    base_mlp_dim = 3108
+    loom_x_global_rank = 32
+    compare_runs = ['LoomFormerMediumSerialLinearWriteVNormE4', 'LoomFormerMediumSerialLinearWriteVNormE3',
+                    'LoomFormerMediumSerialLinearWriteVNormMudd', 'LoomFormerMediumSerialLinearWriteVNorm']
+
+
 class LoomFormerMedium2X(LoomFormerMedium):
     """Fresh 27k-step clean Medium control with the full 27k LR schedule."""
     # code_commit: fc0a36f; v5p-16, UC1a primary / UE5a backup, startup .718 step/s.

@@ -828,6 +828,7 @@ loom_d_k: 32
 loom_d_r: 256
 loom_rope_dim: 18
 rope_overwrite: False # Loom: replace trailing M-read Q/K coordinates with standard RoPE instead of appending.
+loom_x_global_rank: 0 # E5 replaces both X routes with global, gated ports when positive.
 loom_x_local_o: False # E4 adds an addressed, value-normalized local X bypass.
 loom_x_dynamic_rw: False # Residual slot read and write around attention and FFN.
 loom_serial_linear: False # Replace the serial memory content MLP by a single dense projection.

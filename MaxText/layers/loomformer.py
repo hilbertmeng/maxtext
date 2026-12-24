@@ -60,6 +60,7 @@ class LoomConfig:
   rope_overwrite: bool = False  # Replace trailing M-read Q/K coordinates instead of appending RoPE.
   loom_x_dynamic_rw: bool = False
   loom_x_local_o: bool = False
+  loom_x_global_rank: int = 0
   loom_serial_linear: bool = False
   loom_serial_ffn_m: bool = False
   loom_mha_head_gate: bool = False
@@ -161,6 +162,10 @@ class LoomConfig:
       raise ValueError(f"loom_rope_dim must be even, got {self.loom_rope_dim}")
     if not isinstance(self.rope_overwrite, bool):
       raise ValueError(f"rope_overwrite must be bool, got {self.rope_overwrite!r}")
+    if type(self.loom_x_global_rank) is not int or self.loom_x_global_rank < 0:
+      raise ValueError("loom_x_global_rank must be a nonnegative integer")
+    if self.loom_x_global_rank and (self.loom_x_dynamic_rw or self.loom_vector_mudd or self.loom_backbone != "llama"):
+      raise ValueError("Global X ports require the Llama backbone without E3/E4 or vector MUDD routing")
     if self.loom_x_local_o and not self.loom_x_dynamic_rw:
       raise ValueError("X localO requires dynamic X routing")
     if self.loom_x_dynamic_rw and (self.loom_vector_mudd or self.loom_backbone != "llama"):
@@ -1272,6 +1277,55 @@ class LoomRotatingFFN(nn.Module):
     return project(hidden, output)
 
 
+class LoomXGlobalPorts(nn.Module):
+  """E5. Compute both reads and both write addresses from the pre-sublayer residual."""
+
+  config: Any
+  loom_cfg: LoomConfig
+
+  @nn.compact
+  def __call__(self, x):
+    cfg, lc = self.config, self.loom_cfg
+    n, d, rank = cfg.num_query_heads, cfg.head_dim, lc.loom_x_global_rank
+    init = nn.initializers.normal(lc.loom_init_std)
+
+    def param(name, shape, initializer=init):
+      return self.param(name, nn.with_logical_partitioning(initializer, (None,) * len(shape)),
+                        shape, cfg.weight_dtype).astype(x.dtype)
+
+    # Pack independent projections. Within each address projection the main rows come first.
+    h = rms_norm_unit(x, cfg.normalization_layer_epsilon)
+    hr, hw = jnp.split(nn.gelu(h @ param("down", (n * d, 2 * rank))), 2, axis=-1)
+    shape = (*x.shape[:-1], 2 * n, n)
+    q = (hr @ param("read", (rank, 2 * n * n))).reshape(shape)
+    k = (hw @ param("write", (rank, 2 * n * n))).reshape(shape)
+    logits = h @ param("gates", (n * d, 6 * n), nn.initializers.zeros)
+    stat = lc.loom_static_read_gate_init
+    biases = (logit(lc.loom_read_gate_init), logit(stat / 1.1), logit(lc.loom_write_gate_init))
+
+    def bias_init(key, shape, dtype):
+      del key, shape
+      return jnp.repeat(jnp.asarray(biases, dtype), 2 * n)
+
+    gates = jax.nn.sigmoid(logits + param("bias", (6 * n,), bias_init))
+    rg, sg, wg = jnp.split(gates[..., None], 3, axis=-2)
+    eye = param("main_static", (n, n), lambda key, shape, dtype: jnp.eye(n, dtype=dtype))
+    local = param("local_static", (n, n), nn.initializers.normal(n ** -0.5))
+    addr = (1.1 / stat) * sg * jnp.concatenate((eye, local), axis=0)
+    addr = addr + lc.loom_read_key_scale * rg * rms_norm_unit(q, lc.loom_read_key_eps)
+    main_v, local_v = jnp.split(addr @ x.reshape(*x.shape[:-1], n, d), 2, axis=-2)
+    keys = wg * rms_norm_unit(k, lc.loom_read_key_eps)
+    return main_v.reshape(x.shape), (keys, local_v)
+
+
+def x_global_correction(ports, value):
+  """Normalize only the two routed writes. The direct residual update keeps its scale."""
+  keys, local_v = ports
+  values = jnp.concatenate((value.reshape(local_v.shape), local_v), axis=-2)
+  delta = jnp.swapaxes(keys, -1, -2) @ rms_norm_unit(values, 1e-6)
+  return 0.05 * delta.reshape(value.shape)
+
+
 class LoomXAddress(nn.Module):
   """Generate independent query and write corrections from the same pre-sublayer X."""
 
@@ -1340,7 +1394,10 @@ class LoomDecoderLayer(nn.Module):
     loom_init = nn.initializers.normal(lc.loom_init_std)
     write_here = self.write_M and not self.is_last_layer
 
-    if lc.loom_x_dynamic_rw:
+    if lc.loom_x_global_rank:
+      self.x_global_attn = LoomXGlobalPorts(cfg, lc, name="x_global_attn")
+      self.x_global_ffn = LoomXGlobalPorts(cfg, lc, name="x_global_ffn")
+    elif lc.loom_x_dynamic_rw:
       self.x_address_attn = LoomXAddress(cfg, name="x_address_attn")
       self.x_address_ffn = LoomXAddress(cfg, name="x_address_ffn")
     if lc.loom_x_local_o:
@@ -1448,7 +1505,9 @@ class LoomDecoderLayer(nn.Module):
       x_attn, x_base = self.vector_mudd(x, carry[2])
     else:
       x_attn, x_base = x, x
-    if lc.loom_x_dynamic_rw:
+    if lc.loom_x_global_rank:
+      x_attn, attn_ports = self.x_global_attn(x_attn)
+    elif lc.loom_x_dynamic_rw:
       x_attn, dk_attn = self.x_address_attn(x_attn)
     h1 = self.ln_1(x_attn, pass_idx) if self.untie_norms else self.ln_1(x_attn)
     h1 = nn.with_logical_constraint(h1, ("activation_batch", "activation_norm_length", "activation_embed"))
@@ -1456,7 +1515,10 @@ class LoomDecoderLayer(nn.Module):
     x_mid = x_base + nn.with_logical_constraint(dx, ("activation_batch", "activation_norm_length", "activation_embed"))
 
     # 2. Dual-branch FFN (`ffn_x` -> vector stream `x`; `ffn_m` -> matrix stream `M`, Paper Eq. 9)
-    if lc.loom_x_dynamic_rw:
+    if lc.loom_x_global_rank:
+      x_mid = x_mid + x_global_correction(attn_ports, dx)
+      x_ffn, ffn_ports = self.x_global_ffn(x_mid)
+    elif lc.loom_x_dynamic_rw:
       x_mid = x_mid + x_write_correction(dk_attn, dx)
       if lc.loom_x_local_o:
         x_mid = x_mid + self.x_local_attn(x_base)
@@ -1476,7 +1538,9 @@ class LoomDecoderLayer(nn.Module):
     df_x = nn.with_logical_constraint(df_x, ("activation_batch", "activation_norm_length", "activation_embed"))
 
     x_out = x_mid + df_x
-    if lc.loom_x_dynamic_rw:
+    if lc.loom_x_global_rank:
+      x_out = x_out + x_global_correction(ffn_ports, df_x)
+    elif lc.loom_x_dynamic_rw:
       x_out = x_out + x_write_correction(dk_ffn, df_x)
       if lc.loom_x_local_o:
         x_out = x_out + self.x_local_ffn(x_mid)

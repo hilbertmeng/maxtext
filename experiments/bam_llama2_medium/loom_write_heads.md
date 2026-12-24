@@ -1,0 +1,50 @@
+# Independent write-head counts on linear serial H
+
+Parent LoomFormerMediumRoPEOverwriteSerialFFNMLinear (3f4085c) has 16 heads
+on all paths. These controls keep attention, attention writes and read ports
+at 16 heads, width 75, M at 32 slots, R256, overwrite, serial timing, and
+the original embedding divisor. Each head adds one outer product. The initial
+matrix rank is at most min(32, write heads). Unchanged per-head initializers
+and gates mean total write energy may also change.
+
+Each added head costs 1200×75 + (256+1)×32 + (1200+1) = 99,425 parameters.
+Only FFN_x pays the difference (3,600 per unit). The embedding charge occurs
+once and is spread across the first 17 layers. FFN_m charges occur on all
+17 write layers. The last vector FFN absorbs integer rounding. No change to
+Pallas kernels. The native/full-model interpreted gradient check also covers
+different attention and FFN_m write head counts.
+
+| RUN | TPU ID (v5p-16) | M writer heads (FFN, embedding) | FFN_x (body, tail) | Parameter delta | Prior gap | Prior steps/s |
+|---|---|---|---|---:|---:|---:|
+| LoomFormerMediumRoPEOverwriteSerialFFNMLinearWrite8 | xd-v5p-16-whf8-1224-maxtext | 8, 16 | 3459, 3903 | -200 | +.003 | 0.72 |
+| LoomFormerMediumRoPEOverwriteSerialFFNMLinearWrite24 | xd-v5p-16-whf24-1224-maxtext | 24, 16 | 3017, 3905 | 200 | -.001 | 0.7 |
+| LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedWrite24 | xd-v5p-16-whe24-1224-maxtext | 16, 24 | 3225, 3904 | -200 | -.001 | 0.72 |
+| LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedWrite32 | xd-v5p-16-whe32-1224-maxtext | 16, 32 | 3212, 3904 | -400 | -.0015 | 0.72 |
+
+Runtime fb589a8 in codex/loom-write-heads at /home/xd/.codex/worktrees/loom-write-heads/maxtext.
+Main snapshot 8b7d5cb6. See /data0/xd/bam_diagnostics/loom-write-heads-1224 for the AOT and validation logs.
+All runs use s13500, TruePile 4096, tuned Splash, Pallas, full remat, UE5a
+primary and UC1a backup. Group loom-write-heads-1224 reports the four curves
+together every 4000 steps with no planned eliminations. Common gain reference
+BamMHAMediumPropC256TruePile.
+
+## Completed comparison
+
+Final five matched windows, 12,600 through 13,400 against 16/16.
+The medium parent averaged 2.245690 at .71775 steps/s. The speed comparison
+uses steps 20–99 and is not paired on the same TPU.
+
+| Variant | Loss | Gap | Multiplier | Throughput delta |
+|---|---:|---:|---:|---:|
+| FFN_m 8 | 2.246447 | +.000758 | .99573 | +3.86% |
+| FFN_m 24 | 2.243988 | −.001702 | 1.00964 | +2.20% |
+| Embedding 24 | 2.244621 | −.001068 | 1.00604 | −.26% |
+| Embedding 32 | 2.248531 | +.002842 | .98396 | −.23% |
+
+FFN_m 24 beat embedding 24 in all 37 available aligned windows from 6k.
+The windows are correlated and the study uses one seed. The embedding 32
+prior was wrong. More rank capacity alone did not predict lower loss.
+An untested 24/24 combination would use body width 3004 and last width
+3905 at the exact parent budget. All four runs completed without preemptions.
+Resource and checkpoint closeout verified. See r13.json and leases.json
+in the artifact directory above.

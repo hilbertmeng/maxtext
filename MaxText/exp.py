@@ -23995,6 +23995,15 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedWrite32(LoomFormerMedium
     compare_runs = ['LoomFormerMediumRoPEOverwriteSerialFFNMLinear']
 
 
+class LoomFormerMediumRoPEOverwriteSerialFFNMLinearWrite24EmbedWrite24(LoomFormerMediumRoPEOverwriteSerialFFNMLinearWrite24):
+    """24 FFN_m and 24 embedding write heads with 16 attention heads."""
+    # ledger only: codex/loom-write-heads, /home/xd/.codex/worktrees/loom-write-heads/maxtext.
+    model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearWrite24EmbedWrite24'
+    loom_embed_write_heads = 24
+    base_mlp_dim = 3004
+    compare_runs = ['LoomFormerMediumRoPEOverwriteSerialFFNMLinear', 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearWrite24']
+
+
 class LoomFormerMediumRoPEOverwriteSerialFFNMLinearGELU(LoomFormerMediumRoPEOverwriteSerialFFNM):
     # ledger only: codex/loom-serial-width, /home/xd/.codex/worktrees/loom-serial-width/maxtext.
     # code_commit: 3f4085c; UC1a xd-v5p-16-swgelu-1222-maxtext, steps 20-99 mean 0.71413 step/s.

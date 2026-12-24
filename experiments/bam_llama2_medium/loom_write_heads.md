@@ -27,3 +27,24 @@ All runs use s13500, TruePile 4096, tuned Splash, Pallas, full remat, UE5a
 primary and UC1a backup. Group loom-write-heads-1224 reports the four curves
 together every 4000 steps with no planned eliminations. Common gain reference
 BamMHAMediumPropC256TruePile.
+
+## Completed comparison
+
+Final five matched windows, 12,600 through 13,400 against 16/16.
+The medium parent averaged 2.245690 at .71775 steps/s. The speed comparison
+uses steps 20–99 and is not paired on the same TPU.
+
+| Variant | Loss | Gap | Multiplier | Throughput delta |
+|---|---:|---:|---:|---:|
+| FFN_m 8 | 2.246447 | +.000758 | .99573 | +3.86% |
+| FFN_m 24 | 2.243988 | −.001702 | 1.00964 | +2.20% |
+| Embedding 24 | 2.244621 | −.001068 | 1.00604 | −.26% |
+| Embedding 32 | 2.248531 | +.002842 | .98396 | −.23% |
+
+FFN_m 24 beat embedding 24 in all 37 available aligned windows from 6k.
+The windows are correlated and the study uses one seed. The embedding 32
+prior was wrong. More rank capacity alone did not predict lower loss.
+An untested 24/24 combination would use body width 3004 and last width
+3905 at the exact parent budget. All four runs completed without preemptions.
+Resource and checkpoint closeout verified. See r13.json and leases.json
+in the artifact directory above.

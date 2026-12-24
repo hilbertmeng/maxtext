@@ -649,6 +649,78 @@ class LoomLoopTest(unittest.TestCase):
     np.testing.assert_allclose(u.astype(jnp.float32), x.astype(jnp.float32), rtol=.01)
     np.testing.assert_array_equal(lf.x_global_correction(ports, v), 0)
 
+  def test_e6b_budget(self):
+    cfg = _init_cfg(self.tmp, ["exp_name=LoomFormerMediumSerialLinearWriteVNormE6b",
+                               "per_device_batch_size=1", "max_target_length=128"])
+    self.assertTrue(cfg.loom_x_fixed_identity)
+    self.assertTrue(cfg.loom_serial_linear and cfg.loom_ffn_write_v_norm and cfg.scan_layers)
+    self.assertTrue(cfg.record_training_health_metrics and cfg.sa_use_fused_bwd_kernel)
+    self.assertFalse(cfg.record_internal_nn_metrics or cfg.loom_x_dynamic_rw or cfg.loom_x_local_o or cfg.loom_vector_mudd)
+    self.assertEqual((cfg.mlp_dim, cfg.loom_last_ffn_x_dim, cfg.loom_x_global_rank, cfg.tensorboard_gcs_rotate_period,
+                      cfg.checkpoint_period, cfg.learning_rate_schedule_steps), (3120, 3904, 32, 500, 200, 13500))
+    model, mesh = _make_model_and_mesh(cfg)
+    with mesh, nn_partitioning.axis_rules(cfg.logical_axis_rules):
+      tree = jax.eval_shape(lambda k: model.init({"params": k}, *model_args(make_batch()),
+                                                 enable_dropout=False), jax.random.PRNGKey(0))
+    params = max_utils.unbox_logicallypartioned(tree["params"])
+    self.assertEqual(sum(p.size for p in jax.tree.leaves(params)), 432_323_572)
+    for group, count in (("layers", 17), ("last_layer", 1)):
+      for name in ("x_global_attn", "x_global_ffn"):
+        self.assertEqual(sum(p.size for p in jax.tree.leaves(params["decoder"][group][name])), count * 205_904)
+        for projection in ("down", "read", "write", "gates"):
+          leaf = tree["params"]["decoder"][group][name][projection]
+          self.assertEqual(leaf.names[0], "embed")
+
+  def test_e6b_native_vs_fused(self):
+    self.check_fused_adapter(["exp_name=LoomFormerMediumSerialLinearWriteVNormE6b", *SMALL_UNSHARED_MUDD[1:]], "full", None)
+
+  def test_e6b_nonzero_reference(self):
+    cfg = SimpleNamespace(num_query_heads=3, head_dim=5, weight_dtype=jnp.float32, normalization_layer_epsilon=1e-6)
+    module = lf.LoomXGlobalPorts(cfg, lf.LoomConfig(loom_x_global_rank=4, loom_x_fixed_identity=True))
+    x, v, g = jax.random.normal(jax.random.PRNGKey(0), (3, 2, 4, 15))
+    w = max_utils.unbox_logicallypartioned(module.init(jax.random.PRNGKey(1), x)["params"])
+    w["gates"] = jax.random.normal(jax.random.PRNGKey(2), w["gates"].shape) * .3
+    u, ports = module.apply({"params": w}, x)
+    def norm(a, eps=1e-6):
+      return a / np.sqrt(np.mean(a*a, axis=-1, keepdims=True) + eps)
+    w = jax.tree.map(np.asarray, w)
+    h = norm(np.asarray(x))
+    hr, hw = np.split(np.asarray(nn.gelu(h @ w["down"])), 2, axis=-1)
+    rq, rl, sl, wk, wl = np.split(1 / (1 + np.exp(-(h @ w["gates"] + w["bias"]))), 5, axis=-1)
+    q, ql = np.split(norm((hr @ w["read"]).reshape(2,4,6,3), 1e-4), 2, axis=-2)
+    k, kl = np.split(norm((hw @ w["write"]).reshape(2,4,6,3), 1e-4), 2, axis=-2)
+    slots = np.asarray(x).reshape(2,4,3,5)
+    main = (np.eye(3) + .1 * rq[...,None] * q) @ slots
+    local = (1.1/.99 * sl[...,None] * w["local_static"] + .1 * rl[...,None] * ql) @ slots
+    np.testing.assert_allclose(u, main.reshape(x.shape), atol=2e-6)
+    np.testing.assert_allclose(ports[1], local, atol=2e-6)
+    matrix = np.eye(3) + .25 * wk[...,None] * k
+    update = matrix.swapaxes(-1,-2) @ np.asarray(v).reshape(slots.shape)
+    update += .05 * (wl[...,None] * kl).swapaxes(-1,-2) @ norm(local)
+    np.testing.assert_allclose(lf.x_fixed_identity_update(ports, v), update.reshape(v.shape), atol=2e-6)
+    grad = jax.grad(lambda z: jnp.sum(lf.x_fixed_identity_update(ports, z)*g))(v)
+    np.testing.assert_allclose(grad, (matrix @ np.asarray(g).reshape(slots.shape)).reshape(v.shape), atol=2e-6)
+
+  def test_e6b_identity_and_learning(self):
+    cfg = SimpleNamespace(num_query_heads=16, head_dim=75, weight_dtype=jnp.float32, normalization_layer_epsilon=1e-6)
+    module = lf.LoomXGlobalPorts(cfg, lf.LoomConfig(loom_x_global_rank=32, loom_x_fixed_identity=True))
+    x, v, target = jax.random.normal(jax.random.PRNGKey(3), (3, 2, 8, 1200))
+    x, v = (x * .01).astype(jnp.bfloat16), (v * .01).astype(jnp.bfloat16)
+    p = max_utils.unbox_logicallypartioned(module.init(jax.random.PRNGKey(4), x)["params"])
+    self.assertNotIn("main_static", p)
+    np.testing.assert_allclose(jax.nn.sigmoid(p["bias"]), np.repeat([.05,.05,.9,.1,.1],16), atol=1e-6)
+    def loss(w, a, b):
+      u, ports = module.apply({"params": w}, a)
+      correction = lf.x_fixed_identity_update(ports, b)
+      self.assertEqual((u.dtype, correction.dtype), (jnp.bfloat16, jnp.bfloat16))
+      return jnp.sum((u + correction).astype(jnp.float32) * target)
+    grads, gx, gv = jax.grad(loss, argnums=(0,1,2))(p, x, v)
+    for g in [*grads.values(), gx, gv, *jnp.split(grads["gates"], 5, axis=-1)]:
+      self.assertTrue(jnp.all(jnp.isfinite(g)) and jnp.any(g != 0))
+    u, ports = module.apply({"params": dict(p, read=p["read"]*0, write=p["write"]*0)}, x)
+    np.testing.assert_allclose(u.astype(jnp.float32), x.astype(jnp.float32), rtol=.01)
+    np.testing.assert_array_equal(lf.x_fixed_identity_update(ports, v), v)
+
   def test_e4_budget(self):
     cfg = _init_cfg(self.tmp, ["exp_name=LoomFormerMediumSerialLinearWriteVNormE4",
                                "per_device_batch_size=1", "max_target_length=128"])

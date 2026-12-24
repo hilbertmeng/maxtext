@@ -24480,10 +24480,21 @@ class LoomFormerMediumSerialLinearWriteVNormE5(LoomFormerMediumSerialLinearWrite
     """Two gated X reads and writes per sublayer. Offset routing parameters in the first 17 FFNs."""
     # code_commit: 97647e5, v5p-16 UC1a, steps 10–14 mean .4970 step/s (-0.8% vs E4).
     # 432,290,164 params (-17,964 vs E4), no new history cache. Training health on, internal stats off.
+    # Stopped at 4184 on request after reversal. Mean train loss vs E4 was -0.01268 at 800-999,
+    # +0.00485 at 3800-3999. See training_reports/loom_serial_wv_e5_20261224/plan.md (#4189).
     model_name = 'LoomFormerMediumSerialLinearWriteVNormE5'
     base_mlp_dim = 3108
     loom_x_global_rank = 32
     compare_runs = ['LoomFormerMediumSerialLinearWriteVNormE4', 'LoomFormerMediumSerialLinearWriteVNormE3',
+                    'LoomFormerMediumSerialLinearWriteVNormMudd', 'LoomFormerMediumSerialLinearWriteVNorm']
+
+
+class LoomFormerMediumSerialLinearWriteVNormE6b(LoomFormerMediumSerialLinearWriteVNormE5):
+    """Fixed main identities and raw X writes. LocalO and memory retain value normalization."""
+    model_name = 'LoomFormerMediumSerialLinearWriteVNormE6b'
+    base_mlp_dim = 3120
+    loom_x_fixed_identity = True
+    compare_runs = ['LoomFormerMediumSerialLinearWriteVNormE4', 'LoomFormerMediumSerialLinearWriteVNormE5',
                     'LoomFormerMediumSerialLinearWriteVNormMudd', 'LoomFormerMediumSerialLinearWriteVNorm']
 
 

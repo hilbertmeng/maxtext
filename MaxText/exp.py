@@ -23951,6 +23951,7 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinear(LoomFormerMediumRoPEOverwrit
 
 class LoomFormerMediumRoPEOverwriteSerialFFNMLinearWrite8(LoomFormerMediumRoPEOverwriteSerialFFNMLinear):
     # ledger only: codex/loom-write-heads, /home/xd/.codex/worktrees/loom-write-heads/maxtext.
+    # code_commit: fb589a8; UE5a xd-v5p-16-whf8-1224-maxtext, steps 20-99 mean 0.745463 step/s.
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearWrite8'
     loom_ffn_m_write_heads = 8
     loom_ffn_m_dim = 600
@@ -23961,6 +23962,7 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearWrite8(LoomFormerMediumRoPEOv
 
 class LoomFormerMediumRoPEOverwriteSerialFFNMLinearWrite24(LoomFormerMediumRoPEOverwriteSerialFFNMLinear):
     # ledger only: codex/loom-write-heads, /home/xd/.codex/worktrees/loom-write-heads/maxtext.
+    # code_commit: fb589a8; UE5a xd-v5p-16-whf24-1224-maxtext, steps 20-99 mean 0.733537 step/s.
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearWrite24'
     loom_ffn_m_write_heads = 24
     loom_ffn_m_dim = 1800
@@ -23971,6 +23973,7 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearWrite24(LoomFormerMediumRoPEO
 
 class LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedWrite24(LoomFormerMediumRoPEOverwriteSerialFFNMLinear):
     # ledger only: codex/loom-write-heads, /home/xd/.codex/worktrees/loom-write-heads/maxtext.
+    # code_commit: fb589a8; UE5a xd-v5p-16-whe24-1224-maxtext, steps 20-99 mean 0.715875 step/s.
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedWrite24'
     loom_embed_write_heads = 24
     base_mlp_dim = 3225
@@ -23980,6 +23983,7 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedWrite24(LoomFormerMedium
 
 class LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedWrite32(LoomFormerMediumRoPEOverwriteSerialFFNMLinear):
     # ledger only: codex/loom-write-heads, /home/xd/.codex/worktrees/loom-write-heads/maxtext.
+    # code_commit: fb589a8; UE5a xd-v5p-16-whe32-1224-maxtext, steps 20-99 mean 0.716087 step/s.
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedWrite32'
     loom_embed_write_heads = 32
     base_mlp_dim = 3212

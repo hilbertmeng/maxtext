@@ -24493,6 +24493,8 @@ class LoomFormerMediumSerialLinearWriteVNormE6b(LoomFormerMediumSerialLinearWrit
     """Fixed main identities and raw X writes. LocalO and memory retain value normalization."""
     # code_commit: 583d300, v5p-16 UC1a, steps 10–14 mean .5064 step/s (+1.1% vs E4, +1.9% vs E5).
     # 432,323,572 params (+15,444 vs E4), no added history cache. FFN 3120 for layers 1–17, 3904 last.
+    # Completed 13500. Last 200 paired steps (13300–13499): E6b train loss 2.24369,
+    # -0.00798 vs E4, -0.00527 vs A, +0.00642 vs X-MUDD. Three preemptions recovered.
     model_name = 'LoomFormerMediumSerialLinearWriteVNormE6b'
     base_mlp_dim = 3120
     loom_x_fixed_identity = True

@@ -24527,6 +24527,8 @@ class LoomFormerMediumSerialLinearWriteVNormE8(LoomFormerMediumSerialLinearWrite
 class LoomFormerMediumSerialLinearWriteVNormE7Scale0p01(LoomFormerMediumSerialLinearWriteVNormE7):
     # code_commit: d28f5d7, v5p-16 UC1a, steps 10–14 mean .4966 step/s (-1.08% vs E7).
     # 432,324,724 params, unchanged from E7. Only the main Q/K scale initialization differs.
+    # Completed 13500. Last 200 paired steps (13300–13499): train loss 2.24316,
+    # -0.00066 vs E7, -0.00053 vs E6b, -0.00580 vs A, +0.00589 vs X-MUDD. One preemption recovered.
     model_name = 'LoomFormerMediumSerialLinearWriteVNormE7Scale0p01'
     loom_x_scale_init = 0.01
     compare_runs = ['LoomFormerMediumSerialLinearWriteVNormE7', 'LoomFormerMediumSerialLinearWriteVNormE6b',

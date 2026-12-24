@@ -596,6 +596,9 @@ class LoomLoopTest(unittest.TestCase):
     for group, count in (("layers", 17), ("last_layer", 1)):
       for name in ("x_global_attn", "x_global_ffn"):
         self.assertEqual(sum(p.size for p in jax.tree.leaves(params["decoder"][group][name])), count * 225_376)
+        for projection in ("down", "read", "write", "gates"):
+          leaf = tree["params"]["decoder"][group][name][projection]
+          self.assertEqual(leaf.names[0], "embed")
 
   def test_e5_native_vs_fused(self):
     self.check_fused_adapter(["exp_name=LoomFormerMediumSerialLinearWriteVNormE5", *SMALL_UNSHARED_MUDD[1:]], "full", None)

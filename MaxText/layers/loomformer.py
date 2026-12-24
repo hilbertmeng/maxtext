@@ -1290,8 +1290,9 @@ class LoomXGlobalPorts(nn.Module):
     init = nn.initializers.normal(lc.loom_init_std)
 
     def param(name, shape, initializer=init):
-      return self.param(name, nn.with_logical_partitioning(initializer, (None,) * len(shape)),
-                        shape, cfg.weight_dtype).astype(x.dtype)
+      # Match MRead/MWrite FSDP for both the full-width and rank-input projections.
+      axes = ("embed", None) if name in ("down", "read", "write", "gates") else (None,) * len(shape)
+      return self.param(name, nn.with_logical_partitioning(initializer, axes), shape, cfg.weight_dtype).astype(x.dtype)
 
     # Pack independent projections. Within each address projection the main rows come first.
     h = rms_norm_unit(x, cfg.normalization_layer_epsilon)

@@ -48,3 +48,18 @@ An untested 24/24 combination would use body width 3004 and last width
 3905 at the exact parent budget. All four runs completed without preemptions.
 Resource and checkpoint closeout verified. See r13.json and leases.json
 in the artifact directory above.
+
+## Joint 24/24 follow-up
+
+LoomFormerMediumRoPEOverwriteSerialFFNMLinearWrite24EmbedWrite24,
+commit 605dc7c, codex/loom-write-heads, xd-v5p-16-whboth-1224-maxtext.
+The only main changes since the original fork were ledger entries in exp.py.
+Uses 3004 / 3905 vector widths. Extra charge 18 × 8 × 99,425 = 14,317,200
+is paid by (17 × 234 − 1) × 3600, leaving 432,132,628 parameters.
+Formal budget, shape, full gradient and summary writer tests passed.
+Both direct 16/16 and stronger 24/16 controls are registered.
+The study-specific combo_metrics.py in the artifact directory measures
+(16/16 loss minus joint loss) divided by the sum of both standalone loss
+reductions over five common windows. Predicted retention 80%, reduction
+.00222 vs 16/16 and .00051 vs 24/16, speed .73 steps/s. Report every 4k
+in loom-write-combo-1224, no scheduled early elimination.

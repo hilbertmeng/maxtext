@@ -23949,6 +23949,40 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinear(LoomFormerMediumRoPEOverwrit
     compare_runs = ['LoomFormerMediumRoPEOverwriteSerialFFNM']
 
 
+class LoomFormerMediumRoPEOverwriteSerialFFNMLinearWrite8(LoomFormerMediumRoPEOverwriteSerialFFNMLinear):
+    model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearWrite8'
+    loom_ffn_m_write_heads = 8
+    loom_ffn_m_dim = 600
+    base_mlp_dim = 3459
+    loom_last_ffn_x_dim = 3903
+    compare_runs = ['LoomFormerMediumRoPEOverwriteSerialFFNMLinear']
+
+
+class LoomFormerMediumRoPEOverwriteSerialFFNMLinearWrite24(LoomFormerMediumRoPEOverwriteSerialFFNMLinear):
+    model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearWrite24'
+    loom_ffn_m_write_heads = 24
+    loom_ffn_m_dim = 1800
+    base_mlp_dim = 3017
+    loom_last_ffn_x_dim = 3905
+    compare_runs = ['LoomFormerMediumRoPEOverwriteSerialFFNMLinear']
+
+
+class LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedWrite24(LoomFormerMediumRoPEOverwriteSerialFFNMLinear):
+    model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedWrite24'
+    loom_embed_write_heads = 24
+    base_mlp_dim = 3225
+    loom_last_ffn_x_dim = 3904
+    compare_runs = ['LoomFormerMediumRoPEOverwriteSerialFFNMLinear']
+
+
+class LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedWrite32(LoomFormerMediumRoPEOverwriteSerialFFNMLinear):
+    model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedWrite32'
+    loom_embed_write_heads = 32
+    base_mlp_dim = 3212
+    loom_last_ffn_x_dim = 3904
+    compare_runs = ['LoomFormerMediumRoPEOverwriteSerialFFNMLinear']
+
+
 class LoomFormerMediumRoPEOverwriteSerialFFNMLinearGELU(LoomFormerMediumRoPEOverwriteSerialFFNM):
     # ledger only: codex/loom-serial-width, /home/xd/.codex/worktrees/loom-serial-width/maxtext.
     # code_commit: 3f4085c; UC1a xd-v5p-16-swgelu-1222-maxtext, steps 20-99 mean 0.71413 step/s.

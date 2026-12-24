@@ -70,14 +70,23 @@ class RoPEOverwriteTest(unittest.TestCase):
   def test_serial_ffn_m_linear(self):
     self._check_serial('LoomFormerMediumRoPEOverwriteSerialFFNMLinear')
 
-  def _check_serial(self, exp):
+  def test_linear_write_heads(self):
+    for suffix, ffn, embed, width, tail, delta in (
+        ('Write8', 8, 16, 3459, 3903, -200), ('Write24', 24, 16, 3017, 3905, 200),
+        ('EmbedWrite24', 16, 24, 3225, 3904, -200), ('EmbedWrite32', 16, 32, 3212, 3904, -400)):
+      with self.subTest(suffix=suffix):
+        self._check_serial('LoomFormerMediumRoPEOverwriteSerialFFNMLinear' + suffix, ffn, embed, width, tail, delta)
+
+  def _check_serial(self, exp, ffn=16, embed=16, width=3238, tail=3904, delta=0):
     with tempfile.TemporaryDirectory() as tmp:
       (Path(tmp) / "loom_merge_test").mkdir()
       cfg = _init_cfg(tmp, [f'exp_name={exp}', 'per_device_batch_size=1', 'max_target_length=128'])
-      linear = exp.endswith("Linear")
+      linear = "Linear" in exp
+      self.assertEqual((cfg.num_query_heads, cfg.num_kv_heads, cfg.head_dim, cfg.loom_d_k), (16, 16, 75, 32))
+      self.assertEqual((cfg.loom_ffn_m_write_heads or 16, cfg.loom_embed_write_heads or 16), (ffn, embed))
       self.assertEqual(cfg.loom_ffn_m_type, "linear" if linear else "swiglu")
-      self.assertEqual(cfg.mlp_dim, 3238 if linear else 2510)
-      self.assertEqual(cfg.loom_last_ffn_x_dim, 3904)
+      self.assertEqual(cfg.mlp_dim, width if linear else 2510)
+      self.assertEqual(cfg.loom_last_ffn_x_dim, tail)
       self.assertTrue(cfg.loom_serial_ffn_m and cfg.rope_overwrite and cfg.loom_pallas and cfg.loom_splash)
       model, mesh = _make_model_and_mesh(cfg)
       tok = jnp.ones((1, 128), jnp.int32)
@@ -85,11 +94,14 @@ class RoPEOverwriteTest(unittest.TestCase):
         tree = jax.eval_shape(lambda key: model.init({'params': key}, tok, jnp.arange(128)[None],
             tok, tok.astype(jnp.float32), tok, enable_dropout=False), jax.random.PRNGKey(0))
       params = max_utils.unbox_logicallypartioned(tree['params'])
-      self.assertEqual(sum(np.prod(x.shape) for x in jax.tree.leaves(params)), 432112228 + 17 * 1200)
+      self.assertEqual(sum(np.prod(x.shape) for x in jax.tree.leaves(params)), 432112228 + 17 * 1200 + delta)
       if linear:
         kernels = [v.shape for path, v in jax.tree.leaves_with_path(params)
                    if any(getattr(key, "key", None) == "ffn_m" for key in path)]
-        shape = [cfg.emb_dim, cfg.emb_dim]
+        embed_shapes = [v.shape for path, v in jax.tree.leaves_with_path(params)
+                        if any(getattr(key, "key", None) == "W_e" for key in path)]
+        self.assertEqual(embed_shapes, [(1200, embed, 75)])
+        shape = [cfg.emb_dim, ffn * cfg.head_dim]
         shape.insert(cfg.param_scan_axis, cfg.num_decoder_layers - 1)
         self.assertEqual(kernels, [tuple(shape)])
     self._check_gradients([(exp, [])])

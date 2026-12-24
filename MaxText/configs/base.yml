@@ -793,6 +793,8 @@ loom_d_r: 256
 loom_rope_dim: 18
 rope_overwrite: False # Loom: replace trailing M-read Q/K coordinates with standard RoPE instead of appending.
 loom_ffn_m_type: swiglu # swiglu or linear (one bias-free D-to-D projection for serial FFN_m)
+loom_ffn_m_write_heads: 0 # 0 inherits query heads; overrides for linear FFN_m
+loom_embed_write_heads: 0 # 0 inherits query heads
 loom_serial_ffn_m: False # Feed memory FFN and write controls from the post-vector-FFN residual.
 loom_mha_head_gate: False # Token-dependent sigmoid gate on context attention output, before adding localO.
 loom_dme_enabled: False # Segment-specific read-only matrix token embeddings, separate from M.

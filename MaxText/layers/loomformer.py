@@ -54,6 +54,8 @@ class LoomConfig:
   loom_rope_dim: int = 18
   rope_overwrite: bool = False  # Replace trailing M-read Q/K coordinates instead of appending RoPE.
   loom_serial_ffn_m: bool = False
+  loom_ffn_m_write_heads: int = 0
+  loom_embed_write_heads: int = 0
   loom_ffn_m_type: str = "swiglu"
   loom_mha_head_gate: bool = False
   loom_dme_enabled: bool = False
@@ -131,6 +133,11 @@ class LoomConfig:
       raise ValueError(f"loom_rope_dim must be even, got {self.loom_rope_dim}")
     if not isinstance(self.rope_overwrite, bool):
       raise ValueError(f"rope_overwrite must be bool, got {self.rope_overwrite!r}")
+    for count in (self.loom_ffn_m_write_heads, self.loom_embed_write_heads):
+      if type(count) is not int or count < 0:
+        raise ValueError("Loom write head overrides must be nonnegative integers")
+    if self.loom_ffn_m_write_heads and self.loom_ffn_m_type != "linear":
+      raise ValueError("Independent FFN_m write heads require a linear memory projection")
     if self.loom_ffn_m_type not in ("swiglu", "linear"):
       raise ValueError(f"Unknown memory FFN type: {self.loom_ffn_m_type}")
     if self.loom_ffn_m_type != "swiglu" and not self.loom_serial_ffn_m:
@@ -473,9 +480,11 @@ class MWrite(nn.Module):
   loom_cfg: LoomConfig
   up_lead_axis: Optional[str] = "embed"
 
+  write_heads: int = 0
+
   def setup(self):
     cfg, lc = self.config, self.loom_cfg
-    n, d_k, d_r = cfg.num_query_heads, lc.loom_d_k, lc.loom_d_r
+    n, d_k, d_r = self.write_heads or cfg.num_query_heads, lc.loom_d_k, lc.loom_d_r
     loom_init = nn.initializers.normal(lc.loom_init_std)
 
     self.W_w2 = dense_proj((n, d_k), loom_init, (self.up_lead_axis, "q_heads", "kv"), cfg,
@@ -509,12 +518,12 @@ class LoomEmbedWrite(nn.Module):
 
   def setup(self):
     cfg, lc = self.config, self.loom_cfg
-    n, d, d_r = cfg.num_query_heads, cfg.head_dim, lc.loom_d_r
+    n, d, d_r = lc.loom_embed_write_heads or cfg.num_query_heads, cfg.head_dim, lc.loom_d_r
     loom_init = nn.initializers.normal(lc.loom_init_std)
 
     self.W_e = dense_proj((n, d), loom_init, ("embed", "q_heads", "kv"), cfg, name="W_e")
     self.W_w1 = dense_proj(d_r, loom_init, ("embed", None), cfg, name="W_w1")
-    self.m_write = MWrite(config=cfg, loom_cfg=lc, up_lead_axis="embed", name="m_write")
+    self.m_write = MWrite(config=cfg, loom_cfg=lc, up_lead_axis="embed", write_heads=n, name="m_write")
 
   def __call__(self, x: Array) -> Array:
     cfg, lc = self.config, self.loom_cfg
@@ -1061,12 +1070,12 @@ class LoomDecoderLayer(nn.Module):
     )
 
     if write_here:
-      n, d_r = cfg.num_query_heads, lc.loom_d_r
+      n, d_r = lc.loom_ffn_m_write_heads or cfg.num_query_heads, lc.loom_d_r
       up_lead = None if replicate_rank_up(lc, n, cfg.num_decoder_layers, self.mesh, d_r) else "embed"
       if lc.loom_serial_ffn_m:
         self.ln_m = rms_norm_layer(cfg, "ln_m")
       if lc.loom_ffn_m_type == "linear":
-        self.ffn_m = dense_proj(cfg.emb_dim, loom_init, ("embed", "mlp"), cfg, quant=self.quant, name="ffn_m")
+        self.ffn_m = dense_proj(n * cfg.head_dim, loom_init, ("embed", "mlp"), cfg, quant=self.quant, name="ffn_m")
       else:
         self.ffn_m = linears.MlpBlock(
             config=cfg,
@@ -1081,7 +1090,7 @@ class LoomDecoderLayer(nn.Module):
             name="ffn_m",
         )
       self.ffn_W_w1 = dense_proj(d_r, loom_init, ("embed", None), cfg, quant=self.quant, name="ffn_W_w1")
-      self.ffn_m_write = MWrite(config=cfg, loom_cfg=lc, up_lead_axis=up_lead, name="ffn_m_write")
+      self.ffn_m_write = MWrite(config=cfg, loom_cfg=lc, up_lead_axis=up_lead, write_heads=n, name="ffn_m_write")
 
     self.dropout = nn.Dropout(rate=cfg.dropout_rate, broadcast_dims=(-2,))
 
@@ -1120,7 +1129,7 @@ class LoomDecoderLayer(nn.Module):
       hm = nn.with_logical_constraint(
           self.ln_m(x_out), ("activation_batch", "activation_norm_length", "activation_embed")
       ) if lc.loom_serial_ffn_m else h2
-      n, d = cfg.num_query_heads, cfg.head_dim
+      n, d = lc.loom_ffn_m_write_heads or cfg.num_query_heads, cfg.head_dim
       write_eps = float(lc.loom_write_eps if lc.loom_write_eps is not None else cfg.normalization_layer_epsilon)
       if lc.loom_ffn_m_type == "linear":
         o_ffn = self.ffn_m(hm)

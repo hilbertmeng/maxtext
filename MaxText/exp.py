@@ -23998,6 +23998,7 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedWrite32(LoomFormerMedium
 class LoomFormerMediumRoPEOverwriteSerialFFNMLinearWrite24EmbedWrite24(LoomFormerMediumRoPEOverwriteSerialFFNMLinearWrite24):
     """24 FFN_m and 24 embedding write heads with 16 attention heads."""
     # ledger only: codex/loom-write-heads, /home/xd/.codex/worktrees/loom-write-heads/maxtext.
+    # code_commit: 605dc7c; UE5a xd-v5p-16-whboth-1224-maxtext, steps 20-99 mean .7385 step/s.
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearWrite24EmbedWrite24'
     loom_embed_write_heads = 24
     base_mlp_dim = 3004

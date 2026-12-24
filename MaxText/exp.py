@@ -24478,6 +24478,8 @@ class LoomFormerMediumSerialLinearWriteVNormE4(LoomFormerMediumSerialLinearWrite
 
 class LoomFormerMediumSerialLinearWriteVNormE5(LoomFormerMediumSerialLinearWriteVNorm):
     """Two gated X reads and writes per sublayer. Offset routing parameters in the first 17 FFNs."""
+    # code_commit: 97647e5, v5p-16 UC1a, steps 10–14 mean .4970 step/s (-0.8% vs E4).
+    # 432,290,164 params (-17,964 vs E4), no new history cache. Training health on, internal stats off.
     model_name = 'LoomFormerMediumSerialLinearWriteVNormE5'
     base_mlp_dim = 3108
     loom_x_global_rank = 32

@@ -23967,6 +23967,15 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearWrite24(LoomFormerMediumRoPEO
     compare_runs = ['LoomFormerMediumRoPEOverwriteSerialFFNMLinear']
 
 
+class LoomFormerMediumRoPEOverwriteSerialFFNMLinearWrite32(LoomFormerMediumRoPEOverwriteSerialFFNMLinear):
+    model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearWrite32'
+    loom_ffn_m_write_heads = 32
+    loom_ffn_m_dim = 2400
+    base_mlp_dim = 2796
+    loom_last_ffn_x_dim = 3906
+    compare_runs = ['LoomFormerMediumRoPEOverwriteSerialFFNMLinear', 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearWrite24']
+
+
 class LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedWrite24(LoomFormerMediumRoPEOverwriteSerialFFNMLinear):
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedWrite24'
     loom_embed_write_heads = 24

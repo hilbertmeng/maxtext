@@ -23975,6 +23975,7 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearWrite24(LoomFormerMediumRoPEO
 
 class LoomFormerMediumRoPEOverwriteSerialFFNMLinearWrite32(LoomFormerMediumRoPEOverwriteSerialFFNMLinear):
     # ledger only: codex/loom-write-heads, /home/xd/.codex/worktrees/loom-write-heads/maxtext.
+    # code_commit: 3b48d58; UE5a xd-v5p-16-whf32-1224-maxtext, steps 20-99 mean .726575 step/s.
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearWrite32'
     loom_ffn_m_write_heads = 32
     loom_ffn_m_dim = 2400

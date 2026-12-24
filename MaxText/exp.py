@@ -24506,6 +24506,8 @@ class LoomFormerMediumSerialLinearWriteVNormE7(LoomFormerMediumSerialLinearWrite
     """Learn X main Q/K address gains from .001 with .5 gates. Keep E6b localO and M."""
     # code_commit: b013992, v5p-16 UC1a, steps 10–14 mean .5020 step/s (-0.87% vs E6b).
     # 432,324,724 params (+1,152). Per-layer Q/K gate × scale RMS logged for both sublayers.
+    # Completed 13500. Last 200 paired steps (13300–13499): E7 train loss 2.24382,
+    # +0.00013 vs E6b, +0.00655 vs X-MUDD, -0.00514 vs A, -0.00785 vs E4. Two preemptions recovered.
     model_name = 'LoomFormerMediumSerialLinearWriteVNormE7'
     loom_x_learned_scale = True
     compare_runs = ['LoomFormerMediumSerialLinearWriteVNormE6b', 'LoomFormerMediumSerialLinearWriteVNormMudd',

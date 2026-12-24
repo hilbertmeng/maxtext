@@ -60,6 +60,7 @@ class LoomConfig:
   rope_overwrite: bool = False  # Replace trailing M-read Q/K coordinates instead of appending RoPE.
   loom_x_dynamic_rw: bool = False
   loom_x_local_o: bool = False
+  loom_x_control_heads: int = 0
   loom_x_global_rank: int = 0
   loom_x_fixed_identity: bool = False
   loom_x_learned_scale: bool = False
@@ -167,6 +168,11 @@ class LoomConfig:
       raise ValueError(f"rope_overwrite must be bool, got {self.rope_overwrite!r}")
     if type(self.loom_x_global_rank) is not int or self.loom_x_global_rank < 0:
       raise ValueError("loom_x_global_rank must be a nonnegative integer")
+    if type(self.loom_x_control_heads) is not int or not 0 <= self.loom_x_control_heads <= num_heads:
+      raise ValueError("loom_x_control_heads must be between zero and the number of X slots")
+    if self.loom_x_control_heads and (not self.loom_x_learned_scale or self.loom_attention != "splash"
+                                      or self.loom_dme_enabled or self.loom_loop_repeats != 1):
+      raise ValueError("Direct X controls require E7 ports, single-pass Splash and no DME")
     if self.loom_x_learned_scale and not self.loom_x_fixed_identity:
       raise ValueError("Learned X address scales require fixed X identities")
     if self.loom_x_fixed_identity and not self.loom_x_global_rank:
@@ -531,7 +537,7 @@ class MShift(nn.Module):
   def setup(self):
     cfg, lc = self.config, self.loom_cfg
     d_k = lc.loom_d_k
-    self.W_sg = dense_proj(d_k, nn.initializers.zeros, ("embed", "kv"), cfg, name="W_sg")
+    self.W_sg = dense_proj(d_k, nn.initializers.zeros, (None if lc.loom_x_control_heads else "embed", "kv"), cfg, name="W_sg")
     self.b_sg = pass_param(self, "b_sg", nn.initializers.constant(logit(lc.loom_m_shift_init)),
                            ("kv",), (d_k,), self.num_passes)
 
@@ -569,11 +575,12 @@ class MRead(nn.Module):
     qbar_init = nn.initializers.normal(d_k ** -0.5) if self.is_value_arm else zeros_init
 
     self.W_r2 = rank_up_projection(cfg, lc, self.up_lead_axis, up_init, self.num_passes, "W_r2")
-    self.W_rg = dense_proj(n, zeros_init, ("embed", "q_heads"), cfg, name="W_rg")
+    gate_axis = None if lc.loom_x_control_heads else "embed"
+    self.W_rg = dense_proj(n, zeros_init, (gate_axis, "q_heads"), cfg, name="W_rg")
     self.b_rg = pass_param(self, "b_rg", nn.initializers.constant(logit(read_open)),
                            ("q_heads",), (n,), self.num_passes)
     self.q_bar = pass_param(self, "q_bar", qbar_init, ("q_heads", "kv"), (n, d_k), self.num_passes)
-    self.W_rg_bar = dense_proj(n, zeros_init, ("embed", "q_heads"), cfg, name="W_rg_bar")
+    self.W_rg_bar = dense_proj(n, zeros_init, (gate_axis, "q_heads"), cfg, name="W_rg_bar")
     self.b_rg_bar = pass_param(self, "b_rg_bar", nn.initializers.constant(stat_bias),
                                ("q_heads",), (n,), self.num_passes)
 
@@ -608,6 +615,7 @@ class MWrite(nn.Module):
   loom_cfg: LoomConfig
   up_lead_axis: Optional[str] = "embed"
   num_passes: int = 1
+  gate_axis: Optional[str] = "embed"
 
   def setup(self):
     cfg, lc = self.config, self.loom_cfg
@@ -615,7 +623,7 @@ class MWrite(nn.Module):
     loom_init = nn.initializers.normal(lc.loom_init_std)
 
     self.W_w2 = rank_up_projection(cfg, lc, self.up_lead_axis, loom_init, self.num_passes, "W_w2")
-    self.W_wg = dense_proj(n, loom_init, ("embed", "q_heads"), cfg, name="W_wg")
+    self.W_wg = dense_proj(n, loom_init, (self.gate_axis, "q_heads"), cfg, name="W_wg")
     self.b_wg = pass_param(self, "b_wg", nn.initializers.constant(logit(lc.loom_write_gate_init)),
                            ("q_heads",), (n,), self.num_passes)
 
@@ -896,9 +904,14 @@ class LoomMHA(nn.Module):
     loom_init = nn.initializers.normal(lc.loom_init_std)
     up_lead = None if replicate_rank_up(lc, n, cfg.num_decoder_layers, self.mesh, d_r) else "embed"
 
+    # C has 4 * 75 channels on Medium. Replicate control projections only.
+    ctrl_axis = None if lc.loom_x_control_heads else "embed"
+    if lc.loom_x_control_heads:
+      up_lead = None
     self.read_passes = self.num_passes if lc.loom_loop_untie_read else 1
     self.m_shift = MShift(config=cfg, loom_cfg=lc, num_passes=self.read_passes, name="m_shift")
-    self.W_r1 = dense_proj(d_r, loom_init, ("embed", None), cfg, name="W_r1")
+    if not lc.loom_x_control_heads:
+      self.W_r1 = dense_proj(d_r, loom_init, ("embed", None), cfg, name="W_r1")
 
     parent = self
     def vo_clone_init(_key, shape, dtype):
@@ -928,8 +941,8 @@ class LoomMHA(nn.Module):
                        name=f"dme_read_{arm}")
         setattr(self, f"dme_read_{arm}", reader)
 
-    self.W_q = dense_proj((n, r_dim), loom_init, ("embed", "q_heads", "kv"), cfg, name="W_q")
-    self.W_k = dense_proj((n, r_dim), loom_init, ("embed", "kv_heads", "kv_head_dim"), cfg, name="W_k")
+    self.W_q = dense_proj((n, r_dim), loom_init, (ctrl_axis, "q_heads", "kv"), cfg, name="W_q")
+    self.W_k = dense_proj((n, r_dim), loom_init, (ctrl_axis, "kv_heads", "kv_head_dim"), cfg, name="W_k")
     self.rotary_q = rotary_layer(cfg, r_dim, name="rotary_q")
     self.rotary_k = rotary_layer(cfg, r_dim, name="rotary_k")
     self.W_o = dense_proj(cfg.emb_dim, loom_init, ("heads", "kv", "embed"), cfg,
@@ -972,9 +985,10 @@ class LoomMHA(nn.Module):
         )
 
     if self.write_M:
-      self.W_w1 = dense_proj(d_r, loom_init, ("embed", None), cfg, name="W_w1")
+      if not lc.loom_x_control_heads:
+        self.W_w1 = dense_proj(d_r, loom_init, ("embed", None), cfg, name="W_w1")
       write_passes = self.num_passes if lc.loom_loop_untie_write else 1
-      self.m_write = MWrite(config=cfg, loom_cfg=lc, up_lead_axis=up_lead, num_passes=write_passes, name="m_write")
+      self.m_write = MWrite(config=cfg, loom_cfg=lc, up_lead_axis=up_lead, num_passes=write_passes, gate_axis=ctrl_axis, name="m_write")
 
   def compute_dc_args(self, x: Array, xr: Array):
     lc = self.loom_cfg
@@ -1120,7 +1134,7 @@ class LoomMHA(nn.Module):
     # 1. Vertical reads from shifted & normalized matrix memory M (Paper Eqs. 5, 7)
     eps = float(cfg.normalization_layer_epsilon)
     M_tilde = m_norm(self.m_shift(M_in, x, segment_ids, positions, pass_idx), eps)
-    xr = nn.gelu(self.W_r1(x))                                                # btD,Dm->btm
+    xr = x if lc.loom_x_control_heads else nn.gelu(self.W_r1(x))
     c_qk = select_pass(self.c_qk, self.read_passes, pass_idx)[0]
     c_vo = select_pass(self.c_vo, self.read_passes, pass_idx)[0]
     q_tilde = self.read_q(M_tilde, x, xr, c_qk, pass_idx)
@@ -1165,7 +1179,7 @@ class LoomMHA(nn.Module):
 
     if not self.write_M:
       return dx, M_in, None
-    xw = nn.gelu(self.W_w1(x))                                                # btD,Dm->btm
+    xw = x if lc.loom_x_control_heads else nn.gelu(self.W_w1(x))
     return dx, M_in, self.m_write.factors(o, x, xw, pass_idx)
 
 
@@ -1285,10 +1299,11 @@ class LoomRotatingFFN(nn.Module):
 
 
 class LoomXGlobalPorts(nn.Module):
-  """E5/E6b/E7. Compute both reads and both write addresses from the pre-sublayer residual."""
+  """Pack the main/local X ports. Only E8 attention replaces the main identity read."""
 
   config: Any
   loom_cfg: LoomConfig
+  control_heads: int = 0
 
   @nn.compact
   def __call__(self, x):
@@ -1304,12 +1319,12 @@ class LoomXGlobalPorts(nn.Module):
     # Pack independent projections. Within each address projection the main rows come first.
     h = rms_norm_unit(x, cfg.normalization_layer_epsilon)
     hr, hw = jnp.split(nn.gelu(h @ param("down", (n * d, 2 * rank))), 2, axis=-1)
-    shape = (*x.shape[:-1], 2 * n, n)
-    q = (hr @ param("read", (rank, 2 * n * n))).reshape(shape)
-    k = (hw @ param("write", (rank, 2 * n * n))).reshape(shape)
+    m = self.control_heads or n
+    q = (hr @ param("read", (rank, (m + n) * n))).reshape(*x.shape[:-1], m + n, n)
+    k = (hw @ param("write", (rank, 2 * n * n))).reshape(*x.shape[:-1], 2 * n, n)
     # E6b has no static gate on the main read. Keep the local static gate.
     n_static = n if lc.loom_x_fixed_identity else 2 * n
-    n_gates = 4 * n + n_static
+    n_gates = m + 3 * n + n_static
     logits = h @ param("gates", (n * d, n_gates), nn.initializers.zeros)
     stat = lc.loom_static_read_gate_init
     biases = (logit(lc.loom_read_gate_init), logit(stat / 1.1), logit(lc.loom_write_gate_init))
@@ -1318,16 +1333,22 @@ class LoomXGlobalPorts(nn.Module):
       del key, shape
       if lc.loom_x_learned_scale:
         # Packed main Q, local Q, static local, main K, local K.
-        return jnp.repeat(jnp.asarray([0., biases[0], biases[1], 0., biases[2]], dtype=dtype), n)
+        return jnp.concatenate([jnp.zeros((m,), dtype), jnp.repeat(jnp.asarray(
+            [biases[0], biases[1], 0., biases[2]], dtype=dtype), n)])
       return jnp.concatenate([jnp.full((width,), b, dtype) for b, width in zip(biases, (2*n, n_static, 2*n))])
 
     gates = jax.nn.sigmoid(logits + param("bias", (n_gates,), bias_init))
-    rg, sg, wg = jnp.split(gates[..., None], (2*n, 2*n + n_static), axis=-2)
+    rg, sg, wg = jnp.split(gates[..., None], (m+n, m+n + n_static), axis=-2)
     if lc.loom_x_fixed_identity:
-      eye = jnp.eye(n, dtype=x.dtype)
+      if self.control_heads:
+        def orthogonal_rows(key, shape, dtype):
+          return nn.initializers.orthogonal()(key, shape, jnp.float32).astype(dtype)
+        base = param("control_static", (m, n), orthogonal_rows)
+      else:
+        base = jnp.eye(n, dtype=x.dtype)
       local = param("local_static", (n, n), nn.initializers.normal(n ** -0.5))
       local_addr = (1.1 / stat) * sg * local
-      addr = jnp.concatenate((jnp.broadcast_to(eye, local_addr.shape), local_addr), axis=-2)
+      addr = jnp.concatenate((jnp.broadcast_to(base, (*x.shape[:-1], m, n)), local_addr), axis=-2)
     else:
       eye = param("main_static", (n, n), lambda key, shape, dtype: jnp.eye(n, dtype=dtype))
       local = param("local_static", (n, n), nn.initializers.normal(n ** -0.5))
@@ -1338,9 +1359,9 @@ class LoomXGlobalPorts(nn.Module):
       # Scale address columns independently. Gates select rows per token.
       qs = param("q_scale", (n,), nn.initializers.constant(lc.loom_x_scale_init))
       ks = param("k_scale", (n,), nn.initializers.constant(lc.loom_x_scale_init))
-      rq, rl = jnp.split(rg, 2, axis=-2)
+      rq, rl = jnp.split(rg, (m,), axis=-2)
       wk, wl = jnp.split(wg, 2, axis=-2)
-      qm, ql = jnp.split(q, 2, axis=-2)
+      qm, ql = jnp.split(q, (m,), axis=-2)
       km, kl = jnp.split(k, 2, axis=-2)
       addr = addr + jnp.concatenate((rq * (qm * qs), lc.loom_read_key_scale * rl * ql), axis=-2)
       keys = jnp.concatenate((wk * (km * ks), wl * kl), axis=-2)
@@ -1355,8 +1376,9 @@ class LoomXGlobalPorts(nn.Module):
       if lc.loom_x_fixed_identity:
         main, local_keys = jnp.split(keys, 2, axis=-2)
         keys = jnp.concatenate((.25 * main, local_keys), axis=-2)
-    main_v, local_v = jnp.split(addr @ x.reshape(*x.shape[:-1], n, d), 2, axis=-2)
-    return main_v.reshape(x.shape), (keys, local_v)
+    values = h if self.control_heads else x
+    main_v, local_v = jnp.split(addr @ values.reshape(*x.shape[:-1], n, d), (m,), axis=-2)
+    return main_v.reshape(*x.shape[:-1], m * d), (keys, local_v)
 
 
 def x_fixed_identity_update(ports, value):
@@ -1446,7 +1468,7 @@ class LoomDecoderLayer(nn.Module):
     write_here = self.write_M and not self.is_last_layer
 
     if lc.loom_x_global_rank:
-      self.x_global_attn = LoomXGlobalPorts(cfg, lc, name="x_global_attn")
+      self.x_global_attn = LoomXGlobalPorts(cfg, lc, control_heads=lc.loom_x_control_heads, name="x_global_attn")
       self.x_global_ffn = LoomXGlobalPorts(cfg, lc, name="x_global_ffn")
     elif lc.loom_x_dynamic_rw:
       self.x_address_attn = LoomXAddress(cfg, name="x_address_attn")
@@ -1560,7 +1582,11 @@ class LoomDecoderLayer(nn.Module):
       x_attn, attn_ports = self.x_global_attn(x_attn)
     elif lc.loom_x_dynamic_rw:
       x_attn, dk_attn = self.x_address_attn(x_attn)
-    h1 = self.ln_1(x_attn, pass_idx) if self.untie_norms else self.ln_1(x_attn)
+    # Direct controls already read normalized X. Keep the raw residual for the identity write.
+    if lc.loom_x_control_heads:
+      h1 = x_attn
+    else:
+      h1 = self.ln_1(x_attn, pass_idx) if self.untie_norms else self.ln_1(x_attn)
     h1 = nn.with_logical_constraint(h1, ("activation_batch", "activation_norm_length", "activation_embed"))
     dx, M, attn_write = self.loom_mha(h1, decoder_positions, decoder_segment_ids, M, cfg.max_target_length, pass_idx, E=E)
     dx = nn.with_logical_constraint(dx, ("activation_batch", "activation_norm_length", "activation_embed"))

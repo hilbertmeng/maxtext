@@ -695,6 +695,81 @@ class LoomLoopTest(unittest.TestCase):
           leaf = tree["params"]["decoder"][group][name][projection]
           self.assertEqual(leaf.names[0], "embed")
 
+  def test_e8_budget(self):
+    def shapes(suffix):
+      cfg = _init_cfg(self.tmp, ["exp_name=LoomFormerMediumSerialLinearWriteVNorm" + suffix,
+                                 "per_device_batch_size=1", "max_target_length=128"])
+      self.assertEqual((cfg.mlp_dim, cfg.loom_last_ffn_x_dim, cfg.loom_x_scale_init), (3120, 3904, .001))
+      model, mesh = _make_model_and_mesh(cfg)
+      with mesh, nn_partitioning.axis_rules(cfg.logical_axis_rules):
+        tree = jax.eval_shape(lambda k: model.init({"params": k}, *model_args(make_batch()),
+                                                  enable_dropout=False), jax.random.PRNGKey(0))
+      return max_utils.unbox_logicallypartioned(tree["params"])
+    ref, params = shapes("E7"), shapes("E8")
+    self.assertEqual(sum(p.size for p in jax.tree.leaves(params)), 411_019_260)
+    for group in ("layers", "last_layer"):
+      layer = params["decoder"][group]
+      self.assertNotIn("ln_1", layer)
+      for name, sub in layer.items():
+        if name not in ("loom_mha", "x_global_attn"):
+          self.assertEqual(jax.tree.map(lambda x: x.shape, sub),
+                           jax.tree.map(lambda x: x.shape, ref["decoder"][group][name]))
+      mha = layer["loom_mha"]
+      self.assertNotIn("W_r1", mha)
+      self.assertNotIn("W_w1", mha)
+      self.assertEqual(layer["x_global_attn"]["control_static"].shape, (4, 17, 16) if group == "layers" else (4, 16))
+      for path, leaf in flatten_dict(mha).items():
+        if path[-1] == "kernel" and path[0] != "W_o":
+          self.assertEqual(leaf.shape[0], 300, path)
+
+  def test_e8_native_vs_fused(self):
+    self.check_fused_adapter(["exp_name=LoomFormerMediumSerialLinearWriteVNormE8", *SMALL_UNSHARED_MUDD[1:],
+                              "loom_x_control_heads=2"], "full", None)
+
+  def test_e8_identity_and_learning(self):
+    cfg = SimpleNamespace(num_query_heads=16, head_dim=75, weight_dtype=jnp.float32, normalization_layer_epsilon=1e-6)
+    lc = lf.LoomConfig(loom_x_global_rank=32, loom_x_fixed_identity=True, loom_x_learned_scale=True, loom_x_control_heads=4)
+    mod = lf.LoomXGlobalPorts(cfg, lc, control_heads=4)
+    x, v = jax.random.normal(jax.random.PRNGKey(12), (2, 1, 4, 1200), dtype=jnp.bfloat16)
+    w = max_utils.unbox_logicallypartioned(mod.init(jax.random.PRNGKey(10), x)["params"])
+    np.testing.assert_allclose(w["control_static"] @ w["control_static"].T, np.eye(4), atol=1e-6)
+    (c, ports), stats = mod.apply({"params": w}, x, mutable=["intermediates"])
+    self.assertEqual(c.shape, (1, 4, 300))
+    np.testing.assert_allclose(stats["intermediates"]["gain_rms"][0], [.0005, .0005], rtol=.01)
+    def loss(p):
+      ctrl, writes = mod.apply({"params": p}, x)
+      return jnp.sum(ctrl.astype(jnp.float32)) + jnp.sum(lf.x_fixed_identity_update(writes, v).astype(jnp.float32))
+    for name, grad in jax.grad(loss)(w).items():
+      self.assertTrue(jnp.isfinite(grad).all() and jnp.any(grad != 0), name)
+
+  def test_e8_nonzero_reference(self):
+    cfg = SimpleNamespace(num_query_heads=3, head_dim=5, weight_dtype=jnp.float32, normalization_layer_epsilon=1e-6)
+    lc = lf.LoomConfig(loom_x_global_rank=4, loom_x_fixed_identity=True, loom_x_learned_scale=True, loom_x_control_heads=2)
+    module = lf.LoomXGlobalPorts(cfg, lc, control_heads=2)
+    x, v = jax.random.normal(jax.random.PRNGKey(7), (2, 2, 4, 15))
+    w = max_utils.unbox_logicallypartioned(module.init(jax.random.PRNGKey(1), x)["params"])
+    w["gates"] = jax.random.normal(jax.random.PRNGKey(2), w["gates"].shape) * .3
+    w["q_scale"] = jnp.array([.2, -.1, .7])
+    w["k_scale"] = jnp.array([-.4, .25, .2])
+    c, ports = module.apply({"params": w}, x)
+    def norm(a, eps=1e-6):
+      return a / np.sqrt(np.mean(a*a, axis=-1, keepdims=True) + eps)
+    w = jax.tree.map(np.asarray, w)
+    h = norm(np.asarray(x))
+    hr, hw = np.split(np.asarray(nn.gelu(h @ w["down"])), 2, axis=-1)
+    rq, rl, sl, wk, wl = np.split(1 / (1 + np.exp(-(h @ w["gates"] + w["bias"]))), [2,5,8,11], axis=-1)
+    q, ql = np.split(norm((hr @ w["read"]).reshape(2,4,5,3), 1e-4), [2], axis=-2)
+    k, kl = np.split(norm((hw @ w["write"]).reshape(2,4,6,3), 1e-4), 2, axis=-2)
+    slots = h.reshape(2,4,3,5)
+    ctrl = (w["control_static"] + w["q_scale"] * rq[...,None] * q) @ slots
+    local = (1.1/.99 * sl[...,None] * w["local_static"] + .1 * rl[...,None] * ql) @ slots
+    np.testing.assert_allclose(c, ctrl.reshape(2,4,10), atol=2e-6)
+    np.testing.assert_allclose(ports[1], local, atol=2e-6)
+    matrix = np.eye(3) + w["k_scale"] * wk[...,None] * k
+    update = matrix.swapaxes(-1,-2) @ np.asarray(v).reshape(slots.shape)
+    update += .05 * (wl[...,None] * kl).swapaxes(-1,-2) @ norm(local)
+    np.testing.assert_allclose(lf.x_fixed_identity_update(ports, v), update.reshape(v.shape), atol=2e-6)
+
   def test_e7_native_vs_fused(self):
     self.check_fused_adapter(["exp_name=LoomFormerMediumSerialLinearWriteVNormE7", *SMALL_UNSHARED_MUDD[1:]], "full", None)
 

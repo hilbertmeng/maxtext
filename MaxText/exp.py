@@ -24512,6 +24512,14 @@ class LoomFormerMediumSerialLinearWriteVNormE7(LoomFormerMediumSerialLinearWrite
                     'LoomFormerMediumSerialLinearWriteVNormE4', 'LoomFormerMediumSerialLinearWriteVNorm']
 
 
+class LoomFormerMediumSerialLinearWriteVNormE8(LoomFormerMediumSerialLinearWriteVNormE7):
+    """Attention reads four X heads directly for all M controls and RoPE. Keep the E7 FFN and X writes."""
+    model_name = 'LoomFormerMediumSerialLinearWriteVNormE8'
+    loom_x_control_heads = 4
+    compare_runs = ['LoomFormerMediumSerialLinearWriteVNormE7', 'LoomFormerMediumSerialLinearWriteVNormE6b',
+                    'LoomFormerMediumSerialLinearWriteVNormMudd', 'LoomFormerMediumSerialLinearWriteVNorm']
+
+
 class LoomFormerMediumSerialLinearWriteVNormE7Scale0p01(LoomFormerMediumSerialLinearWriteVNormE7):
     # code_commit: d28f5d7, v5p-16 UC1a, steps 10–14 mean .4966 step/s (-1.08% vs E7).
     # 432,324,724 params, unchanged from E7. Only the main Q/K scale initialization differs.

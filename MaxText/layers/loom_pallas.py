@@ -1473,6 +1473,7 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
   fuse_dc_dd = bool(share_xr_dc and lc.loom_dc_use_dd)
   fuse_ram_rom = bool(lc.loom_dme_enabled and getattr(lc, "loom_dme_fused_ram_rom", False))
 
+  direct = bool(getattr(lc, "loom_x_control_heads", 0))
   fused = not mha.is_initializing()
   read_passes = getattr(mha, "read_passes", 1)
   dc_args = None
@@ -1494,6 +1495,8 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
         ("read_q", "W_rg_bar"), ("read_k", "W_rg_bar"), ("read_v", "W_rg_bar"), ("read_o", "W_rg_bar"),
         ("m_shift", "W_sg"),
     ) + ((("W_w1",), ("m_write", "W_wg")) if mha.write_M else ()) + ((("dc_proj", "dd"),) if fuse_dc_dd else ())
+    if direct:
+      proj_paths = tuple(path for path in proj_paths if path not in (("W_r1",), ("W_w1",)))
     if fuse_ram_rom:
       proj_paths += (
           ("dme_read_q", "W_rg"), ("dme_read_k", "W_rg"), ("dme_read_v", "W_rg"), ("dme_read_o", "W_rg"),
@@ -1503,7 +1506,7 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
       proj_paths += (("W_head_gate",),)
     raw = _fused_x_projections(x, params, proj_paths, cfg.dtype, cfg.matmul_precision)
     qr, kr = raw[("W_q",)], raw[("W_k",)]
-    xr = nn.gelu(raw[("W_r1",)])
+    xr = x if direct else nn.gelu(raw[("W_r1",)])
 
     dyn = {
         a: raw[(f"read_{a}", "W_rg")] + jnp.asarray(read_param(params, (f"read_{a}", "b_rg")), cfg.dtype)
@@ -1569,7 +1572,7 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
     shift_logits = raw[("m_shift", "W_sg")].astype(F32) + jnp.asarray(read_param(params, ("m_shift", "b_sg")), F32)
   else:
     qr, kr = mha.W_q(x), mha.W_k(x)
-    xr = nn.gelu(mha.W_r1(x))
+    xr = x if direct else nn.gelu(mha.W_r1(x))
     # Initialize `read_o` before `read_v` so `loom_clone_vo_init` can clone `read_o/W_r2`
     o_key, o_dyn, o_stat = mha.read_o.raw_ports(x, xr, pass_idx)
     v_key, v_dyn, v_stat = mha.read_v.raw_ports(x, xr, pass_idx)
@@ -1694,9 +1697,9 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
   if not mha.write_M:
     return dx, M_pass, None
   if fused:
-    xw = nn.gelu(raw[("W_w1",)])
+    xw = x if direct else nn.gelu(raw[("W_w1",)])
     km_raw = mha.m_write.project(xw, pass_idx)
     wg_logits = raw[("m_write", "W_wg")] + mha.m_write.gate_bias(pass_idx)
     return dx, M_pass, (o, wg_logits, km_raw)
-  xw = nn.gelu(mha.W_w1(x))
+  xw = x if direct else nn.gelu(mha.W_w1(x))
   return dx, M_pass, mha.m_write.factors(o, x, xw, pass_idx)

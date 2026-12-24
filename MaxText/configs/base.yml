@@ -828,6 +828,7 @@ loom_d_k: 32
 loom_d_r: 256
 loom_rope_dim: 18
 rope_overwrite: False # Loom: replace trailing M-read Q/K coordinates with standard RoPE instead of appending.
+loom_x_control_heads: 0 # E8 attention only. Read the shared controller directly from normalized X.
 loom_x_global_rank: 0 # E5 replaces both X routes with global, gated ports when positive.
 loom_x_scale_init: 0.001 # Initial learned X main Q/K RMSNorm scale, before gating.
 loom_x_learned_scale: False # E7 main Q/K address RMS gains. Local ports are unchanged.

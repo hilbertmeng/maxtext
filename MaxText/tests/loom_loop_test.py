@@ -653,10 +653,27 @@ class LoomLoopTest(unittest.TestCase):
     self._check_fixed_budget(False)
 
   def test_e7_budget(self):
-    self._check_fixed_budget(True)
+    for suffix in ("", "Scale0p01", "Scale0p1"):
+      self._check_fixed_budget(True, suffix)
 
-  def _check_fixed_budget(self, learned):
-    cfg = _init_cfg(self.tmp, ["exp_name=LoomFormerMediumSerialLinearWriteVNorm" + ("E7" if learned else "E6b"),
+  def test_e7_scale_initialization(self):
+    x = jax.random.normal(jax.random.PRNGKey(3), (1, 4, 1200))
+    for suffix, scale in (("", .001), ("Scale0p01", .01), ("Scale0p1", .1)):
+      cfg = _init_cfg(self.tmp, ["exp_name=LoomFormerMediumSerialLinearWriteVNormE7" + suffix,
+                                 "per_device_batch_size=1", "max_target_length=128"])
+      module = lf.LoomXGlobalPorts(cfg, lf.LoomConfig.from_config(cfg))
+      params = max_utils.unbox_logicallypartioned(module.init(jax.random.PRNGKey(4), x)["params"])
+      if not suffix:
+        baseline = params
+      self.assertEqual(params.keys(), baseline.keys())
+      for name, param in params.items():
+        expected = jnp.full((16,), scale, dtype=param.dtype) if name in ("q_scale", "k_scale") else baseline[name]
+        np.testing.assert_array_equal(param, expected)
+      _, stats = module.apply({"params": params}, x, mutable=["intermediates"])
+      np.testing.assert_allclose(stats["intermediates"]["gain_rms"][0], [.5 * scale] * 2, rtol=.01)
+
+  def _check_fixed_budget(self, learned, suffix=""):
+    cfg = _init_cfg(self.tmp, ["exp_name=LoomFormerMediumSerialLinearWriteVNorm" + ("E7" if learned else "E6b") + suffix,
                                "per_device_batch_size=1", "max_target_length=128"])
     self.assertTrue(cfg.loom_x_fixed_identity)
     self.assertEqual(cfg.loom_x_learned_scale, learned)

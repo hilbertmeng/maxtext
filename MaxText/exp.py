@@ -24510,6 +24510,20 @@ class LoomFormerMediumSerialLinearWriteVNormE7(LoomFormerMediumSerialLinearWrite
                     'LoomFormerMediumSerialLinearWriteVNormE4', 'LoomFormerMediumSerialLinearWriteVNorm']
 
 
+class LoomFormerMediumSerialLinearWriteVNormE7Scale0p01(LoomFormerMediumSerialLinearWriteVNormE7):
+    model_name = 'LoomFormerMediumSerialLinearWriteVNormE7Scale0p01'
+    loom_x_scale_init = 0.01
+    compare_runs = ['LoomFormerMediumSerialLinearWriteVNormE7', 'LoomFormerMediumSerialLinearWriteVNormE6b',
+                    'LoomFormerMediumSerialLinearWriteVNormMudd', 'LoomFormerMediumSerialLinearWriteVNorm']
+
+
+class LoomFormerMediumSerialLinearWriteVNormE7Scale0p1(LoomFormerMediumSerialLinearWriteVNormE7):
+    model_name = 'LoomFormerMediumSerialLinearWriteVNormE7Scale0p1'
+    loom_x_scale_init = 0.1
+    compare_runs = ['LoomFormerMediumSerialLinearWriteVNormE7', 'LoomFormerMediumSerialLinearWriteVNormE6b',
+                    'LoomFormerMediumSerialLinearWriteVNormMudd', 'LoomFormerMediumSerialLinearWriteVNorm']
+
+
 class LoomFormerMedium2X(LoomFormerMedium):
     """Fresh 27k-step clean Medium control with the full 27k LR schedule."""
     # code_commit: fc0a36f; v5p-16, UC1a primary / UE5a backup, startup .718 step/s.

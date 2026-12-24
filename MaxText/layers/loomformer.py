@@ -63,6 +63,7 @@ class LoomConfig:
   loom_x_global_rank: int = 0
   loom_x_fixed_identity: bool = False
   loom_x_learned_scale: bool = False
+  loom_x_scale_init: float = 0.001
   loom_serial_linear: bool = False
   loom_serial_ffn_m: bool = False
   loom_mha_head_gate: bool = False
@@ -1335,8 +1336,8 @@ class LoomXGlobalPorts(nn.Module):
     k = rms_norm_unit(k, lc.loom_read_key_eps)
     if lc.loom_x_learned_scale:
       # Scale address columns independently. Gates select rows per token.
-      qs = param("q_scale", (n,), nn.initializers.constant(.001))
-      ks = param("k_scale", (n,), nn.initializers.constant(.001))
+      qs = param("q_scale", (n,), nn.initializers.constant(lc.loom_x_scale_init))
+      ks = param("k_scale", (n,), nn.initializers.constant(lc.loom_x_scale_init))
       rq, rl = jnp.split(rg, 2, axis=-2)
       wk, wl = jnp.split(wg, 2, axis=-2)
       qm, ql = jnp.split(q, 2, axis=-2)

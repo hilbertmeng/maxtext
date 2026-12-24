@@ -24500,6 +24500,14 @@ class LoomFormerMediumSerialLinearWriteVNormE6b(LoomFormerMediumSerialLinearWrit
                     'LoomFormerMediumSerialLinearWriteVNormMudd', 'LoomFormerMediumSerialLinearWriteVNorm']
 
 
+class LoomFormerMediumSerialLinearWriteVNormE7(LoomFormerMediumSerialLinearWriteVNormE6b):
+    """Learn X main Q/K address gains from .001 with .5 gates. Keep E6b localO and M."""
+    model_name = 'LoomFormerMediumSerialLinearWriteVNormE7'
+    loom_x_learned_scale = True
+    compare_runs = ['LoomFormerMediumSerialLinearWriteVNormE6b', 'LoomFormerMediumSerialLinearWriteVNormMudd',
+                    'LoomFormerMediumSerialLinearWriteVNormE4', 'LoomFormerMediumSerialLinearWriteVNorm']
+
+
 class LoomFormerMedium2X(LoomFormerMedium):
     """Fresh 27k-step clean Medium control with the full 27k LR schedule."""
     # code_commit: fc0a36f; v5p-16, UC1a primary / UE5a backup, startup .718 step/s.

@@ -911,6 +911,13 @@ def train_step(model, config, state_mesh_shardings, state, data, dropout_rng):
   if (getattr(config, 'bam_record_concat_health', False) or getattr(config, 'bam_record_m_shift_health', False)
 ):
     record_bam_concat_health_metrics(metrics, intermediate_outputs, config)
+  if getattr(config, "loom_x_learned_scale", False) and config.record_training_health_metrics and config.scan_layers and config.loom_loop_repeats == 1:
+    decoder = intermediate_outputs["intermediates"]["decoder"]
+    for port in ("x_global_attn", "x_global_ffn"):
+      gains = jnp.vstack([decoder[group][port]["gain_rms"][0] for group in ("layers", "last_layer")])
+      for i, (q, k) in enumerate(gains):
+        scalar_metrics[f"loom/{port}/layer_{i:02d}/q_gain_rms"] = q
+        scalar_metrics[f"loom/{port}/layer_{i:02d}/k_gain_rms"] = k
   if config.record_internal_nn_metrics:
     record_activation_metrics(metrics, intermediate_outputs, config)
   if config.use_dpo:

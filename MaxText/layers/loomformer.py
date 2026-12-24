@@ -62,6 +62,7 @@ class LoomConfig:
   loom_x_local_o: bool = False
   loom_x_global_rank: int = 0
   loom_x_fixed_identity: bool = False
+  loom_x_learned_scale: bool = False
   loom_serial_linear: bool = False
   loom_serial_ffn_m: bool = False
   loom_mha_head_gate: bool = False
@@ -165,6 +166,8 @@ class LoomConfig:
       raise ValueError(f"rope_overwrite must be bool, got {self.rope_overwrite!r}")
     if type(self.loom_x_global_rank) is not int or self.loom_x_global_rank < 0:
       raise ValueError("loom_x_global_rank must be a nonnegative integer")
+    if self.loom_x_learned_scale and not self.loom_x_fixed_identity:
+      raise ValueError("Learned X address scales require fixed X identities")
     if self.loom_x_fixed_identity and not self.loom_x_global_rank:
       raise ValueError("Fixed X identities require global X ports")
     if self.loom_x_global_rank and (self.loom_x_dynamic_rw or self.loom_vector_mudd or self.loom_backbone != "llama"):
@@ -1281,7 +1284,7 @@ class LoomRotatingFFN(nn.Module):
 
 
 class LoomXGlobalPorts(nn.Module):
-  """E5/E6b. Compute both reads and both write addresses from the pre-sublayer residual."""
+  """E5/E6b/E7. Compute both reads and both write addresses from the pre-sublayer residual."""
 
   config: Any
   loom_cfg: LoomConfig
@@ -1312,6 +1315,9 @@ class LoomXGlobalPorts(nn.Module):
 
     def bias_init(key, shape, dtype):
       del key, shape
+      if lc.loom_x_learned_scale:
+        # Packed main Q, local Q, static local, main K, local K.
+        return jnp.repeat(jnp.asarray([0., biases[0], biases[1], 0., biases[2]], dtype=dtype), n)
       return jnp.concatenate([jnp.full((width,), b, dtype) for b, width in zip(biases, (2*n, n_static, 2*n))])
 
     gates = jax.nn.sigmoid(logits + param("bias", (n_gates,), bias_init))
@@ -1325,17 +1331,38 @@ class LoomXGlobalPorts(nn.Module):
       eye = param("main_static", (n, n), lambda key, shape, dtype: jnp.eye(n, dtype=dtype))
       local = param("local_static", (n, n), nn.initializers.normal(n ** -0.5))
       addr = (1.1 / stat) * sg * jnp.concatenate((eye, local), axis=0)
-    addr = addr + lc.loom_read_key_scale * rg * rms_norm_unit(q, lc.loom_read_key_eps)
+    q = rms_norm_unit(q, lc.loom_read_key_eps)
+    k = rms_norm_unit(k, lc.loom_read_key_eps)
+    if lc.loom_x_learned_scale:
+      # Scale address columns independently. Gates select rows per token.
+      qs = param("q_scale", (n,), nn.initializers.constant(.001))
+      ks = param("k_scale", (n,), nn.initializers.constant(.001))
+      rq, rl = jnp.split(rg, 2, axis=-2)
+      wk, wl = jnp.split(wg, 2, axis=-2)
+      qm, ql = jnp.split(q, 2, axis=-2)
+      km, kl = jnp.split(k, 2, axis=-2)
+      addr = addr + jnp.concatenate((rq * (qm * qs), lc.loom_read_key_scale * rl * ql), axis=-2)
+      keys = jnp.concatenate((wk * (km * ks), wl * kl), axis=-2)
+      if self.is_mutable_collection("intermediates"):
+        # RMS of the outer product without materializing [B,T,n,n].
+        def power(t):
+          return jnp.mean(jnp.square(t.astype(jnp.float32)))
+        self.sow("intermediates", "gain_rms", jnp.sqrt(jnp.stack((power(rq)*power(qs), power(wk)*power(ks)))))
+    else:
+      addr = addr + lc.loom_read_key_scale * rg * q
+      keys = wg * k
+      if lc.loom_x_fixed_identity:
+        main, local_keys = jnp.split(keys, 2, axis=-2)
+        keys = jnp.concatenate((.25 * main, local_keys), axis=-2)
     main_v, local_v = jnp.split(addr @ x.reshape(*x.shape[:-1], n, d), 2, axis=-2)
-    keys = wg * rms_norm_unit(k, lc.loom_read_key_eps)
     return main_v.reshape(x.shape), (keys, local_v)
 
 
 def x_fixed_identity_update(ports, value):
-  """Full E6b update including the identity, with a single packed main/local write."""
+  """Full fixed-identity update with prescaled main keys, with a single packed main/local write."""
   keys, local_v = ports
   main, local = jnp.split(keys, 2, axis=-2)
-  main = jnp.eye(main.shape[-1], dtype=main.dtype) + 0.25 * main
+  main = jnp.eye(main.shape[-1], dtype=main.dtype) + main
   addresses = jnp.concatenate((main, 0.05 * local), axis=-2)
   values = jnp.concatenate((value.reshape(local_v.shape), rms_norm_unit(local_v, 1e-6)), axis=-2)
   return (jnp.swapaxes(addresses, -1, -2) @ values).reshape(value.shape)

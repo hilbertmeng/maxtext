@@ -70,6 +70,9 @@ class RoPEOverwriteTest(unittest.TestCase):
   def test_serial_ffn_m_linear(self):
     self._check_serial('LoomFormerMediumRoPEOverwriteSerialFFNMLinear')
 
+  def test_linear_combined_write_heads(self):
+    self._check_serial('LoomFormerMediumRoPEOverwriteSerialFFNMLinearWrite24EmbedWrite24', 24, 24, 3004, 3905, 0)
+
   def test_linear_write_heads(self):
     for suffix, ffn, embed, width, tail, delta in (
         ('Write8', 8, 16, 3459, 3903, -200), ('Write24', 24, 16, 3017, 3905, 200),

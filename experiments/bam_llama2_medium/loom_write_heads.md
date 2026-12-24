@@ -48,3 +48,43 @@ An untested 24/24 combination would use body width 3004 and last width
 3905 at the exact parent budget. All four runs completed without preemptions.
 Resource and checkpoint closeout verified. See r13.json and leases.json
 in the artifact directory above.
+
+## Joint 24/24 follow-up
+
+LoomFormerMediumRoPEOverwriteSerialFFNMLinearWrite24EmbedWrite24,
+commit 605dc7c, codex/loom-write-heads, xd-v5p-16-whboth-1224-maxtext.
+The only main changes since the original fork were ledger entries in exp.py.
+Uses 3004 / 3905 vector widths. Extra charge 18 × 8 × 99,425 = 14,317,200
+is paid by (17 × 234 − 1) × 3600, leaving 432,132,628 parameters.
+Formal budget, shape, full gradient and summary writer tests passed.
+Both direct 16/16 and stronger 24/16 controls are registered.
+The study-specific combo_metrics.py in the artifact directory measures
+(16/16 loss minus joint loss) divided by the sum of both standalone loss
+reductions over five common windows. Predicted retention 80%, reduction
+.00222 vs 16/16 and .00051 vs 24/16, speed .73 steps/s. Report every 4k
+in loom-write-combo-1224, no scheduled early elimination.
+
+## 32 FFN_m heads only
+
+LoomFormerMediumRoPEOverwriteSerialFFNMLinearWrite32 uses commit 3b48d58,
+codex/loom-write-heads, xd-v5p-16-whf32-1224-maxtext. It leaves embedding
+and attention writes at 16 heads and raises the linear write width to 2400.
+Body FFN_x 2796 and final width 3906 leave +400 parameters vs 16/16.
+No training infrastructure changes since the original fork. Sealed config,
+summary writer tests, native and fused loss/gradient checks passed. The prior
+was −.001 vs 16/16, +.0007 vs 24/16 at .72 steps/s. Included in the same
+report group, excluded from the 24/24 additivity calculation.
+
+## Follow-up outcomes
+
+The joint arm stopped at checkpoint 9816 on user request. Last five aligned
+windows 8600–9400 gave reductions +.001761 (24/16), +.000576 (16/24)
+and −.001573 (24/24) relative to 16/16. Retention was −67.3% and the
+shortfall vs additivity was .003910. The joint arm lost .003334 to 24/16
+on those same windows. See combostop.json and combo_metrics.py.
+
+32/16 completed 13,500. The initial lead reversed by 1.4k. Final five gaps
+were +.009577 vs 16/16 and +.011279 vs 24/16, missing the expected small
+improvement vs 16/16. See ff32_13.json. Both runs finished without preemption,
+with verified checkpoints and resource release. At this budget 24/16 remains
+the best tested point. Width, update energy and head counts change together.

@@ -63,3 +63,14 @@ The study-specific combo_metrics.py in the artifact directory measures
 reductions over five common windows. Predicted retention 80%, reduction
 .00222 vs 16/16 and .00051 vs 24/16, speed .73 steps/s. Report every 4k
 in loom-write-combo-1224, no scheduled early elimination.
+
+## 32 FFN_m heads only
+
+LoomFormerMediumRoPEOverwriteSerialFFNMLinearWrite32 uses commit 3b48d58,
+codex/loom-write-heads, xd-v5p-16-whf32-1224-maxtext. It leaves embedding
+and attention writes at 16 heads and raises the linear write width to 2400.
+Body FFN_x 2796 and final width 3906 leave +400 parameters vs 16/16.
+No training infrastructure changes since the original fork. Sealed config,
+summary writer tests, native and fused loss/gradient checks passed. The prior
+was −.001 vs 16/16, +.0007 vs 24/16 at .72 steps/s. Included in the same
+report group, excluded from the 24/24 additivity calculation.

@@ -695,6 +695,30 @@ class LoomLoopTest(unittest.TestCase):
           leaf = tree["params"]["decoder"][group][name][projection]
           self.assertEqual(leaf.names[0], "embed")
 
+  def test_e8_eight_device_fsdp(self):
+    if jax.local_device_count() != 8:
+      self.skipTest("Set --xla_force_host_platform_device_count=8 for the formal FSDP gate")
+    cfg = _init_cfg(self.tmp, ["exp_name=LoomFormerMediumSerialLinearWriteVNormE8", "max_target_length=128",
+                              "per_device_batch_size=1", "ici_fsdp_parallelism=8", "loom_pallas=False"])
+    model, mesh = _make_model_and_mesh(cfg)
+    args = model_args({k: jnp.repeat(v, 8, axis=0) for k, v in make_batch().items()})
+    key = jax.random.PRNGKey(0)
+
+    def init(rng):
+      return model.init({"params": rng}, *args, enable_dropout=False)["params"]
+
+    with mesh, nn_partitioning.axis_rules(cfg.logical_axis_rules):
+      shapes = jax.eval_shape(init, key)
+      shardings = nn.logical_to_mesh_sharding(nn.get_partition_spec(shapes), mesh, cfg.logical_axis_rules)
+      params = max_utils.unbox_logicallypartioned(jax.jit(init, out_shardings=shardings)(key))
+    self.assertEqual(mesh.shape["fsdp"], 8)
+    for name in ("W_q", "W_k"):
+      array = params["decoder"]["layers"]["loom_mha"][name]["kernel"]
+      self.assertEqual(array.addressable_shards[0].data.shape, (300, 17, 2, 18))
+    maxtext_utils.assert_params_sufficiently_sharded(
+        params, mesh, cfg.sharding_tolerance, replicated_by_design=train.rank_up_replication_filter(cfg),
+    )
+
   def test_e8_budget(self):
     def shapes(suffix):
       cfg = _init_cfg(self.tmp, ["exp_name=LoomFormerMediumSerialLinearWriteVNorm" + suffix,

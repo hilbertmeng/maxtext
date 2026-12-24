@@ -537,7 +537,8 @@ class MShift(nn.Module):
   def setup(self):
     cfg, lc = self.config, self.loom_cfg
     d_k = lc.loom_d_k
-    self.W_sg = dense_proj(d_k, nn.initializers.zeros, (None if lc.loom_x_control_heads else "embed", "kv"), cfg, name="W_sg")
+    shift_axes = (None, "embed") if lc.loom_x_control_heads else ("embed", "kv")
+    self.W_sg = dense_proj(d_k, nn.initializers.zeros, shift_axes, cfg, name="W_sg")
     self.b_sg = pass_param(self, "b_sg", nn.initializers.constant(logit(lc.loom_m_shift_init)),
                            ("kv",), (d_k,), self.num_passes)
 
@@ -575,12 +576,12 @@ class MRead(nn.Module):
     qbar_init = nn.initializers.normal(d_k ** -0.5) if self.is_value_arm else zeros_init
 
     self.W_r2 = rank_up_projection(cfg, lc, self.up_lead_axis, up_init, self.num_passes, "W_r2")
-    gate_axis = None if lc.loom_x_control_heads else "embed"
-    self.W_rg = dense_proj(n, zeros_init, (gate_axis, "q_heads"), cfg, name="W_rg")
+    gate_axes = (None, "embed") if lc.loom_x_control_heads else ("embed", "q_heads")
+    self.W_rg = dense_proj(n, zeros_init, gate_axes, cfg, name="W_rg")
     self.b_rg = pass_param(self, "b_rg", nn.initializers.constant(logit(read_open)),
                            ("q_heads",), (n,), self.num_passes)
     self.q_bar = pass_param(self, "q_bar", qbar_init, ("q_heads", "kv"), (n, d_k), self.num_passes)
-    self.W_rg_bar = dense_proj(n, zeros_init, (gate_axis, "q_heads"), cfg, name="W_rg_bar")
+    self.W_rg_bar = dense_proj(n, zeros_init, gate_axes, cfg, name="W_rg_bar")
     self.b_rg_bar = pass_param(self, "b_rg_bar", nn.initializers.constant(stat_bias),
                                ("q_heads",), (n,), self.num_passes)
 
@@ -615,7 +616,7 @@ class MWrite(nn.Module):
   loom_cfg: LoomConfig
   up_lead_axis: Optional[str] = "embed"
   num_passes: int = 1
-  gate_axis: Optional[str] = "embed"
+  gate_axes: tuple[Optional[str], Optional[str]] = ("embed", "q_heads")
 
   def setup(self):
     cfg, lc = self.config, self.loom_cfg
@@ -623,7 +624,7 @@ class MWrite(nn.Module):
     loom_init = nn.initializers.normal(lc.loom_init_std)
 
     self.W_w2 = rank_up_projection(cfg, lc, self.up_lead_axis, loom_init, self.num_passes, "W_w2")
-    self.W_wg = dense_proj(n, loom_init, (self.gate_axis, "q_heads"), cfg, name="W_wg")
+    self.W_wg = dense_proj(n, loom_init, self.gate_axes, cfg, name="W_wg")
     self.b_wg = pass_param(self, "b_wg", nn.initializers.constant(logit(lc.loom_write_gate_init)),
                            ("q_heads",), (n,), self.num_passes)
 
@@ -904,8 +905,9 @@ class LoomMHA(nn.Module):
     loom_init = nn.initializers.normal(lc.loom_init_std)
     up_lead = None if replicate_rank_up(lc, n, cfg.num_decoder_layers, self.mesh, d_r) else "embed"
 
-    # C has 4 * 75 channels on Medium. Replicate control projections only.
-    ctrl_axis = None if lc.loom_x_control_heads else "embed"
+    # C has 4 * 75 channels on Medium. Use FSDP on the 16 output heads instead.
+    gate_axes = (None, "embed") if lc.loom_x_control_heads else ("embed", "q_heads")
+    k_axes = gate_axes if lc.loom_x_control_heads else ("embed", "kv_heads")
     if lc.loom_x_control_heads:
       up_lead = None
     self.read_passes = self.num_passes if lc.loom_loop_untie_read else 1
@@ -941,8 +943,8 @@ class LoomMHA(nn.Module):
                        name=f"dme_read_{arm}")
         setattr(self, f"dme_read_{arm}", reader)
 
-    self.W_q = dense_proj((n, r_dim), loom_init, (ctrl_axis, "q_heads", "kv"), cfg, name="W_q")
-    self.W_k = dense_proj((n, r_dim), loom_init, (ctrl_axis, "kv_heads", "kv_head_dim"), cfg, name="W_k")
+    self.W_q = dense_proj((n, r_dim), loom_init, (*gate_axes, "kv"), cfg, name="W_q")
+    self.W_k = dense_proj((n, r_dim), loom_init, (*k_axes, "kv_head_dim"), cfg, name="W_k")
     self.rotary_q = rotary_layer(cfg, r_dim, name="rotary_q")
     self.rotary_k = rotary_layer(cfg, r_dim, name="rotary_k")
     self.W_o = dense_proj(cfg.emb_dim, loom_init, ("heads", "kv", "embed"), cfg,
@@ -988,7 +990,7 @@ class LoomMHA(nn.Module):
       if not lc.loom_x_control_heads:
         self.W_w1 = dense_proj(d_r, loom_init, ("embed", None), cfg, name="W_w1")
       write_passes = self.num_passes if lc.loom_loop_untie_write else 1
-      self.m_write = MWrite(config=cfg, loom_cfg=lc, up_lead_axis=up_lead, num_passes=write_passes, gate_axis=ctrl_axis, name="m_write")
+      self.m_write = MWrite(config=cfg, loom_cfg=lc, up_lead_axis=up_lead, num_passes=write_passes, gate_axes=gate_axes, name="m_write")
 
   def compute_dc_args(self, x: Array, xr: Array):
     lc = self.loom_cfg

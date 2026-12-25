@@ -61,6 +61,7 @@ class LoomConfig:
   loom_x_dynamic_rw: bool = False
   loom_x_local_o: bool = False
   loom_x_control_heads: int = 0
+  loom_x_attn_norm: str = "auto"
   loom_x_global_rank: int = 0
   loom_x_fixed_identity: bool = False
   loom_x_learned_scale: bool = False
@@ -143,6 +144,10 @@ class LoomConfig:
       kwargs["loom_splash_residual_name"] = getattr(cfg, "bam_splash_residual_name", "") or ""
     return cls(**kwargs)
 
+  @property
+  def pre_norm_attn_read(self) -> bool:
+    return bool(self.loom_x_control_heads) if self.loom_x_attn_norm == "auto" else self.loom_x_attn_norm == "pre"
+
   def qk_nope_dim(self, head_dim: int) -> int:
     return head_dim - self.loom_rope_dim if self.rope_overwrite else head_dim
 
@@ -170,6 +175,10 @@ class LoomConfig:
       raise ValueError("loom_x_global_rank must be a nonnegative integer")
     if type(self.loom_x_control_heads) is not int or not 0 <= self.loom_x_control_heads <= num_heads:
       raise ValueError("loom_x_control_heads must be between zero and the number of X slots")
+    if self.loom_x_attn_norm not in ("auto", "pre", "post"):
+      raise ValueError("loom_x_attn_norm must be auto, pre or post")
+    if self.loom_x_attn_norm != "auto" and not self.loom_x_learned_scale:
+      raise ValueError("Explicit attention read normalization requires E7 ports")
     if self.loom_x_control_heads and (not self.loom_x_learned_scale or self.loom_attention != "splash"
                                       or self.loom_dme_enabled or self.loom_loop_repeats != 1):
       raise ValueError("Direct X controls require E7 ports, single-pass Splash and no DME")
@@ -1306,6 +1315,7 @@ class LoomXGlobalPorts(nn.Module):
   config: Any
   loom_cfg: LoomConfig
   control_heads: int = 0
+  is_ffn: bool = False
 
   @nn.compact
   def __call__(self, x):
@@ -1378,7 +1388,7 @@ class LoomXGlobalPorts(nn.Module):
       if lc.loom_x_fixed_identity:
         main, local_keys = jnp.split(keys, 2, axis=-2)
         keys = jnp.concatenate((.25 * main, local_keys), axis=-2)
-    values = h if self.control_heads else x
+    values = h if not self.is_ffn and lc.pre_norm_attn_read else x
     main_v, local_v = jnp.split(addr @ values.reshape(*x.shape[:-1], n, d), (m,), axis=-2)
     return main_v.reshape(*x.shape[:-1], m * d), (keys, local_v)
 
@@ -1471,7 +1481,7 @@ class LoomDecoderLayer(nn.Module):
 
     if lc.loom_x_global_rank:
       self.x_global_attn = LoomXGlobalPorts(cfg, lc, control_heads=lc.loom_x_control_heads, name="x_global_attn")
-      self.x_global_ffn = LoomXGlobalPorts(cfg, lc, name="x_global_ffn")
+      self.x_global_ffn = LoomXGlobalPorts(cfg, lc, is_ffn=True, name="x_global_ffn")
     elif lc.loom_x_dynamic_rw:
       self.x_address_attn = LoomXAddress(cfg, name="x_address_attn")
       self.x_address_ffn = LoomXAddress(cfg, name="x_address_ffn")
@@ -1584,8 +1594,8 @@ class LoomDecoderLayer(nn.Module):
       x_attn, attn_ports = self.x_global_attn(x_attn)
     elif lc.loom_x_dynamic_rw:
       x_attn, dk_attn = self.x_address_attn(x_attn)
-    # Direct controls already read normalized X. Keep the raw residual for the identity write.
-    if lc.loom_x_control_heads:
+    # Normalize the attention read exactly once. The residual and FFN keep raw X.
+    if lc.pre_norm_attn_read:
       h1 = x_attn
     else:
       h1 = self.ln_1(x_attn, pass_idx) if self.untie_norms else self.ln_1(x_attn)

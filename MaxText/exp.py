@@ -24526,6 +24526,22 @@ class LoomFormerMediumSerialLinearWriteVNormE8(LoomFormerMediumSerialLinearWrite
                     'LoomFormerMediumSerialLinearWriteVNormMudd', 'LoomFormerMediumSerialLinearWriteVNorm']
 
 
+class LoomFormerMediumSerialLinearWriteVNormE7Pre(LoomFormerMediumSerialLinearWriteVNormE7):
+    """Cross E7 controls with pre-read normalization. Keep the 13,500-step LR schedule."""
+    model_name = 'LoomFormerMediumSerialLinearWriteVNormE7Pre'
+    loom_x_attn_norm = 'pre'
+    steps = 3000
+    compare_runs = ['LoomFormerMediumSerialLinearWriteVNormE7', 'LoomFormerMediumSerialLinearWriteVNormE8']
+
+
+class LoomFormerMediumSerialLinearWriteVNormE8Post(LoomFormerMediumSerialLinearWriteVNormE8):
+    """Cross E8 controls with post-read normalization. Keep the 13,500-step LR schedule."""
+    model_name = 'LoomFormerMediumSerialLinearWriteVNormE8Post'
+    loom_x_attn_norm = 'post'
+    steps = 3000
+    compare_runs = ['LoomFormerMediumSerialLinearWriteVNormE7', 'LoomFormerMediumSerialLinearWriteVNormE8']
+
+
 class LoomFormerMediumSerialLinearWriteVNormE7Scale0p01(LoomFormerMediumSerialLinearWriteVNormE7):
     # code_commit: d28f5d7, v5p-16 UC1a, steps 10–14 mean .4966 step/s (-1.08% vs E7).
     # 432,324,724 params, unchanged from E7. Only the main Q/K scale initialization differs.

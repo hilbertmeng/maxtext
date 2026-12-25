@@ -695,10 +695,43 @@ class LoomLoopTest(unittest.TestCase):
           leaf = tree["params"]["decoder"][group][name][projection]
           self.assertEqual(leaf.names[0], "embed")
 
+  def test_e7_pre_native_vs_fused(self):
+    self.check_fused_adapter(["exp_name=LoomFormerMediumSerialLinearWriteVNormE7Pre", *SMALL_UNSHARED_MUDD[1:]],
+                             "full", None)
+
+  def test_e8_post_native_vs_fused(self):
+    self.check_fused_adapter(["exp_name=LoomFormerMediumSerialLinearWriteVNormE8Post", *SMALL_UNSHARED_MUDD[1:],
+                              "loom_x_control_heads=2"], "full", None)
+
+  def test_crossed_attention_norm(self):
+    ref = "LoomFormerMediumSerialLinearWriteVNorm"
+    cfg = SimpleNamespace(num_query_heads=4, head_dim=5, weight_dtype=jnp.float32, normalization_layer_epsilon=1e-6)
+    x = jax.random.normal(jax.random.PRNGKey(7), (1, 4, 20)) * 3
+    for direct, suffix in [(0, "E7Pre"), (2, "E8Post")]:
+      c = _init_cfg(self.tmp, ["exp_name=" + ref + suffix, "max_target_length=128", "per_device_batch_size=1"])
+      self.assertEqual((c.steps, c.learning_rate_schedule_steps, c.loom_x_control_heads), (3000, 13500, 4 if direct else 0))
+      lc = replace(lf.LoomConfig.from_config(c), loom_x_control_heads=direct)
+      self.assertEqual(lc.pre_norm_attn_read, not direct)
+      for ffn in (False, True):
+        mod = lf.LoomXGlobalPorts(cfg, lc, control_heads=0 if ffn else direct, is_ffn=ffn)
+        variables = mod.init(jax.random.PRNGKey(10), x)
+        main, (keys, local) = mod.apply(variables, x)
+        main2, (keys2, local2) = mod.apply(variables, x * 2)
+        ratio = 2 if ffn or direct else 1
+        for actual, expected in ((main2, main * ratio), (local2, local * ratio), (keys2, keys)):
+          np.testing.assert_allclose(actual, expected, atol=1e-5, rtol=1e-5)
+
   def test_e8_eight_device_fsdp(self):
+    self.check_control_fsdp("E8")
+
+  def test_ablation_eight_device_fsdp(self):
+    for suffix in ("E7Pre", "E8Post"):
+      self.check_control_fsdp(suffix)
+
+  def check_control_fsdp(self, suffix):
     if jax.local_device_count() != 8:
       self.skipTest("Set --xla_force_host_platform_device_count=8 for the formal FSDP gate")
-    cfg = _init_cfg(self.tmp, ["exp_name=LoomFormerMediumSerialLinearWriteVNormE8", "max_target_length=128",
+    cfg = _init_cfg(self.tmp, ["exp_name=LoomFormerMediumSerialLinearWriteVNorm" + suffix, "max_target_length=128",
                               "per_device_batch_size=1", "ici_fsdp_parallelism=8", "loom_pallas=False"])
     model, mesh = _make_model_and_mesh(cfg)
     args = model_args({k: jnp.repeat(v, 8, axis=0) for k, v in make_batch().items()})
@@ -712,9 +745,13 @@ class LoomLoopTest(unittest.TestCase):
       shardings = nn.logical_to_mesh_sharding(nn.get_partition_spec(shapes), mesh, cfg.logical_axis_rules)
       params = max_utils.unbox_logicallypartioned(jax.jit(init, out_shardings=shardings)(key))
     self.assertEqual(mesh.shape["fsdp"], 8)
-    for name in ("W_q", "W_k"):
-      array = params["decoder"]["layers"]["loom_mha"][name]["kernel"]
-      self.assertEqual(array.addressable_shards[0].data.shape, (300, 17, 2, 18))
+    if cfg.loom_x_control_heads:
+      for name in ("W_q", "W_k"):
+        array = params["decoder"]["layers"]["loom_mha"][name]["kernel"]
+        self.assertEqual(array.addressable_shards[0].data.shape, (300, 17, 2, 18))
+    if suffix in ("E7Pre", "E8Post"):
+      expected = 432_324_724 - 1200 * 18 if suffix == "E7Pre" else 411_019_260 + 300 * 18
+      self.assertEqual(sum(p.size for p in jax.tree.leaves(params)), expected)
     maxtext_utils.assert_params_sufficiently_sharded(
         params, mesh, cfg.sharding_tolerance, replicated_by_design=train.rank_up_replication_filter(cfg),
     )

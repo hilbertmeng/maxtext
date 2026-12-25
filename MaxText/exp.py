@@ -24592,6 +24592,50 @@ class LoomFormerMediumSerialLinearWriteVNormE9NoLocal(LoomFormerMediumSerialLine
     compare_runs = ['LoomFormerMediumSerialLinearWriteVNormE9', 'LoomFormerMediumSerialLinearWriteVNormE9b', 'LoomFormerMediumSerialLinearWriteVNormE7']
 
 
+class LoomFormerMediumSerialLinearWriteVNormE9c(LoomFormerMediumSerialLinearWriteVNormE9M):
+    """E9 attention, pre-read FFN, serial M addresses and dX values. FFN X router linear_c."""
+    model_name = 'LoomFormerMediumSerialLinearWriteVNormE9c'
+    loom_ffn_serial_value = False
+    loom_ffn_x_router = 'linear_c'
+    base_mlp_dim = 3348
+    loom_last_ffn_x_dim = 4127
+    compare_runs = ['LoomFormerMediumSerialLinearWriteVNormE9', 'LoomFormerMediumSerialLinearWriteVNormE9M',
+                    'LoomFormerMediumSerialLinearWriteVNormE9NoLocal', 'LoomFormerMediumSerialLinearWriteVNormE7']
+
+
+class LoomFormerMediumSerialLinearWriteVNormE9cRank(LoomFormerMediumSerialLinearWriteVNormE9c):
+    """E9 attention, pre-read FFN, serial M addresses and dX values. FFN X router rank_cc."""
+    model_name = 'LoomFormerMediumSerialLinearWriteVNormE9cRank'
+    loom_ffn_serial_value = False
+    loom_ffn_x_router = 'rank_cc'
+    base_mlp_dim = 3381
+    loom_last_ffn_x_dim = 4156
+    compare_runs = ['LoomFormerMediumSerialLinearWriteVNormE9', 'LoomFormerMediumSerialLinearWriteVNormE9M',
+                    'LoomFormerMediumSerialLinearWriteVNormE9NoLocal', 'LoomFormerMediumSerialLinearWriteVNormE7']
+
+
+class LoomFormerMediumSerialLinearWriteVNormE9cGate(LoomFormerMediumSerialLinearWriteVNormE9c):
+    """E9 attention, pre-read FFN, serial M addresses and dX values. FFN X router rank_ch."""
+    model_name = 'LoomFormerMediumSerialLinearWriteVNormE9cGate'
+    loom_ffn_serial_value = False
+    loom_ffn_x_router = 'rank_ch'
+    base_mlp_dim = 3373
+    loom_last_ffn_x_dim = 4148
+    compare_runs = ['LoomFormerMediumSerialLinearWriteVNormE9', 'LoomFormerMediumSerialLinearWriteVNormE9M',
+                    'LoomFormerMediumSerialLinearWriteVNormE9NoLocal', 'LoomFormerMediumSerialLinearWriteVNormE7']
+
+
+class LoomFormerMediumSerialLinearWriteVNormE9cFull(LoomFormerMediumSerialLinearWriteVNormE9c):
+    """E9 attention, pre-read FFN, serial M addresses and dX values. FFN X router rank_hh."""
+    model_name = 'LoomFormerMediumSerialLinearWriteVNormE9cFull'
+    loom_ffn_serial_value = False
+    loom_ffn_x_router = 'rank_hh'
+    base_mlp_dim = 3404
+    loom_last_ffn_x_dim = 4191
+    compare_runs = ['LoomFormerMediumSerialLinearWriteVNormE9', 'LoomFormerMediumSerialLinearWriteVNormE9M',
+                    'LoomFormerMediumSerialLinearWriteVNormE9NoLocal', 'LoomFormerMediumSerialLinearWriteVNormE7']
+
+
 class LoomFormerMediumSerialLinearWriteVNormE7Pre(LoomFormerMediumSerialLinearWriteVNormE7):
     """Cross E7 controls with pre-read normalization. Keep the 13,500-step LR schedule."""
     model_name = 'LoomFormerMediumSerialLinearWriteVNormE7Pre'

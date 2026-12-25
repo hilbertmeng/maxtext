@@ -769,6 +769,17 @@ class LoomLoopTest(unittest.TestCase):
       with self.subTest(arm=arm):
         self.check_control_fsdp(arm)
 
+  def test_e9c_select_fused(self):
+    for arm in ("E9c", "E9cRank", "E9cGate", "E9cFull"):
+      with self.subTest(arm=arm):
+        self.check_fused_adapter(["exp_name=LoomFormerMediumSerialLinearWriteVNorm" + arm,
+                                  *SMALL_UNSHARED_MUDD[1:], "loom_x_control_heads=2"], "full", None)
+
+  def test_e9c_select_fsdp(self):
+    for arm in ("E9c", "E9cRank", "E9cGate", "E9cFull"):
+      with self.subTest(arm=arm):
+        self.check_control_fsdp(arm)
+
   def test_e9b_native_vs_fused(self):
     self.check_fused_adapter(["exp_name=LoomFormerMediumSerialLinearWriteVNormE9b", *SMALL_UNSHARED_MUDD[1:],
                               "loom_x_control_heads=2"], "full", None)
@@ -883,6 +894,28 @@ class LoomLoopTest(unittest.TestCase):
       for name in ("W_q", "W_k"):
         array = params["decoder"]["layers"]["loom_mha"][name]["kernel"]
         self.assertEqual(array.addressable_shards[0].data.shape, (300, 17, 2, 18))
+    selected = {"E9c": 432327444, "E9cRank": 432327156, "E9cGate": 432327156, "E9cFull": 432325644}
+    if suffix in selected:
+      self.assertEqual(sum(p.size for p in jax.tree.leaves(params)), selected[suffix])
+      self.assertEqual((cfg.steps, cfg.learning_rate_schedule_steps), (3000, 13500))
+      self.assertTrue(cfg.loom_ffn_serial_keys)
+      self.assertFalse(cfg.loom_ffn_serial_value)
+      for group in ("layers", "last_layer"):
+        layer = params["decoder"][group]
+        self.assertIn("mix", layer["x_global_attn"])
+        self.assertNotIn("ln_2", layer)
+        for key in ("ln_m", "ffn_m", "ffn_W_w1", "ffn_m_write"):
+          self.assertEqual(key in layer, group == "layers")
+        port = layer["x_global_ffn"]
+        self.assertNotIn("local_static", port)
+        self.assertEqual("mix" in port, suffix != "E9cFull")
+        if suffix == "E9c":
+          self.assertEqual(port["router"].shape[-1], 544)
+        else:
+          self.assertEqual(port["down"].shape[0], 1200 if suffix == "E9cFull" else 300)
+          self.assertEqual(port["gates"].shape[0], 300 if suffix == "E9cRank" else 1200)
+          self.assertEqual(port["up_q"].shape[0], 32)
+          self.assertEqual(port["up_k"].shape[0], 32)
     budgets = {"E9V": 432324916, "E9M": 432327444, "E9Post": 432327444, "E9NoLocal": 432325644}
     if suffix in budgets:
       self.assertEqual(sum(p.size for p in jax.tree.leaves(params)), budgets[suffix])

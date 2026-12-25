@@ -63,6 +63,7 @@ class LoomConfig:
   loom_x_control_heads: int = 0
   loom_ffn_serial_value: bool = False
   loom_ffn_serial_keys: bool = False
+  loom_ffn_x_router: str = "linear_c"
   loom_ffn_post_read: bool = False
   loom_ffn_drop_local: bool = False
   loom_compressed_ports: bool = False
@@ -195,8 +196,12 @@ class LoomConfig:
       raise ValueError("Learned X address scales require fixed X identities")
     if (self.loom_ffn_serial_value or self.loom_ffn_post_read) and not self.loom_compressed_ports:
       raise ValueError("Serial value and post-read overrides require compressed FFN ports")
-    if self.loom_ffn_serial_keys and not self.loom_ffn_serial_value:
-      raise ValueError("Serial FFN keys require serial values")
+    if self.loom_ffn_serial_keys and not self.loom_compressed_ports:
+      raise ValueError("The serial key override requires compressed ports")
+    if self.loom_ffn_x_router not in ("linear_c", "rank_cc", "rank_ch", "rank_hh"):
+      raise ValueError("Unknown FFN X router")
+    if self.loom_ffn_x_router != "linear_c" and not self.loom_ffn_serial_keys:
+      raise ValueError("Rank FFN X routers require independent serial M keys")
     if self.loom_ffn_drop_local and not (self.loom_compressed_attn_only and self.loom_x_learned_scale):
       raise ValueError("The rank-only FFN ablation requires E9b ports")
     if self.loom_compressed_attn_only and (
@@ -1377,29 +1382,46 @@ class LoomCompressedPorts(nn.Module):
 
     h = rms_norm_unit(x, cfg.normalization_layer_epsilon)
     slots = h.reshape(*prefix, n, d)
-    raw, logits = packed("read", h, m*n, [0.] * m, ("embed", None))
-    gc = jax.nn.sigmoid(logits)[..., None]
-    sc = scale("control_scale")
-    qc = param("control_static", (m, n), orthogonal) + gc * (unit(raw) * sc)
-    # Store [input channel, output head] together: 1200 x 75 shards over 8, unlike 300 x 300.
-    mix = param("mix", (m*d*m, d), identity, ("embed", None)).reshape(m*d, m*d)
-    c = (qc @ slots).reshape(*prefix, m*d) @ mix
+    mode = lc.loom_ffn_x_router if self.is_ffn else "linear_c"
+    if mode != "rank_hh":
+      raw, logits = packed("read", h, m*n, [0.] * m, ("embed", None))
+      gc = jax.nn.sigmoid(logits)[..., None]
+      sc = scale("control_scale")
+      qc = param("control_static", (m, n), orthogonal) + gc * (unit(raw) * sc)
+      # Store [input channel, output head] together: 1200 x 75 shards over 8, unlike 300 x 300.
+      mix = param("mix", (m*d*m, d), identity, ("embed", None)).reshape(m*d, m*d)
+      c = (qc @ slots).reshape(*prefix, m*d) @ mix
 
     # Shard the output axis since 300 control channels do not divide evenly across 8 devices.
     write_bias = logit(lc.loom_write_gate_init)
     sk = scale("k_scale")
     if self.is_ffn:
-      width = 2*n*n + (n*lc.loom_d_k if self.write_M else 0)
-      biases = [0.] * (2*n) + ([write_bias] * n if self.write_M else [])
-      raw, logits = packed("router", c, width, biases, (None, "embed"))
-      q, k, km = jnp.split(raw, (n*n, 2*n*n), axis=-1)
-      lq, lk, lm = jnp.split(logits, (n, 2*n), axis=-1)
+      if mode == "linear_c":
+        width = 2*n*n + (n*lc.loom_d_k if self.write_M else 0)
+        biases = [0.] * (2*n) + ([write_bias] * n if self.write_M else [])
+        raw, logits = packed("router", c, width, biases, (None, "embed"))
+        q, k, km = jnp.split(raw, (n*n, 2*n*n), axis=-1)
+        lq, lk, lm = jnp.split(logits, (n, 2*n), axis=-1)
+        factors = (lm, km.reshape(*prefix, n, lc.loom_d_k)) if self.write_M else None
+      else:
+        # The first suffix selects the X address input, the second the gate input.
+        address = h if mode == "rank_hh" else c
+        gate = c if mode == "rank_cc" else h
+        init = nn.initializers.normal(lc.loom_init_std)
+        rank = 32
+        down = param("down", (address.shape[-1], 2 * rank), init, (None, "embed"))
+        rq, rk = jnp.split(nn.gelu(address @ down), 2, axis=-1)
+        q = rq @ param("up_q", (rank, n*n), init, ("embed", None))
+        k = rk @ param("up_k", (rank, n*n), init, ("embed", None))
+        weights = param("gates", (gate.shape[-1], 2*n), nn.initializers.zeros, (None, "embed"))
+        logits = gate @ weights + param("gate_bias", (2*n,), nn.initializers.zeros)
+        lq, lk = jnp.split(logits, 2, axis=-1)
+        factors = None
       gq, gk = jax.nn.sigmoid(lq)[..., None], jax.nn.sigmoid(lk)[..., None]
       sq = scale("q_scale")
       eye = jnp.eye(n, dtype=x.dtype)
       qx = eye + gq * (unit(q) * sq)
       kx = eye + gk * (unit(k) * sk)
-      factors = (lm, km.reshape(*prefix, n, lc.loom_d_k)) if self.write_M else None
       values = x.reshape(slots.shape) if lc.loom_ffn_post_read else slots
       result = (qx @ values).reshape(x.shape), (kx, factors)
     else:
@@ -1418,7 +1440,7 @@ class LoomCompressedPorts(nn.Module):
       def gain(g, s):
         return jnp.sqrt(jnp.mean(jnp.square(g.astype(jnp.float32))) * jnp.mean(jnp.square(s.astype(jnp.float32))))
       self.sow("intermediates", "gain_rms", jnp.stack((gain(gq, sq), gain(gk, sk))))
-      if self.is_ffn:
+      if self.is_ffn and mode != "rank_hh":
         self.sow("intermediates", "control_gain", gain(gc, sc))
     return result
 
@@ -1671,7 +1693,7 @@ class LoomDecoderLayer(nn.Module):
     if write_here:
       n, d_r = cfg.num_query_heads, lc.loom_d_r
       up_lead = None if replicate_rank_up(lc, n, cfg.num_decoder_layers, self.mesh, d_r) else "embed"
-      if lc.loom_serial_ffn_m and (not lc.loom_compressed_ports or lc.loom_ffn_serial_value):
+      if lc.loom_serial_ffn_m and (not lc.loom_compressed_ports or lc.loom_ffn_serial_value or lc.loom_ffn_serial_keys):
         self.ln_m = rms_norm_layer(cfg, "ln_m")
       if lc.loom_serial_linear:
         self.ffn_m = dense_proj(cfg.emb_dim, loom_init, ("embed", "mlp"), cfg, quant=self.quant, name="ffn_m")
@@ -1791,15 +1813,15 @@ class LoomDecoderLayer(nn.Module):
       n, d = cfg.num_query_heads, cfg.head_dim
       write_eps = float(lc.loom_write_eps if lc.loom_write_eps is not None else cfg.normalization_layer_epsilon)
       use_c_keys = lc.loom_compressed_ports and not lc.loom_ffn_serial_keys
-      if lc.loom_compressed_ports and not lc.loom_ffn_serial_value:
-        hm = df_x
-      elif lc.loom_serial_ffn_m:
+      if lc.loom_serial_ffn_m and (not use_c_keys or lc.loom_ffn_serial_value):
         hm = nn.with_logical_constraint(
             self.ln_m(x_out), ("activation_batch", "activation_norm_length", "activation_embed")
         )
       else:
         hm = h2
-      content = self.ffn_m(hm) if lc.loom_serial_linear else self.ffn_m(hm, deterministic=deterministic)
+      # E9c keeps the raw pre-Kx SwiGLU increment for V even when K and gate use ln_m(X_out).
+      value_input = df_x if lc.loom_compressed_ports and not lc.loom_ffn_serial_value else hm
+      content = self.ffn_m(value_input) if lc.loom_serial_linear else self.ffn_m(value_input, deterministic=deterministic)
       o_ffn = content.reshape(hm.shape[:2] + (n, d))
       if lc.loom_compressed_ports and self.is_mutable_collection("intermediates"):
         power = jnp.mean(jnp.square(o_ffn[:, ::128].astype(jnp.float32)), axis=-1)

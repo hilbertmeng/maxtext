@@ -24535,6 +24535,7 @@ class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopMuddPerPass(LoomFormerMediumP5M
 
 class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMudd(LoomFormerMediumP5M8x3C5WriteVNormPlainLoopMuddPerPass):
     """Use stage outputs and the current residual as MUDD candidates."""
+    # code_commit: f52745d
     model_name = 'LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMudd'
     loom_vector_mudd_dilated = True
     compare_runs = ['LoomFormerMediumP5M8x3C5WriteVNormPlainLoopMuddPerPass',

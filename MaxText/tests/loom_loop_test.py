@@ -844,7 +844,10 @@ class LoomLoopTest(unittest.TestCase):
         array = params["decoder"]["layers"]["loom_mha"][name]["kernel"]
         self.assertEqual(array.addressable_shards[0].data.shape, (300, 17, 2, 18))
     if suffix == "E9":
-      self.assertEqual(sum(p.size for p in jax.tree.leaves(params)), 412_457_716)
+      self.assertEqual((cfg.mlp_dim, cfg.loom_last_ffn_x_dim), (3427, 4204))
+      total = sum(p.size for p in jax.tree.leaves(params))
+      self.assertEqual(total, 432_326_116)
+      self.assertLess(abs(total - 432_324_724), 3 * cfg.emb_dim // 2)
       for group in ("layers", "last_layer"):
         layer = params["decoder"][group]
         self.assertFalse(set(layer).intersection(("ln_1", "ln_2", "ln_m", "ffn_W_w1", "ffn_m_write")))

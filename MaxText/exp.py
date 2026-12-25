@@ -24529,6 +24529,10 @@ class LoomFormerMediumSerialLinearWriteVNormE8(LoomFormerMediumSerialLinearWrite
 class LoomFormerMediumSerialLinearWriteVNormE9(LoomFormerMediumSerialLinearWriteVNormE8):
     """Independent linear control routers. FFN writes the projected SwiGLU increment to M."""
     model_name = 'LoomFormerMediumSerialLinearWriteVNormE9'
+    # Match E7 within one SwiGLU channel. (17 * 307 + 300) * 3600 adds 19,868,400 weights.
+    # 432,326,116 total, +1,392 vs E7. The last layer still omits both M writes.
+    base_mlp_dim = 3427
+    loom_last_ffn_x_dim = 4204
     loom_compressed_ports = True
     loom_x_global_rank = 0
     compare_runs = ['LoomFormerMediumSerialLinearWriteVNormE8', 'LoomFormerMediumSerialLinearWriteVNormE7',

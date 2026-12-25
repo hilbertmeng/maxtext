@@ -24518,6 +24518,8 @@ class LoomFormerMediumSerialLinearWriteVNormE8(LoomFormerMediumSerialLinearWrite
     """Attention reads four X heads directly for all M controls and RoPE. Keep the E7 FFN and X writes."""
     # code_commit: 7faab93, v5p-16 UC1a, steps 10–14 mean .5188 step/s (+3.35% vs E7).
     # 411,019,260 params (-4.93% vs E7), unchanged FFN widths and training health settings.
+    # Completed 13500. Last 200 paired steps (13300–13499): E8 train loss 2.26155,
+    # +0.01773 vs E7, +0.01786 vs E6b, +0.01259 vs A, +0.02429 vs X-MUDD. One preemption recovered.
     model_name = 'LoomFormerMediumSerialLinearWriteVNormE8'
     loom_x_control_heads = 4
     compare_runs = ['LoomFormerMediumSerialLinearWriteVNormE7', 'LoomFormerMediumSerialLinearWriteVNormE6b',

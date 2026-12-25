@@ -62,6 +62,7 @@ class LoomConfig:
   loom_x_local_o: bool = False
   loom_x_control_heads: int = 0
   loom_compressed_ports: bool = False
+  loom_compressed_attn_only: bool = False
   loom_x_attn_norm: str = "auto"
   loom_x_global_rank: int = 0
   loom_x_fixed_identity: bool = False
@@ -188,6 +189,10 @@ class LoomConfig:
       raise ValueError("Static X identity offsets require square E7 main ports")
     if self.loom_x_learned_scale and not self.loom_x_fixed_identity:
       raise ValueError("Learned X address scales require fixed X identities")
+    if self.loom_compressed_attn_only and (
+        self.loom_compressed_ports or not self.loom_x_global_rank or not self.loom_x_control_heads
+        or not self.pre_norm_attn_read or not self.loom_serial_linear or not self.loom_ffn_write_v_norm):
+      raise ValueError("Attention-only compression requires pre-norm direct controls and E7 serial VNorm FFN ports")
     if self.loom_compressed_ports and (not self.loom_x_control_heads or not self.pre_norm_attn_read
                                        or not self.loom_serial_linear or not self.loom_ffn_write_v_norm
                                        or self.loom_x_global_rank):
@@ -1582,11 +1587,14 @@ class LoomDecoderLayer(nn.Module):
     loom_init = nn.initializers.normal(lc.loom_init_std)
     write_here = self.write_M and not self.is_last_layer
 
-    if lc.loom_compressed_ports:
+    if lc.loom_compressed_ports or lc.loom_compressed_attn_only:
       self.x_global_attn = LoomCompressedPorts(cfg, lc, name="x_global_attn")
-      self.x_global_ffn = LoomCompressedPorts(cfg, lc, is_ffn=True, write_M=write_here, name="x_global_ffn")
     elif lc.loom_x_global_rank:
       self.x_global_attn = LoomXGlobalPorts(cfg, lc, control_heads=lc.loom_x_control_heads, name="x_global_attn")
+
+    if lc.loom_compressed_ports:
+      self.x_global_ffn = LoomCompressedPorts(cfg, lc, is_ffn=True, write_M=write_here, name="x_global_ffn")
+    elif lc.loom_x_global_rank:
       self.x_global_ffn = LoomXGlobalPorts(cfg, lc, is_ffn=True, name="x_global_ffn")
     elif lc.loom_x_dynamic_rw:
       self.x_address_attn = LoomXAddress(cfg, name="x_address_attn")

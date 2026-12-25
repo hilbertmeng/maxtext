@@ -758,6 +758,35 @@ class LoomLoopTest(unittest.TestCase):
         for actual, expected in ((main2, main * ratio), (local2, local * ratio), (keys2, keys)):
           np.testing.assert_allclose(actual, expected, atol=1e-5, rtol=1e-5)
 
+  def test_e9b_native_vs_fused(self):
+    self.check_fused_adapter(["exp_name=LoomFormerMediumSerialLinearWriteVNormE9b", *SMALL_UNSHARED_MUDD[1:],
+                              "loom_x_control_heads=2"], "full", None)
+
+  def test_e9b_fsdp(self):
+    self.check_control_fsdp("E9b")
+
+  def test_e9b_parent_parameters(self):
+    # Equalize widths for this test only. Require exact initialized values from the respective parents.
+    def init(suffix):
+      overrides = ["exp_name=LoomFormerMediumSerialLinearWriteVNorm" + suffix, *SMALL_UNSHARED_MUDD[1:],
+                   "loom_pallas=False"]
+      if suffix != "E7":
+        overrides.append("loom_x_control_heads=2")
+      cfg = _init_cfg(self.tmp, overrides)
+      model, mesh = _make_model_and_mesh(cfg)
+      with mesh, nn_partitioning.axis_rules(cfg.logical_axis_rules):
+        tree = model.init({"params": jax.random.PRNGKey(1)}, *model_args(make_batch()), enable_dropout=False)
+      return max_utils.unbox_logicallypartioned(tree["params"])["decoder"]
+
+    e7, e9, hybrid = (init(s) for s in ("E7", "E9", "E9b"))
+    for group in ("layers", "last_layer"):
+      expected = {k: v for k, v in e7[group].items() if k not in ("ln_1", "x_global_attn", "loom_mha")}
+      expected.update({k: e9[group][k] for k in ("x_global_attn", "loom_mha")})
+      actual = flatten_dict(hybrid[group])
+      self.assertEqual(set(actual), set(flatten_dict(expected)))
+      for path, ref in flatten_dict(expected).items():
+        np.testing.assert_array_equal(actual[path], ref, err_msg="/".join(path))
+
   def test_e9_native_vs_fused(self):
     self.check_fused_adapter(["exp_name=LoomFormerMediumSerialLinearWriteVNormE9", *SMALL_UNSHARED_MUDD[1:],
                               "loom_x_control_heads=2"], "full", None)
@@ -843,6 +872,18 @@ class LoomLoopTest(unittest.TestCase):
       for name in ("W_q", "W_k"):
         array = params["decoder"]["layers"]["loom_mha"][name]["kernel"]
         self.assertEqual(array.addressable_shards[0].data.shape, (300, 17, 2, 18))
+    if suffix == "E9b":
+      self.assertEqual((cfg.mlp_dim, cfg.loom_last_ffn_x_dim, cfg.loom_x_global_rank), (3384, 4154, 32))
+      total = sum(p.size for p in jax.tree.leaves(params))
+      self.assertEqual(total, 432_327_228)
+      self.assertLess(abs(total - 432_326_116), 3 * cfg.emb_dim // 2)
+      for group in ("layers", "last_layer"):
+        layer = params["decoder"][group]
+        self.assertIn("mix", layer["x_global_attn"])
+        self.assertIn("local_static", layer["x_global_ffn"])
+        self.assertIn("ln_2", layer)
+        for key in ("ln_m", "ffn_W_w1", "ffn_m_write", "ffn_m"):
+          self.assertEqual(key in layer, group == "layers")
     if suffix == "E9":
       self.assertEqual((cfg.mlp_dim, cfg.loom_last_ffn_x_dim), (3427, 4204))
       total = sum(p.size for p in jax.tree.leaves(params))

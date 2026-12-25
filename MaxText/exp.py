@@ -24540,6 +24540,18 @@ class LoomFormerMediumSerialLinearWriteVNormE9(LoomFormerMediumSerialLinearWrite
                     'LoomFormerMediumSerialLinearWriteVNorm']
 
 
+class LoomFormerMediumSerialLinearWriteVNormE9b(LoomFormerMediumSerialLinearWriteVNormE8):
+    """Keep E9 attention and restore E7 FFN routing, localO and serial memory writes."""
+    model_name = 'LoomFormerMediumSerialLinearWriteVNormE9b'
+    loom_compressed_attn_only = True
+    # Match E9 within half a SwiGLU channel: 415,270,428 + (17 * 264 + 250) * 3600.
+    base_mlp_dim = 3384
+    loom_last_ffn_x_dim = 4154
+    compare_runs = ['LoomFormerMediumSerialLinearWriteVNormE9', 'LoomFormerMediumSerialLinearWriteVNormE7',
+                    'LoomFormerMediumSerialLinearWriteVNormE8', 'LoomFormerMediumSerialLinearWriteVNormE6b',
+                    'LoomFormerMediumSerialLinearWriteVNormMudd', 'LoomFormerMediumSerialLinearWriteVNorm']
+
+
 class LoomFormerMediumSerialLinearWriteVNormE7Pre(LoomFormerMediumSerialLinearWriteVNormE7):
     """Cross E7 controls with pre-read normalization. Keep the 13,500-step LR schedule."""
     model_name = 'LoomFormerMediumSerialLinearWriteVNormE7Pre'

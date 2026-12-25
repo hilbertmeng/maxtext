@@ -828,6 +828,7 @@ loom_d_k: 32
 loom_d_r: 256
 loom_rope_dim: 18
 rope_overwrite: False # Loom: replace trailing M-read Q/K coordinates with standard RoPE instead of appending.
+loom_compressed_attn_only: False # E9b uses E9 attention with the E7 rank router and serial FFN.
 loom_compressed_ports: False # E9 has independent linear control routers for attention and FFN.
 loom_x_control_heads: 0 # Number of direct control heads for attention, zero uses the projected path.
 loom_x_attn_norm: auto # Normalize X before reading (pre) or the main readout (post). Auto preserves E7/E8.

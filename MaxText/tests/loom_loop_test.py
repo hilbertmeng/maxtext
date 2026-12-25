@@ -769,6 +769,26 @@ class LoomLoopTest(unittest.TestCase):
       with self.subTest(arm=arm):
         self.check_control_fsdp(arm)
 
+  def test_e9_selected(self):
+    name = "LoomFormerMediumSerialLinearWriteVNormE9"
+    def config(suffix):
+      return _init_cfg(self.tmp, ["exp_name=" + name + suffix, "max_target_length=128",
+                                  "per_device_batch_size=1", "loom_pallas=False"])
+    parent = config("M")
+    selected = config("Selected")
+    self.assertEqual((parent.steps, selected.steps, selected.learning_rate_schedule_steps), (3000, 13500, 13500))
+    self.assertEqual((selected.mlp_dim, selected.loom_last_ffn_x_dim), (3348, 4127))
+    lc = lf.LoomConfig.from_config(selected)
+    self.assertEqual(lc, lf.LoomConfig.from_config(parent))
+    self.assertTrue(lc.loom_compressed_ports and lc.loom_ffn_serial_keys and lc.loom_ffn_serial_value)
+    self.assertFalse(lc.loom_ffn_post_read)
+    self.assertEqual(lc.loom_ffn_x_router, "linear_c")
+    self.check_fused_adapter(["exp_name=" + name + "Selected", *SMALL_UNSHARED_MUDD[1:],
+                              "loom_x_control_heads=2"], "full", None)
+
+  def test_e9_selected_fsdp(self):
+    self.check_control_fsdp("E9Selected")
+
   def test_e9c_select_fused(self):
     for arm in ("E9c", "E9cRank", "E9cGate", "E9cFull"):
       with self.subTest(arm=arm):
@@ -916,10 +936,11 @@ class LoomLoopTest(unittest.TestCase):
           self.assertEqual(port["gates"].shape[0], 300 if suffix == "E9cRank" else 1200)
           self.assertEqual(port["up_q"].shape[0], 32)
           self.assertEqual(port["up_k"].shape[0], 32)
-    budgets = {"E9V": 432324916, "E9M": 432327444, "E9Post": 432327444, "E9NoLocal": 432325644}
+    budgets = {"E9V": 432324916, "E9M": 432327444, "E9Selected": 432327444,
+               "E9Post": 432327444, "E9NoLocal": 432325644}
     if suffix in budgets:
       self.assertEqual(sum(p.size for p in jax.tree.leaves(params)), budgets[suffix])
-      self.assertEqual((cfg.steps, cfg.learning_rate_schedule_steps), (3000, 13500))
+      self.assertEqual((cfg.steps, cfg.learning_rate_schedule_steps), (13500 if suffix == "E9Selected" else 3000, 13500))
       for group in ("layers", "last_layer"):
         layer = params["decoder"][group]
         self.assertIn("mix", layer["x_global_attn"])

@@ -24636,6 +24636,15 @@ class LoomFormerMediumSerialLinearWriteVNormE9cFull(LoomFormerMediumSerialLinear
                     'LoomFormerMediumSerialLinearWriteVNormE9NoLocal', 'LoomFormerMediumSerialLinearWriteVNormE7']
 
 
+class LoomFormerMediumSerialLinearWriteVNormE9Selected(LoomFormerMediumSerialLinearWriteVNormE9M):
+    """Keep C for X routing. Use normalized X_out for the FFN memory key, gate and value."""
+    model_name = 'LoomFormerMediumSerialLinearWriteVNormE9Selected'
+    # E9M was evaluated over the first 3k steps. Restore the parent horizon for reuse.
+    steps = LoomFormerMediumSerialLinearWriteVNormE9.steps
+    compare_runs = ['LoomFormerMediumSerialLinearWriteVNormE9', 'LoomFormerMediumSerialLinearWriteVNormE9M',
+                    'LoomFormerMediumSerialLinearWriteVNormE9NoLocal', 'LoomFormerMediumSerialLinearWriteVNormE7']
+
+
 class LoomFormerMediumSerialLinearWriteVNormE7Pre(LoomFormerMediumSerialLinearWriteVNormE7):
     """Cross E7 controls with pre-read normalization. Keep the 13,500-step LR schedule."""
     model_name = 'LoomFormerMediumSerialLinearWriteVNormE7Pre'

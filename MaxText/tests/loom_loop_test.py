@@ -29,6 +29,7 @@ PARCAE_EXP = "LoomFormerMediumP5M8x3C5WriteVNormParcae"
 A2_EXP = "LoomFormerMediumP5M8x3C5WriteVNormA2"
 MUDD_EXP = "LoomFormerMediumP5M8x3C5WriteVNormMudd"
 PER_PASS_MUDD_EXP = "LoomFormerMediumP5M8x3C5WriteVNormPlainLoopMuddPerPass"
+DILATED_MUDD_EXP = "LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMudd"
 ROTATE_EXP = "LoomFormerMediumP5M8x3C5WriteVNormFFNRotate"
 SWAP_EXP = "LoomFormerMediumP5M8x3C5WriteVNormFFNSwapPass2"
 SMALL_LOOP = [
@@ -509,8 +510,14 @@ class LoomLoopTest(unittest.TestCase):
           self.assertEqual(wd[layer][name][norm]["scale"], 0.0)
 
   def test_mudd_per_pass_trains_all_routes_and_slots(self):
+    self.check_mudd_route_training(PER_PASS_MUDD_EXP)
+
+  def test_dilated_mudd_trains_all_routes_and_slots(self):
+    self.check_mudd_route_training(DILATED_MUDD_EXP)
+
+  def check_mudd_route_training(self, exp):
     cfg = _init_cfg(self.tmp, [
-        f"exp_name={PER_PASS_MUDD_EXP}", *SMALL_LOOP[1:], "loom_pallas=False",
+        f"exp_name={exp}", *SMALL_LOOP[1:], "loom_pallas=False",
         "remat_policy=full", "record_training_health_metrics=True", "warmup_steps_fraction=0",
     ])
     key, _, _, mesh, model, _, tx = train.setup_mesh_and_model(cfg)
@@ -544,6 +551,36 @@ class LoomLoopTest(unittest.TestCase):
 
   def test_mudd_per_pass_fused_forward_and_gradients(self):
     self.check_fused_adapter([f"exp_name={PER_PASS_MUDD_EXP}", *SMALL_LOOP[1:]], "full", None)
+
+  def test_dilated_mudd_fused_forward_and_gradients(self):
+    self.check_fused_adapter([f"exp_name={DILATED_MUDD_EXP}", *SMALL_LOOP[1:]], "full", None)
+
+  def test_dilated_mudd_parameter_budget_and_slots(self):
+    cfg = _init_cfg(self.tmp, [
+        f"exp_name={DILATED_MUDD_EXP}", "per_device_batch_size=1",
+        "max_target_length=128", "loom_pallas=False",
+    ])
+    model, mesh = _make_model_and_mesh(cfg)
+    args = model_args(make_batch())
+    with mesh, nn_partitioning.axis_rules(cfg.logical_axis_rules):
+      shapes = jax.eval_shape(lambda key: model.init({"params": key}, *args, enable_dropout=False),
+                              jax.random.PRNGKey(0))
+    params = max_utils.unbox_logicallypartioned(shapes["params"])
+    self.assertEqual(sum(leaf.size for leaf in jax.tree.leaves(params)), 430_827_886)
+    decoder = params["decoder"]
+    self.assertFalse(any(name.startswith("loop_boundary_") for name in decoder))
+    expected = [
+        (f"prelude_layer_{i}", "vector_mudd", 1 + int(i > 0)) for i in range(5)
+    ] + [
+        (f"middle_layer_{i}", f"vector_mudd_pass_{p}", 2 + p + int(i > 0))
+        for p in range(3) for i in range(8)
+    ] + [
+        (f"coda_layer_{i}", "vector_mudd", 5 + int(i > 0)) for i in range(4)
+    ] + [("last_layer", "vector_mudd", 6)]
+    self.assertEqual(sum(slots for _, _, slots in expected), 131)
+    for layer, name, slots in expected:
+      self.assertEqual(decoder[layer][name]["router"]["dynamic_dense_conn2"]["kernel"].shape,
+                       (2 * slots, 2, slots))
 
   def check_fused_adapter(self, overrides, remat, ffn_divisor):
     cfg = _init_cfg(self.tmp, overrides + ["loom_pallas=False", f"remat_policy={remat}"])

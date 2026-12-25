@@ -24533,6 +24533,14 @@ class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopMuddPerPass(LoomFormerMediumP5M
                     'LoomFormerMediumP5M8x3C5WriteVNorm']
 
 
+class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMudd(LoomFormerMediumP5M8x3C5WriteVNormPlainLoopMuddPerPass):
+    """Use stage outputs and the current residual as MUDD candidates."""
+    model_name = 'LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMudd'
+    loom_vector_mudd_dilated = True
+    compare_runs = ['LoomFormerMediumP5M8x3C5WriteVNormPlainLoopMuddPerPass',
+                    'LoomFormerMediumP5M8x3C5WriteVNormPlainLoop']
+
+
 class LoomFormerMediumDME16G6(LoomFormerMedium):
     """Segment ROM:6 x [50432,16,75], independent q/k/v/o ports, shared xr.
 

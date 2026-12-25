@@ -867,6 +867,7 @@ loom_embed_write_divisor: null
 loom_ffn_write_v_norm: False # Apply per-head RMSNorm to FFN memory-write values.
 loom_vector_mudd: False # Two post-normalized MUDD routes over the Loom vector stream.
 loom_vector_mudd_per_pass: False # Size routers by logical depth and untie the middle routers by pass.
+loom_vector_mudd_dilated: False # Route stage snapshots and the current residual, with no duplicate at stage entry.
 loom_qk_scale_dim: 'head_dim' # 'head_dim' | 'qk_dim'
 loom_clone_vo_init: True
 loom_init_std: 0.006

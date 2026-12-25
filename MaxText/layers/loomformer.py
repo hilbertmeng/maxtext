@@ -97,6 +97,7 @@ class LoomConfig:
   loom_ffn_write_v_norm: bool = False
   loom_vector_mudd: bool = False
   loom_vector_mudd_per_pass: bool = False
+  loom_vector_mudd_dilated: bool = False
   loom_qk_scale_dim: str = "head_dim"  # 'head_dim' | 'qk_dim'
   loom_clone_vo_init: bool = True
   loom_init_std: float = 0.006
@@ -147,6 +148,15 @@ class LoomConfig:
       raise ValueError("loom_vector_mudd_per_pass must be bool")
     if self.loom_vector_mudd_per_pass and not self.loom_vector_mudd:
       raise ValueError("Per-pass Loom routers require vector MUDD")
+    if type(self.loom_vector_mudd_dilated) is not bool:
+      raise ValueError("loom_vector_mudd_dilated must be bool")
+    if self.loom_vector_mudd_dilated and (
+        not self.loom_vector_mudd_per_pass or self.loom_loop_boundary_gate
+        or self.loom_loop_repeats < 2 or self.loom_loop_prelude < 1
+        or (num_decoder_layers is not None
+            and num_decoder_layers - self.loom_loop_prelude - self.loom_loop_middle < 2)
+    ):
+      raise ValueError("Dilated Loom MUDD requires per-pass routing, a plain loop, and nonempty Prelude and Coda stages")
     if num_heads * head_dim != emb_dim:
       raise ValueError(f"LoomFormer requires emb_dim == num_query_heads * head_dim ({emb_dim} != {num_heads} * {head_dim})")
     for name in ("loom_d_k", "loom_d_r", "loom_rope_dim", "loom_ffn_m_dim", "loom_last_ffn_x_dim"):
@@ -1266,6 +1276,7 @@ class LoomDecoderLayer(nn.Module):
   is_last_layer: bool = False
   num_passes: int = 1
   history_slots: int | tuple[int, ...] = 0
+  mudd_stage_start: bool = False
 
   def setup(self):
     cfg, lc = self.config, self.loom_cfg
@@ -1366,7 +1377,11 @@ class LoomDecoderLayer(nn.Module):
 
     # 1. LoomMHA sub-layer
     if isinstance(self.history_slots, tuple):
-      x_attn, x_base = self.vector_mudd_passes[pass_idx](x, carry[2])
+      history = carry[2]
+      if lc.loom_vector_mudd_dilated:
+        # At entry the newest snapshot is the current residual, so use it once.
+        history = (history[:-1] if self.mudd_stage_start else history) + (x,)
+      x_attn, x_base = self.vector_mudd_passes[pass_idx](x, history)
     elif self.history_slots:
       x_attn, x_base = self.vector_mudd(x, carry[2])
     else:
@@ -1424,7 +1439,8 @@ class LoomDecoderLayer(nn.Module):
           ("activation_batch", "activation_norm_length", None),
       )
     if self.history_slots:
-      return (x_out, M, carry[2] + (x_out,)), None
+      history = carry[2] if lc.loom_vector_mudd_dilated else carry[2] + (x_out,)
+      return (x_out, M, history), None
     return ((x_out, M, E) if carry_has_e else (x_out, M)), None
 
 
@@ -1612,28 +1628,37 @@ class LoomDecoder(nn.Module):
       coda = cfg.num_decoder_layers - prelude - middle - 1
       history_slots = cfg.num_decoder_layers + (repeats - 1) * middle
 
-      def make_layers(prefix, count, first_slot, passes=1):
+      def make_layers(prefix, count, first_slot, stage_slots, passes=1):
+        def slots(i):
+          if lc.loom_vector_mudd_dilated:
+            return tuple(stage_slots + r + int(i > 0) for r in range(passes))
+          if lc.loom_vector_mudd_per_pass:
+            return tuple(first_slot + i + r * count for r in range(passes))
+          return history_slots
+
         Layer = remat_layer((3, 4)) if passes > 1 else RematLayer
         return tuple(
             Layer(config=cfg, mesh=self.mesh, quant=self.quant, loom_cfg=lc, name=f"{prefix}_{i}",
-                  num_passes=passes,
-                  history_slots=tuple(first_slot + i + r * count for r in range(passes))
-                  if lc.loom_vector_mudd_per_pass else history_slots)
+                  num_passes=passes, history_slots=slots(i),
+                  mudd_stage_start=lc.loom_vector_mudd_dilated and i == 0)
             for i in range(count)
         )
 
       # With an explicit tuple of earlier outputs, remat receives references to
       # those outputs instead of a dense history snapshot at every scan step.
-      self.prelude_layers = make_layers("prelude_layer", prelude, 1)
-      self.middle_layers = make_layers("middle_layer", middle, 1 + prelude, repeats)
-      self.coda_layers = make_layers("coda_layer", coda, 1 + prelude + repeats * middle)
+      self.prelude_layers = make_layers("prelude_layer", prelude, 1, stage_slots=1)
+      self.middle_layers = make_layers("middle_layer", middle, 1 + prelude, stage_slots=2, passes=repeats)
+      self.coda_layers = make_layers("coda_layer", coda, 1 + prelude + repeats * middle, stage_slots=repeats + 2)
       self.loop_boundaries = tuple(
           LoomLoopBoundary(cfg, lc, name=f"loop_boundary_{r}") for r in range(repeats - 1)
       ) if lc.loom_loop_boundary_gate else ()
+      if lc.loom_vector_mudd_dilated:
+        history_slots = repeats + 3
       self.last_layer = RematLayer(
           config=cfg, mesh=self.mesh, quant=self.quant, loom_cfg=lc, name="last_layer",
           write_M=False, is_last_layer=True,
           history_slots=(history_slots,) if lc.loom_vector_mudd_per_pass else history_slots,
+          mudd_stage_start=lc.loom_vector_mudd_dilated,
       )
     elif cfg.scan_layers and cfg.num_decoder_layers > 1:
       if lc.loom_loop_repeats == 1:
@@ -1759,8 +1784,11 @@ class LoomDecoder(nn.Module):
           carry = segment_carry[:2]
     elif self.loom_cfg.loom_vector_mudd:
       carry = (x, M, (x,))
+      dilated = self.loom_cfg.loom_vector_mudd_dilated
       for layer in self.prelude_layers:
         carry, _ = layer(carry, *bcast)
+      if dilated:
+        carry = (*carry[:2], carry[2] + (carry[0],))
       anchor = carry[:2]
       for pass_idx in range(self.loom_cfg.loom_loop_repeats):
         if pass_idx and self.loop_boundaries:
@@ -1768,8 +1796,12 @@ class LoomDecoder(nn.Module):
           carry = (x, M, carry[2][:-1] + (x,))
         for layer in self.middle_layers:
           carry, _ = layer(carry, *bcast, get_pass(pass_idx))
+        if dilated:
+          carry = (*carry[:2], carry[2] + (carry[0],))
       for layer in self.coda_layers:
         carry, _ = layer(carry, *bcast)
+      if dilated:
+        carry = (*carry[:2], carry[2] + (carry[0],))
       carry, _ = self.last_layer(carry, *bcast)
     elif cfg.scan_layers and cfg.num_decoder_layers > 1:
       if self.loom_cfg.loom_loop_repeats == 1:

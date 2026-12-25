@@ -24552,6 +24552,46 @@ class LoomFormerMediumSerialLinearWriteVNormE9b(LoomFormerMediumSerialLinearWrit
                     'LoomFormerMediumSerialLinearWriteVNormMudd', 'LoomFormerMediumSerialLinearWriteVNorm']
 
 
+class LoomFormerMediumSerialLinearWriteVNormE9V(LoomFormerMediumSerialLinearWriteVNormE9):
+    """Restore ln_m(X_out) for V only. Keep keys and gates from C."""
+    model_name = 'LoomFormerMediumSerialLinearWriteVNormE9V'
+    loom_ffn_serial_value = True
+    base_mlp_dim = 3427
+    loom_last_ffn_x_dim = 4198
+    steps = 3000
+    compare_runs = ['LoomFormerMediumSerialLinearWriteVNormE9', 'LoomFormerMediumSerialLinearWriteVNormE9b', 'LoomFormerMediumSerialLinearWriteVNormE7']
+
+
+class LoomFormerMediumSerialLinearWriteVNormE9M(LoomFormerMediumSerialLinearWriteVNormE9V):
+    """Also restore E7 serial memory keys and gates. Keep compressed X routing."""
+    model_name = 'LoomFormerMediumSerialLinearWriteVNormE9M'
+    loom_ffn_serial_keys = True
+    base_mlp_dim = 3348
+    loom_last_ffn_x_dim = 4127
+    steps = 3000
+    compare_runs = ['LoomFormerMediumSerialLinearWriteVNormE9', 'LoomFormerMediumSerialLinearWriteVNormE9b', 'LoomFormerMediumSerialLinearWriteVNormE7']
+
+
+class LoomFormerMediumSerialLinearWriteVNormE9Post(LoomFormerMediumSerialLinearWriteVNormE9M):
+    """Normalize after the FFN read. Keep C on normalized X."""
+    model_name = 'LoomFormerMediumSerialLinearWriteVNormE9Post'
+    loom_ffn_post_read = True
+    base_mlp_dim = 3348
+    loom_last_ffn_x_dim = 4121
+    steps = 3000
+    compare_runs = ['LoomFormerMediumSerialLinearWriteVNormE9', 'LoomFormerMediumSerialLinearWriteVNormE9b', 'LoomFormerMediumSerialLinearWriteVNormE7']
+
+
+class LoomFormerMediumSerialLinearWriteVNormE9NoLocal(LoomFormerMediumSerialLinearWriteVNormE9b):
+    """Use the E7 rank router without its FFN local read or write."""
+    model_name = 'LoomFormerMediumSerialLinearWriteVNormE9NoLocal'
+    loom_ffn_drop_local = True
+    base_mlp_dim = 3405
+    loom_last_ffn_x_dim = 4168
+    steps = 3000
+    compare_runs = ['LoomFormerMediumSerialLinearWriteVNormE9', 'LoomFormerMediumSerialLinearWriteVNormE9b', 'LoomFormerMediumSerialLinearWriteVNormE7']
+
+
 class LoomFormerMediumSerialLinearWriteVNormE7Pre(LoomFormerMediumSerialLinearWriteVNormE7):
     """Cross E7 controls with pre-read normalization. Keep the 13,500-step LR schedule."""
     model_name = 'LoomFormerMediumSerialLinearWriteVNormE7Pre'

@@ -61,6 +61,10 @@ class LoomConfig:
   loom_x_dynamic_rw: bool = False
   loom_x_local_o: bool = False
   loom_x_control_heads: int = 0
+  loom_ffn_serial_value: bool = False
+  loom_ffn_serial_keys: bool = False
+  loom_ffn_post_read: bool = False
+  loom_ffn_drop_local: bool = False
   loom_compressed_ports: bool = False
   loom_compressed_attn_only: bool = False
   loom_x_attn_norm: str = "auto"
@@ -189,6 +193,12 @@ class LoomConfig:
       raise ValueError("Static X identity offsets require square E7 main ports")
     if self.loom_x_learned_scale and not self.loom_x_fixed_identity:
       raise ValueError("Learned X address scales require fixed X identities")
+    if (self.loom_ffn_serial_value or self.loom_ffn_post_read) and not self.loom_compressed_ports:
+      raise ValueError("Serial value and post-read overrides require compressed FFN ports")
+    if self.loom_ffn_serial_keys and not self.loom_ffn_serial_value:
+      raise ValueError("Serial FFN keys require serial values")
+    if self.loom_ffn_drop_local and not (self.loom_compressed_attn_only and self.loom_x_learned_scale):
+      raise ValueError("The rank-only FFN ablation requires E9b ports")
     if self.loom_compressed_attn_only and (
         self.loom_compressed_ports or not self.loom_x_global_rank or not self.loom_x_control_heads
         or not self.pre_norm_attn_read or not self.loom_serial_linear or not self.loom_ffn_write_v_norm):
@@ -1390,7 +1400,8 @@ class LoomCompressedPorts(nn.Module):
       qx = eye + gq * (unit(q) * sq)
       kx = eye + gk * (unit(k) * sk)
       factors = (lm, km.reshape(*prefix, n, lc.loom_d_k)) if self.write_M else None
-      result = (qx @ slots).reshape(x.shape), (kx, factors)
+      values = x.reshape(slots.shape) if lc.loom_ffn_post_read else slots
+      result = (qx @ values).reshape(x.shape), (kx, factors)
     else:
       stat = lc.loom_static_read_gate_init
       biases = [v for v in (0., logit(lc.loom_read_gate_init), logit(stat / 1.1), write_bias) for _ in range(n)]
@@ -1434,6 +1445,24 @@ class LoomXGlobalPorts(nn.Module):
     # Pack independent projections. Within each address projection the main rows come first.
     h = rms_norm_unit(x, cfg.normalization_layer_epsilon)
     hr, hw = jnp.split(nn.gelu(h @ param("down", (n * d, 2 * rank))), 2, axis=-1)
+    if self.is_ffn and lc.loom_ffn_drop_local:
+      # Retain the E7 main ports, with no unused local projections or gate columns.
+      shape = (*x.shape[:-1], n, n)
+      q = (hr @ param("read", (rank, n*n))).reshape(shape)
+      k = (hw @ param("write", (rank, n*n))).reshape(shape)
+      logits = h @ param("gates", (n*d, 2*n), nn.initializers.zeros)
+      gates = jax.nn.sigmoid(logits + param("bias", (2*n,), nn.initializers.zeros))
+      rq, wk = jnp.split(gates[..., None], 2, axis=-2)
+      qs = param("q_scale", (n,), nn.initializers.constant(lc.loom_x_scale_init))
+      ks = param("k_scale", (n,), nn.initializers.constant(lc.loom_x_scale_init))
+      eye = jnp.eye(n, dtype=x.dtype)
+      qx = eye + rq * (rms_norm_unit(q, lc.loom_read_key_eps) * qs)
+      kx = eye + wk * (rms_norm_unit(k, lc.loom_read_key_eps) * ks)
+      if self.is_mutable_collection("intermediates"):
+        def power(t):
+          return jnp.mean(jnp.square(t.astype(jnp.float32)))
+        self.sow("intermediates", "gain_rms", jnp.sqrt(jnp.stack((power(rq)*power(qs), power(wk)*power(ks)))))
+      return (qx @ x.reshape(*x.shape[:-1], n, d)).reshape(x.shape), (kx, None)
     m = self.control_heads or n
     q = (hr @ param("read", (rank, (m + n) * n))).reshape(*x.shape[:-1], m + n, n)
     k = (hw @ param("write", (rank, 2 * n * n))).reshape(*x.shape[:-1], 2 * n, n)
@@ -1593,7 +1622,8 @@ class LoomDecoderLayer(nn.Module):
       self.x_global_attn = LoomXGlobalPorts(cfg, lc, control_heads=lc.loom_x_control_heads, name="x_global_attn")
 
     if lc.loom_compressed_ports:
-      self.x_global_ffn = LoomCompressedPorts(cfg, lc, is_ffn=True, write_M=write_here, name="x_global_ffn")
+      self.x_global_ffn = LoomCompressedPorts(cfg, lc, is_ffn=True, write_M=write_here and not lc.loom_ffn_serial_keys,
+                                              name="x_global_ffn")
     elif lc.loom_x_global_rank:
       self.x_global_ffn = LoomXGlobalPorts(cfg, lc, is_ffn=True, name="x_global_ffn")
     elif lc.loom_x_dynamic_rw:
@@ -1641,7 +1671,7 @@ class LoomDecoderLayer(nn.Module):
     if write_here:
       n, d_r = cfg.num_query_heads, lc.loom_d_r
       up_lead = None if replicate_rank_up(lc, n, cfg.num_decoder_layers, self.mesh, d_r) else "embed"
-      if lc.loom_serial_ffn_m and not lc.loom_compressed_ports:
+      if lc.loom_serial_ffn_m and (not lc.loom_compressed_ports or lc.loom_ffn_serial_value):
         self.ln_m = rms_norm_layer(cfg, "ln_m")
       if lc.loom_serial_linear:
         self.ffn_m = dense_proj(cfg.emb_dim, loom_init, ("embed", "mlp"), cfg, quant=self.quant, name="ffn_m")
@@ -1658,7 +1688,7 @@ class LoomDecoderLayer(nn.Module):
             quant=self.quant,
             name="ffn_m",
         )
-      if not lc.loom_compressed_ports:
+      if not lc.loom_compressed_ports or lc.loom_ffn_serial_keys:
         self.ffn_W_w1 = dense_proj(d_r, loom_init, ("embed", None), cfg, quant=self.quant, name="ffn_W_w1")
         write_passes = self.num_passes if lc.loom_loop_untie_write else 1
         self.ffn_m_write = MWrite(
@@ -1731,7 +1761,7 @@ class LoomDecoderLayer(nn.Module):
       x_ffn, dk_ffn = self.x_address_ffn(x_mid)
     else:
       x_ffn = x_mid
-    if lc.loom_compressed_ports:
+    if lc.loom_compressed_ports and not lc.loom_ffn_post_read:
       h2 = x_ffn
     else:
       h2 = self.ln_2(x_ffn, pass_idx) if self.untie_norms else self.ln_2(x_ffn)
@@ -1746,7 +1776,7 @@ class LoomDecoderLayer(nn.Module):
       df_x = self.ffn_x(h2, deterministic=deterministic)                      # btD->btD
     df_x = nn.with_logical_constraint(df_x, ("activation_batch", "activation_norm_length", "activation_embed"))
 
-    if lc.loom_compressed_ports:
+    if lc.loom_compressed_ports or lc.loom_ffn_drop_local:
       kx, memory_keys = ffn_ports
       x_out = x_mid + x_write_correction(kx, df_x)
     else:
@@ -1760,24 +1790,26 @@ class LoomDecoderLayer(nn.Module):
     if write_here:
       n, d = cfg.num_query_heads, cfg.head_dim
       write_eps = float(lc.loom_write_eps if lc.loom_write_eps is not None else cfg.normalization_layer_epsilon)
-      if lc.loom_compressed_ports:
-        # The raw SwiGLU increment supplies V, while pre-FFN C supplies K and the gate.
-        o_ffn = self.ffn_m(df_x).reshape(*df_x.shape[:-1], n, d)
-        if self.is_mutable_collection("intermediates"):
-          # Sample one token per 128 to track epsilon attenuation without another full normalization.
-          power = jnp.mean(jnp.square(o_ffn[:, ::128].astype(jnp.float32)), axis=-1)
-          self.sow("intermediates", "vm_rms", jnp.sqrt(jnp.mean(power / (power + write_eps))))
-      else:
+      use_c_keys = lc.loom_compressed_ports and not lc.loom_ffn_serial_keys
+      if lc.loom_compressed_ports and not lc.loom_ffn_serial_value:
+        hm = df_x
+      elif lc.loom_serial_ffn_m:
         hm = nn.with_logical_constraint(
             self.ln_m(x_out), ("activation_batch", "activation_norm_length", "activation_embed")
-        ) if lc.loom_serial_ffn_m else h2
-        content = self.ffn_m(hm) if lc.loom_serial_linear else self.ffn_m(hm, deterministic=deterministic)
-        o_ffn = content.reshape(hm.shape[:2] + (n, d))
+        )
+      else:
+        hm = h2
+      content = self.ffn_m(hm) if lc.loom_serial_linear else self.ffn_m(hm, deterministic=deterministic)
+      o_ffn = content.reshape(hm.shape[:2] + (n, d))
+      if lc.loom_compressed_ports and self.is_mutable_collection("intermediates"):
+        power = jnp.mean(jnp.square(o_ffn[:, ::128].astype(jnp.float32)), axis=-1)
+        self.sow("intermediates", "vm_rms", jnp.sqrt(jnp.mean(power / (power + write_eps))))
+      if not use_c_keys:
         xw_f = nn.gelu(self.ffn_W_w1(hm))
 
       if lc.loom_pallas and is_tpu_target(cfg, self.mesh):
         ffn_divisor = None if lc.loom_ffn_write_v_norm else 1.0
-        factors = (o_ffn, *memory_keys) if lc.loom_compressed_ports else self.ffn_m_write.factors(o_ffn, hm, xw_f, pass_idx)
+        factors = (o_ffn, *memory_keys) if use_c_keys else self.ffn_m_write.factors(o_ffn, hm, xw_f, pass_idx)
         M = loom_pallas.write(
             M, [attn_write, factors],
             epsilon=write_eps, content_divisors=(None, ffn_divisor),
@@ -1789,7 +1821,7 @@ class LoomDecoderLayer(nn.Module):
         dM_attn = jnp.einsum("btnk,btnd->btkd", km_a, rms_norm_unit(o_attn, write_eps))     # btnk,btnd->btkd
         if lc.loom_ffn_write_v_norm:
           o_ffn = rms_norm_unit(o_ffn, write_eps)
-        if lc.loom_compressed_ports:
+        if use_c_keys:
           logits, raw = memory_keys
           km = rms_norm_unit(raw, write_eps) * jax.nn.sigmoid(logits)[..., None]
           dM_ffn = jnp.einsum("btnk,btnd->btkd", km, o_ffn)

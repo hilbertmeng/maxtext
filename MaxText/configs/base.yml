@@ -829,6 +829,10 @@ loom_d_r: 256
 loom_rope_dim: 18
 rope_overwrite: False # Loom: replace trailing M-read Q/K coordinates with standard RoPE instead of appending.
 loom_compressed_attn_only: False # E9b uses E9 attention with the E7 rank router and serial FFN.
+loom_ffn_serial_value: False # Feed ln_m(X_out) to V while retaining compressed FFN X ports.
+loom_ffn_serial_keys: False # Also generate the FFN M keys and gates from ln_m(X_out).
+loom_ffn_post_read: False # Normalize the FFN X read after the compressed Qx projection.
+loom_ffn_drop_local: False # Remove local FFN heads from the rank router.
 loom_compressed_ports: False # E9 has independent linear control routers for attention and FFN.
 loom_x_control_heads: 0 # Number of direct control heads for attention, zero uses the projected path.
 loom_x_attn_norm: auto # Normalize X before reading (pre) or the main readout (post). Auto preserves E7/E8.

@@ -758,6 +758,17 @@ class LoomLoopTest(unittest.TestCase):
         for actual, expected in ((main2, main * ratio), (local2, local * ratio), (keys2, keys)):
           np.testing.assert_allclose(actual, expected, atol=1e-5, rtol=1e-5)
 
+  def test_e9_ffn_ablation_fused(self):
+    for arm in ("E9V", "E9M", "E9Post", "E9NoLocal"):
+      with self.subTest(arm=arm):
+        self.check_fused_adapter(["exp_name=LoomFormerMediumSerialLinearWriteVNorm" + arm,
+                                  *SMALL_UNSHARED_MUDD[1:], "loom_x_control_heads=2"], "full", None)
+
+  def test_e9_ffn_ablation_fsdp(self):
+    for arm in ("E9V", "E9M", "E9Post", "E9NoLocal"):
+      with self.subTest(arm=arm):
+        self.check_control_fsdp(arm)
+
   def test_e9b_native_vs_fused(self):
     self.check_fused_adapter(["exp_name=LoomFormerMediumSerialLinearWriteVNormE9b", *SMALL_UNSHARED_MUDD[1:],
                               "loom_x_control_heads=2"], "full", None)
@@ -872,6 +883,25 @@ class LoomLoopTest(unittest.TestCase):
       for name in ("W_q", "W_k"):
         array = params["decoder"]["layers"]["loom_mha"][name]["kernel"]
         self.assertEqual(array.addressable_shards[0].data.shape, (300, 17, 2, 18))
+    budgets = {"E9V": 432324916, "E9M": 432327444, "E9Post": 432327444, "E9NoLocal": 432325644}
+    if suffix in budgets:
+      self.assertEqual(sum(p.size for p in jax.tree.leaves(params)), budgets[suffix])
+      self.assertEqual((cfg.steps, cfg.learning_rate_schedule_steps), (3000, 13500))
+      for group in ("layers", "last_layer"):
+        layer = params["decoder"][group]
+        self.assertIn("mix", layer["x_global_attn"])
+        self.assertEqual("ln_2" in layer, suffix in ("E9Post", "E9NoLocal"))
+        for key in ("ln_m", "ffn_m"):
+          self.assertEqual(key in layer, group == "layers")
+        for key in ("ffn_W_w1", "ffn_m_write"):
+          self.assertEqual(key in layer, group == "layers" and suffix != "E9V")
+        port = layer["x_global_ffn"]
+        self.assertNotIn("local_static", port)
+        if suffix == "E9NoLocal":
+          self.assertEqual(port["read"].shape[-1], 256)
+          self.assertEqual(port["gates"].shape[-1], 32)
+        else:
+          self.assertEqual(port["router"].shape[-1], 1072 if group == "layers" and suffix == "E9V" else 544)
     if suffix == "E9b":
       self.assertEqual((cfg.mlp_dim, cfg.loom_last_ffn_x_dim, cfg.loom_x_global_rank), (3384, 4154, 32))
       total = sum(p.size for p in jax.tree.leaves(params))

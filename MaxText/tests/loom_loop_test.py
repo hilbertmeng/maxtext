@@ -695,6 +695,43 @@ class LoomLoopTest(unittest.TestCase):
           leaf = tree["params"]["decoder"][group][name][projection]
           self.assertEqual(leaf.names[0], "embed")
 
+  def test_e7_pre_static_native_vs_fused(self):
+    self.check_fused_adapter(["exp_name=LoomFormerMediumSerialLinearWriteVNormE7PreStatic", *SMALL_UNSHARED_MUDD[1:]],
+                             "full", None)
+
+  def test_e7_pre_static_fsdp(self):
+    self.check_control_fsdp("E7PreStatic")
+
+  def test_e7_pre_static_ports(self):
+    cfg = SimpleNamespace(num_query_heads=4, head_dim=5, weight_dtype=jnp.float32, normalization_layer_epsilon=1e-6)
+    lc = lf.LoomConfig(loom_x_global_rank=4, loom_x_fixed_identity=True, loom_x_learned_scale=True,
+                       loom_x_attn_norm="pre")
+    base = lf.LoomXGlobalPorts(cfg, lc)
+    trial = lf.LoomXGlobalPorts(cfg, replace(lc, loom_x_attn_static_delta=True))
+    x, v = jax.random.normal(jax.random.PRNGKey(5), (2, 1, 3, 20))
+    def init(mod):
+      return max_utils.unbox_logicallypartioned(mod.init(jax.random.PRNGKey(6), x)["params"])
+    p0, p = init(base), init(trial)
+    self.assertEqual(p.keys() - p0.keys(), {"q_static_delta", "k_static_delta"})
+    for k in p0:
+      np.testing.assert_array_equal(p0[k], p[k])
+    def run(mod, params):
+      c, ports = mod.apply({"params": params}, x)
+      return c, lf.x_fixed_identity_update(ports, v)
+    c0, w0 = run(base, p0)
+    c, w = run(trial, p)
+    np.testing.assert_array_equal(c, c0)
+    np.testing.assert_array_equal(w, w0)
+    grads = jax.grad(lambda params: sum(jnp.sum(y ** 2) for y in run(trial, params)))(p)
+    for k in ("q_static_delta", "k_static_delta"):
+      np.testing.assert_array_equal(p[k], 0.)
+      self.assertTrue(jnp.isfinite(grads[k]).all() and jnp.any(grads[k] != 0))
+    dq, dk = jax.random.normal(jax.random.PRNGKey(7), (2, 4, 4)) * .2
+    c1, w1 = run(trial, dict(p, q_static_delta=dq, k_static_delta=dk))
+    h = lf.rms_norm_unit(x, 1e-6).reshape(1, 3, 4, 5)
+    np.testing.assert_allclose(c1 - c0, (dq @ h).reshape(x.shape), atol=1e-6)
+    np.testing.assert_allclose(w1 - w0, (dk.T @ v.reshape(h.shape)).reshape(v.shape), atol=1e-6)
+
   def test_e7_pre_native_vs_fused(self):
     self.check_fused_adapter(["exp_name=LoomFormerMediumSerialLinearWriteVNormE7Pre", *SMALL_UNSHARED_MUDD[1:]],
                              "full", None)
@@ -749,6 +786,13 @@ class LoomLoopTest(unittest.TestCase):
       for name in ("W_q", "W_k"):
         array = params["decoder"]["layers"]["loom_mha"][name]["kernel"]
         self.assertEqual(array.addressable_shards[0].data.shape, (300, 17, 2, 18))
+    if suffix == "E7PreStatic":
+      self.assertEqual(sum(p.size for p in jax.tree.leaves(params)), 432_303_124 + 18 * 512)
+      for group in ("layers", "last_layer"):
+        layer = params["decoder"][group]
+        for name in ("q_static_delta", "k_static_delta"):
+          self.assertNotIn(name, layer["x_global_ffn"])
+          self.assertEqual(layer["x_global_attn"][name].shape, (16, 17, 16) if group == "layers" else (16, 16))
     if suffix in ("E7Pre", "E8Post"):
       expected = 432_324_724 - 1200 * 18 if suffix == "E7Pre" else 411_019_260 + 300 * 18
       self.assertEqual(sum(p.size for p in jax.tree.leaves(params)), expected)

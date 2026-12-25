@@ -832,6 +832,7 @@ loom_x_control_heads: 0 # Number of direct control heads for attention, zero use
 loom_x_attn_norm: auto # Normalize X before reading (pre) or the main readout (post). Auto preserves E7/E8.
 loom_x_global_rank: 0 # E5 replaces both X routes with global, gated ports when positive.
 loom_x_scale_init: 0.001 # Initial learned X main Q/K RMSNorm scale, before gating.
+loom_x_attn_static_delta: False # E7PreStatic adds independent zero-init offsets to attention X read/write identities.
 loom_x_learned_scale: False # E7 main Q/K address RMS gains. Local ports are unchanged.
 loom_x_fixed_identity: False # E6b fixes both main identities and writes the unnormalized main value.
 loom_x_local_o: False # E4 adds an addressed, value-normalized local X bypass.

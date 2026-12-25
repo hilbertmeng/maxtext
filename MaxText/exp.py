@@ -24534,6 +24534,13 @@ class LoomFormerMediumSerialLinearWriteVNormE7Pre(LoomFormerMediumSerialLinearWr
     compare_runs = ['LoomFormerMediumSerialLinearWriteVNormE7', 'LoomFormerMediumSerialLinearWriteVNormE8']
 
 
+class LoomFormerMediumSerialLinearWriteVNormE7PreStatic(LoomFormerMediumSerialLinearWriteVNormE7Pre):
+    """E7Pre with trainable identity-initialized main X addresses in attention only."""
+    model_name = 'LoomFormerMediumSerialLinearWriteVNormE7PreStatic'
+    loom_x_attn_static_delta = True
+    compare_runs = ['LoomFormerMediumSerialLinearWriteVNormE7Pre', 'LoomFormerMediumSerialLinearWriteVNormE7']
+
+
 class LoomFormerMediumSerialLinearWriteVNormE8Post(LoomFormerMediumSerialLinearWriteVNormE8):
     """Cross E8 controls with post-read normalization. Keep the 13,500-step LR schedule."""
     model_name = 'LoomFormerMediumSerialLinearWriteVNormE8Post'

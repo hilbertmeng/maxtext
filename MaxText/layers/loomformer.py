@@ -64,6 +64,7 @@ class LoomConfig:
   loom_x_attn_norm: str = "auto"
   loom_x_global_rank: int = 0
   loom_x_fixed_identity: bool = False
+  loom_x_attn_static_delta: bool = False
   loom_x_learned_scale: bool = False
   loom_x_scale_init: float = 0.001
   loom_serial_linear: bool = False
@@ -182,6 +183,8 @@ class LoomConfig:
     if self.loom_x_control_heads and (not self.loom_x_learned_scale or self.loom_attention != "splash"
                                       or self.loom_dme_enabled or self.loom_loop_repeats != 1):
       raise ValueError("Direct X controls require E7 ports, single-pass Splash and no DME")
+    if self.loom_x_attn_static_delta and (not self.loom_x_learned_scale or self.loom_x_control_heads):
+      raise ValueError("Static X identity offsets require square E7 main ports")
     if self.loom_x_learned_scale and not self.loom_x_fixed_identity:
       raise ValueError("Learned X address scales require fixed X identities")
     if self.loom_x_fixed_identity and not self.loom_x_global_rank:
@@ -1375,8 +1378,13 @@ class LoomXGlobalPorts(nn.Module):
       wk, wl = jnp.split(wg, 2, axis=-2)
       qm, ql = jnp.split(q, (m,), axis=-2)
       km, kl = jnp.split(k, 2, axis=-2)
-      addr = addr + jnp.concatenate((rq * (qm * qs), lc.loom_read_key_scale * rl * ql), axis=-2)
-      keys = jnp.concatenate((wk * (km * ks), wl * kl), axis=-2)
+      q_main, k_main = rq * (qm * qs), wk * (km * ks)
+      if lc.loom_x_attn_static_delta and not self.is_ffn:
+        # Add outside the gates. The read identity is in addr and the write identity in x_fixed_identity_update.
+        q_main = q_main + param("q_static_delta", (n, n), nn.initializers.zeros)
+        k_main = k_main + param("k_static_delta", (n, n), nn.initializers.zeros)
+      addr = addr + jnp.concatenate((q_main, lc.loom_read_key_scale * rl * ql), axis=-2)
+      keys = jnp.concatenate((k_main, wl * kl), axis=-2)
       if self.is_mutable_collection("intermediates"):
         # RMS of the outer product without materializing [B,T,n,n].
         def power(t):

@@ -918,6 +918,12 @@ def train_step(model, config, state_mesh_shardings, state, data, dropout_rng):
       for i, (q, k) in enumerate(gains):
         scalar_metrics[f"loom/{port}/layer_{i:02d}/q_gain_rms"] = q
         scalar_metrics[f"loom/{port}/layer_{i:02d}/k_gain_rms"] = k
+    if getattr(config, "loom_compressed_ports", False):
+      for i, vm in enumerate(decoder["layers"]["vm_rms"][0]):
+        scalar_metrics[f"loom/x_global_ffn/layer_{i:02d}/vm_rms"] = vm
+      controls = [decoder[group]["x_global_ffn"]["control_gain"][0] for group in ("layers", "last_layer")]
+      for i, gain in enumerate(jnp.hstack(controls)):
+        scalar_metrics[f"loom/x_global_ffn/layer_{i:02d}/control_gain"] = gain
   if config.record_internal_nn_metrics:
     record_activation_metrics(metrics, intermediate_outputs, config)
   if config.use_dpo:

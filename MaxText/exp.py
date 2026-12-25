@@ -24526,6 +24526,16 @@ class LoomFormerMediumSerialLinearWriteVNormE8(LoomFormerMediumSerialLinearWrite
                     'LoomFormerMediumSerialLinearWriteVNormMudd', 'LoomFormerMediumSerialLinearWriteVNorm']
 
 
+class LoomFormerMediumSerialLinearWriteVNormE9(LoomFormerMediumSerialLinearWriteVNormE8):
+    """Independent linear control routers. FFN writes the projected SwiGLU increment to M."""
+    model_name = 'LoomFormerMediumSerialLinearWriteVNormE9'
+    loom_compressed_ports = True
+    loom_x_global_rank = 0
+    compare_runs = ['LoomFormerMediumSerialLinearWriteVNormE8', 'LoomFormerMediumSerialLinearWriteVNormE7',
+                    'LoomFormerMediumSerialLinearWriteVNormE6b', 'LoomFormerMediumSerialLinearWriteVNormMudd',
+                    'LoomFormerMediumSerialLinearWriteVNorm']
+
+
 class LoomFormerMediumSerialLinearWriteVNormE7Pre(LoomFormerMediumSerialLinearWriteVNormE7):
     """Cross E7 controls with pre-read normalization. Keep the 13,500-step LR schedule."""
     model_name = 'LoomFormerMediumSerialLinearWriteVNormE7Pre'

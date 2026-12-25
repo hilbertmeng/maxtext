@@ -758,6 +758,63 @@ class LoomLoopTest(unittest.TestCase):
         for actual, expected in ((main2, main * ratio), (local2, local * ratio), (keys2, keys)):
           np.testing.assert_allclose(actual, expected, atol=1e-5, rtol=1e-5)
 
+  def test_e9_native_vs_fused(self):
+    self.check_fused_adapter(["exp_name=LoomFormerMediumSerialLinearWriteVNormE9", *SMALL_UNSHARED_MUDD[1:],
+                              "loom_x_control_heads=2"], "full", None)
+
+  def test_e9_fsdp(self):
+    self.check_control_fsdp("E9")
+
+  def test_e9_ports(self):
+    cfg = SimpleNamespace(num_query_heads=3, head_dim=5, weight_dtype=jnp.float32, normalization_layer_epsilon=1e-6)
+    lc = lf.LoomConfig(loom_d_k=6, loom_x_control_heads=2, loom_compressed_ports=True,
+                       loom_x_fixed_identity=True, loom_x_learned_scale=True)
+    x, v = jax.random.normal(jax.random.PRNGKey(7), (2, 2, 4, 15))
+
+    def norm(a, eps=1e-4):
+      return a / np.sqrt(np.mean(a*a, axis=-1, keepdims=True) + eps)
+
+    def sigmoid(a):
+      return 1 / (1 + np.exp(-a))
+
+    slots = norm(np.asarray(x), 1e-6).reshape(2, 4, 3, 5)
+    for ffn in (False, True):
+      mod = lf.LoomCompressedPorts(cfg, lc, is_ffn=ffn)
+      w = max_utils.unbox_logicallypartioned(mod.init(jax.random.PRNGKey(1), x)["params"])
+      np.testing.assert_allclose(w["control_static"] @ w["control_static"].T, np.eye(2), atol=1e-6)
+      np.testing.assert_array_equal(w["mix"].reshape(10, 10), np.eye(10))
+      np.testing.assert_array_equal(w["read"][:, 6:], 0)
+      np.testing.assert_array_equal(w["router"][:, 36 if ffn else 27:], 0)
+      _, stats = mod.apply({"params": w}, x, mutable=["intermediates"])
+      np.testing.assert_allclose(stats["intermediates"]["gain_rms"][0], .0005, rtol=.01)
+      # Exercise the nonidentity mixer, nonconstant gates and independent signed scales.
+      for i, name in enumerate(("mix", "read", "router", "control_scale", "k_scale", "q_scale")):
+        if name in w:
+          w[name] = jax.random.normal(jax.random.PRNGKey(i+30), w[name].shape) * .3
+      y, (k, aux) = mod.apply({"params": w}, x)
+      w = jax.tree.map(np.asarray, w)
+      r = slots.reshape(x.shape) @ w["read"]
+      qc = w["control_static"] + sigmoid(r[..., 6:])[..., None] * norm(r[..., :6].reshape(2,4,2,3)) * w["control_scale"]
+      c = (qc @ slots).reshape(2,4,10) @ w["mix"].reshape(10, 10)
+      p = c @ w["router"]
+      mat = norm(p[..., :18 if ffn else 27].reshape(2,4,-1,3))
+      logits = p[..., 36 if ffn else 27:] + w["router_bias"]
+      g = sigmoid(logits)[..., None]
+      if ffn:
+        qx = np.eye(3) + g[..., :3, :] * mat[..., :3, :] * w["q_scale"]
+        np.testing.assert_allclose(y, (qx @ slots).reshape(x.shape), atol=3e-6)
+        np.testing.assert_allclose(k, np.eye(3) + g[..., 3:6, :] * mat[..., 3:, :] * w["k_scale"], atol=3e-6)
+        np.testing.assert_allclose(aux[0], logits[..., 6:], atol=3e-6)
+        np.testing.assert_allclose(aux[1], p[..., 18:36].reshape(2,4,3,6), atol=3e-6)
+      else:
+        np.testing.assert_allclose(y, c, atol=3e-6)
+        gk, gl, gs, gw = np.split(g, 4, axis=-2)
+        km, ql, kl = np.split(mat, 3, axis=-2)
+        local = (1.1/.99 * gs * w["local_static"] + .1 * gl * ql) @ slots
+        update = (np.eye(3) + gk * km * w["k_scale"]).swapaxes(-1,-2) @ np.asarray(v).reshape(slots.shape)
+        update += .05 * (gw * kl).swapaxes(-1,-2) @ norm(local, 1e-6)
+        np.testing.assert_allclose(lf.x_fixed_identity_update((k, aux), v), update.reshape(v.shape), atol=3e-6)
+
   def test_e8_eight_device_fsdp(self):
     self.check_control_fsdp("E8")
 
@@ -786,6 +843,18 @@ class LoomLoopTest(unittest.TestCase):
       for name in ("W_q", "W_k"):
         array = params["decoder"]["layers"]["loom_mha"][name]["kernel"]
         self.assertEqual(array.addressable_shards[0].data.shape, (300, 17, 2, 18))
+    if suffix == "E9":
+      self.assertEqual(sum(p.size for p in jax.tree.leaves(params)), 412_457_716)
+      for group in ("layers", "last_layer"):
+        layer = params["decoder"][group]
+        self.assertFalse(set(layer).intersection(("ln_1", "ln_2", "ln_m", "ffn_W_w1", "ffn_m_write")))
+        self.assertEqual("ffn_m" in layer, group == "layers")
+        self.assertNotIn("local_static", layer["x_global_ffn"])
+        for port in ("x_global_attn", "x_global_ffn"):
+          self.assertEqual(layer[port]["read"].shape[-1], 68)
+          self.assertEqual(layer[port]["mix"].addressable_shards[0].data.shape, (150, 17, 75) if group == "layers" else (150, 75))
+          width = 832 if port == "x_global_attn" else (1072 if group == "layers" else 544)
+          self.assertEqual(layer[port]["router"].shape[-1], width)
     if suffix == "E7PreStatic":
       self.assertEqual(sum(p.size for p in jax.tree.leaves(params)), 432_303_124 + 18 * 512)
       for group in ("layers", "last_layer"):

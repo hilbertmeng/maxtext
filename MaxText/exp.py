@@ -24660,6 +24660,11 @@ class LoomFormerMediumSerialLinearWriteVNormE9d(LoomFormerMediumSerialLinearWrit
 
 class LoomFormerMediumSerialLinearWriteVNormE9ANoLocal(LoomFormerMediumSerialLinearWriteVNormE9M):
     """E9M with X localO removed and attention M key/gate from control."""
+    # E9ANoLocal completed 3000 on UC1a v5p-16 at 0.5618 steps/s, runtime d0ad0df.
+    # vs E9M loss gap at 1k/2k/3k (last 200): -0.00451 / -0.00172 / -0.00192. Final speed +4.3%.
+    # vs E7 loss gap at 1k/2k/3k (last 200): +0.01024 / +0.00548 / +0.00302. Final speed +12.4%.
+    # vs E9NoLocal loss gap at 1k/2k/3k (last 200): +0.00316 / +0.00269 / +0.00104. Final speed +4.4%.
+    # vs E9 loss gap at 1k/2k/3k (last 200): -0.02120 / -0.02106 / -0.02014. Final speed +2.7%.
     model_name = 'LoomFormerMediumSerialLinearWriteVNormE9ANoLocal'
     loom_attn_drop_x_local = True
     loom_attn_write_source = 'control'
@@ -24671,6 +24676,11 @@ class LoomFormerMediumSerialLinearWriteVNormE9ANoLocal(LoomFormerMediumSerialLin
 
 class LoomFormerMediumSerialLinearWriteVNormE9ASerial(LoomFormerMediumSerialLinearWriteVNormE9M):
     """E9M with X localO retained and attention M key/gate from updated."""
+    # E9ASerial completed 3000 on UC1a v5p-16 at 0.5332 steps/s, runtime d0ad0df.
+    # vs E9M loss gap at 1k/2k/3k (last 200): -0.02208 / -0.01271 / -0.00972. Final speed -1.0%.
+    # vs E7 loss gap at 1k/2k/3k (last 200): -0.00733 / -0.00551 / -0.00477. Final speed +6.6%.
+    # vs E9NoLocal loss gap at 1k/2k/3k (last 200): -0.01441 / -0.00830 / -0.00675. Final speed -0.9%.
+    # vs E9 loss gap at 1k/2k/3k (last 200): -0.03877 / -0.03205 / -0.02793. Final speed -2.6%.
     model_name = 'LoomFormerMediumSerialLinearWriteVNormE9ASerial'
     loom_attn_drop_x_local = False
     loom_attn_write_source = 'updated'
@@ -24682,6 +24692,11 @@ class LoomFormerMediumSerialLinearWriteVNormE9ASerial(LoomFormerMediumSerialLine
 
 class LoomFormerMediumSerialLinearWriteVNormE9ABoth(LoomFormerMediumSerialLinearWriteVNormE9M):
     """E9M with X localO removed and attention M key/gate from updated."""
+    # E9ABoth completed 3000 on UC1a v5p-16 at 0.5578 steps/s, runtime d0ad0df.
+    # vs E9M loss gap at 1k/2k/3k (last 200): -0.01255 / -0.00613 / -0.00492. Final speed +3.5%.
+    # vs E7 loss gap at 1k/2k/3k (last 200): +0.00220 / +0.00107 / +0.00002. Final speed +11.6%.
+    # vs E9NoLocal loss gap at 1k/2k/3k (last 200): -0.00488 / -0.00172 / -0.00195. Final speed +3.7%.
+    # vs E9 loss gap at 1k/2k/3k (last 200): -0.02925 / -0.02547 / -0.02314. Final speed +2.0%.
     model_name = 'LoomFormerMediumSerialLinearWriteVNormE9ABoth'
     loom_attn_drop_x_local = True
     loom_attn_write_source = 'updated'
@@ -24693,6 +24708,11 @@ class LoomFormerMediumSerialLinearWriteVNormE9ABoth(LoomFormerMediumSerialLinear
 
 class LoomFormerMediumSerialLinearWriteVNormE9APre(LoomFormerMediumSerialLinearWriteVNormE9M):
     """E9M with X localO removed and attention M key/gate from input."""
+    # E9APre completed 3000 on UC1a v5p-16 at 0.5654 steps/s, runtime d0ad0df.
+    # vs E9M loss gap at 1k/2k/3k (last 200): +0.00272 / +0.00671 / +0.00601. Final speed +4.9%.
+    # vs E7 loss gap at 1k/2k/3k (last 200): +0.01746 / +0.01392 / +0.01096. Final speed +13.1%.
+    # vs E9NoLocal loss gap at 1k/2k/3k (last 200): +0.01039 / +0.01112 / +0.00898. Final speed +5.1%.
+    # vs E9 loss gap at 1k/2k/3k (last 200): -0.01398 / -0.01263 / -0.01220. Final speed +3.3%.
     model_name = 'LoomFormerMediumSerialLinearWriteVNormE9APre'
     loom_attn_drop_x_local = True
     loom_attn_write_source = 'input'
@@ -24700,6 +24720,15 @@ class LoomFormerMediumSerialLinearWriteVNormE9APre(LoomFormerMediumSerialLinearW
     loom_last_ffn_x_dim = 4094
     compare_runs = ['LoomFormerMediumSerialLinearWriteVNormE9M', 'LoomFormerMediumSerialLinearWriteVNormE7',
                     'LoomFormerMediumSerialLinearWriteVNormE9NoLocal', 'LoomFormerMediumSerialLinearWriteVNormE9']
+
+
+class LoomFormerMediumSerialLinearWriteVNormE9ASelected(LoomFormerMediumSerialLinearWriteVNormE9ASerial):
+    """Retain X localO and C routing. Address M writes from the updated X, before the FFN."""
+    model_name = 'LoomFormerMediumSerialLinearWriteVNormE9ASelected'
+    # Reuse the measured E9ASerial architecture with the full E9 schedule.
+    steps = LoomFormerMediumSerialLinearWriteVNormE9.steps
+    compare_runs = ['LoomFormerMediumSerialLinearWriteVNormE9ASerial',
+                    *LoomFormerMediumSerialLinearWriteVNormE9ASerial.compare_runs]
 
 
 class LoomFormerMediumSerialLinearWriteVNormE9Selected(LoomFormerMediumSerialLinearWriteVNormE9M):

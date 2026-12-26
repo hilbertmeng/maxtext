@@ -60,3 +60,10 @@ xd-v5p-16-ctxrank2-1226-maxtext. Its two xr-dependent factors replace both
 the dense dynamic term and its independent sigmoid gate. The diagonal gate
 remains. Widths 3228/3896 give 432,133,780 parameters. Pre-run expectation
 was -.004 vs dense linear serial H, +.002 vs WO and .70 steps/s.
+
+The WO dedicated bottleneck follow-ups use 45d8254 on the same branch and
+worktree, xd-v5p-16-ctxdeds-1226-maxtext (64) and xd-v5p-16-ctxdedd-1226-maxtext
+(128). Both replace the shared 256-wide xr input to context mixing with a
+separate GELU projection. Both retain full head mixing and global dense W_o.
+Predictions vs WO +.002 / +.0005 at .69 / .68 steps/s. Both used the supplied
+AOT, matched 13,500-step plan and same group.

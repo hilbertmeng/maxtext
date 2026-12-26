@@ -24123,6 +24123,7 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWORank2(LoomFormerM
 class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWODedR64(LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO):
     """Dedicated d_u=64 bottleneck (x -> GELU(64) -> 16x16) for dynamic o^ctx head mix (W_o only)."""
     # ledger only: codex/loom-kronecker-wo, /home/xd/.codex/worktrees/loom-kronecker-wo/maxtext.
+    # code_commit: 45d8254; UC1a xd-v5p-16-ctxdeds-1226-maxtext, steps 20-99 mean .688025 step/s.
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWODedR64'
     loom_ctx_mix_d_r = 64
     base_mlp_dim = 3201
@@ -24136,6 +24137,7 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWODedR64(LoomFormer
 class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWODedR128(LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO):
     """Dedicated d_u=128 bottleneck (x -> GELU(128) -> 16x16) for dynamic o^ctx head mix (W_o only)."""
     # ledger only: codex/loom-kronecker-wo, /home/xd/.codex/worktrees/loom-kronecker-wo/maxtext.
+    # code_commit: 45d8254; UC1a xd-v5p-16-ctxdedd-1226-maxtext, steps 20-99 mean .688013 step/s.
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWODedR128'
     loom_ctx_mix_d_r = 128
     base_mlp_dim = 3175

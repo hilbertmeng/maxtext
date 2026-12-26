@@ -24658,6 +24658,50 @@ class LoomFormerMediumSerialLinearWriteVNormE9d(LoomFormerMediumSerialLinearWrit
                     'LoomFormerMediumSerialLinearWriteVNormE7', 'LoomFormerMediumSerialLinearWriteVNormE9']
 
 
+class LoomFormerMediumSerialLinearWriteVNormE9ANoLocal(LoomFormerMediumSerialLinearWriteVNormE9M):
+    """E9M with X localO removed and attention M key/gate from control."""
+    model_name = 'LoomFormerMediumSerialLinearWriteVNormE9ANoLocal'
+    loom_attn_drop_x_local = True
+    loom_attn_write_source = 'control'
+    base_mlp_dim = 3395
+    loom_last_ffn_x_dim = 4169
+    compare_runs = ['LoomFormerMediumSerialLinearWriteVNormE9M', 'LoomFormerMediumSerialLinearWriteVNormE7',
+                    'LoomFormerMediumSerialLinearWriteVNormE9NoLocal', 'LoomFormerMediumSerialLinearWriteVNormE9']
+
+
+class LoomFormerMediumSerialLinearWriteVNormE9ASerial(LoomFormerMediumSerialLinearWriteVNormE9M):
+    """E9M with X localO retained and attention M key/gate from updated."""
+    model_name = 'LoomFormerMediumSerialLinearWriteVNormE9ASerial'
+    loom_attn_drop_x_local = False
+    loom_attn_write_source = 'updated'
+    base_mlp_dim = 3269
+    loom_last_ffn_x_dim = 4052
+    compare_runs = ['LoomFormerMediumSerialLinearWriteVNormE9M', 'LoomFormerMediumSerialLinearWriteVNormE7',
+                    'LoomFormerMediumSerialLinearWriteVNormE9NoLocal', 'LoomFormerMediumSerialLinearWriteVNormE9']
+
+
+class LoomFormerMediumSerialLinearWriteVNormE9ABoth(LoomFormerMediumSerialLinearWriteVNormE9M):
+    """E9M with X localO removed and attention M key/gate from updated."""
+    model_name = 'LoomFormerMediumSerialLinearWriteVNormE9ABoth'
+    loom_attn_drop_x_local = True
+    loom_attn_write_source = 'updated'
+    base_mlp_dim = 3316
+    loom_last_ffn_x_dim = 4094
+    compare_runs = ['LoomFormerMediumSerialLinearWriteVNormE9M', 'LoomFormerMediumSerialLinearWriteVNormE7',
+                    'LoomFormerMediumSerialLinearWriteVNormE9NoLocal', 'LoomFormerMediumSerialLinearWriteVNormE9']
+
+
+class LoomFormerMediumSerialLinearWriteVNormE9APre(LoomFormerMediumSerialLinearWriteVNormE9M):
+    """E9M with X localO removed and attention M key/gate from input."""
+    model_name = 'LoomFormerMediumSerialLinearWriteVNormE9APre'
+    loom_attn_drop_x_local = True
+    loom_attn_write_source = 'input'
+    base_mlp_dim = 3316
+    loom_last_ffn_x_dim = 4094
+    compare_runs = ['LoomFormerMediumSerialLinearWriteVNormE9M', 'LoomFormerMediumSerialLinearWriteVNormE7',
+                    'LoomFormerMediumSerialLinearWriteVNormE9NoLocal', 'LoomFormerMediumSerialLinearWriteVNormE9']
+
+
 class LoomFormerMediumSerialLinearWriteVNormE9Selected(LoomFormerMediumSerialLinearWriteVNormE9M):
     """Keep C for X routing. Use normalized X_out for the FFN memory key, gate and value."""
     model_name = 'LoomFormerMediumSerialLinearWriteVNormE9Selected'

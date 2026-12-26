@@ -769,6 +769,17 @@ class LoomLoopTest(unittest.TestCase):
       with self.subTest(arm=arm):
         self.check_control_fsdp(arm)
 
+  def test_e9_attention_fused(self):
+    for arm in ("E9ANoLocal", "E9ASerial", "E9ABoth", "E9APre"):
+      with self.subTest(arm=arm):
+        self.check_fused_adapter(["exp_name=LoomFormerMediumSerialLinearWriteVNorm" + arm,
+                                  *SMALL_UNSHARED_MUDD[1:], "loom_x_control_heads=2"], "full", None)
+
+  def test_e9_attention_fsdp(self):
+    for arm in ("E9ANoLocal", "E9ASerial", "E9ABoth", "E9APre"):
+      with self.subTest(arm=arm):
+        self.check_control_fsdp(arm)
+
   def test_e9d_fused(self):
     self.check_fused_adapter(["exp_name=LoomFormerMediumSerialLinearWriteVNormE9d", *SMALL_UNSHARED_MUDD[1:],
                               "loom_x_control_heads=2"], "full", None)
@@ -921,6 +932,27 @@ class LoomLoopTest(unittest.TestCase):
       for name in ("W_q", "W_k"):
         array = params["decoder"]["layers"]["loom_mha"][name]["kernel"]
         self.assertEqual(array.addressable_shards[0].data.shape, (300, 17, 2, 18))
+    attn = {"E9ANoLocal": (432325572, "control"), "E9ASerial": (432327268, "updated"),
+            "E9ABoth": (432325396, "updated"), "E9APre": (432325396, "input")}
+    if suffix in attn:
+      count, source = attn[suffix]
+      self.assertEqual(sum(p.size for p in jax.tree.leaves(params)), count)
+      self.assertEqual((cfg.steps, cfg.learning_rate_schedule_steps), (3000, 13500))
+      self.assertTrue(cfg.loom_ffn_serial_keys and cfg.loom_ffn_serial_value)
+      self.assertEqual(cfg.loom_attn_write_source, source)
+      self.assertEqual(cfg.loom_attn_drop_x_local, suffix != "E9ASerial")
+      for group in ("layers", "last_layer"):
+        layer = params["decoder"][group]
+        ports = layer["x_global_attn"]
+        self.assertEqual("local_static" in ports, suffix == "E9ASerial")
+        self.assertEqual(ports["router"].shape[-1], 832 if suffix == "E9ASerial" else 272)
+        self.assertIn("mix", ports)
+        self.assertIn("read_o", layer["loom_mha"])
+        self.assertEqual("m_write" in layer["loom_mha"], source == "control" and group == "layers")
+        for name in ("attn_ln_m", "attn_W_w1", "attn_m_write"):
+          self.assertEqual(name in layer, source != "control" and group == "layers")
+        self.assertEqual(layer["x_global_ffn"]["router"].shape[-1], 544)
+        self.assertEqual("ffn_m_write" in layer, group == "layers")
     selected = {"E9c": 432327444, "E9cRank": 432327156, "E9cGate": 432327156, "E9cFull": 432325644, "E9d": 432327156}
     if suffix in selected:
       self.assertEqual(sum(p.size for p in jax.tree.leaves(params)), selected[suffix])

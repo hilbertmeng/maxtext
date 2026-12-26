@@ -63,6 +63,8 @@ class LoomConfig:
   loom_x_control_heads: int = 0
   loom_ffn_serial_value: bool = False
   loom_ffn_serial_keys: bool = False
+  loom_attn_drop_x_local: bool = False
+  loom_attn_write_source: str = "control"
   loom_ffn_x_router: str = "linear_c"
   loom_ffn_post_read: bool = False
   loom_ffn_drop_local: bool = False
@@ -198,6 +200,10 @@ class LoomConfig:
       raise ValueError("Serial value and post-read overrides require compressed FFN ports")
     if self.loom_ffn_serial_keys and not self.loom_compressed_ports:
       raise ValueError("The serial key override requires compressed ports")
+    if self.loom_attn_write_source not in ("control", "input", "updated"):
+      raise ValueError("Unknown attention memory write source")
+    if (self.loom_attn_drop_x_local or self.loom_attn_write_source != "control") and not self.loom_compressed_ports:
+      raise ValueError("Attention write ablations require E9 compressed ports")
     if self.loom_ffn_x_router not in ("linear_c", "rank_cc", "rank_ch", "rank_hh"):
       raise ValueError("Unknown FFN X router")
     if self.loom_ffn_x_router != "linear_c" and not self.loom_ffn_serial_keys:
@@ -1024,7 +1030,7 @@ class LoomMHA(nn.Module):
             name="q_dyn_w_proj",
         )
 
-    if self.write_M:
+    if self.write_M and lc.loom_attn_write_source == "control":
       if not lc.loom_x_control_heads:
         self.W_w1 = dense_proj(d_r, loom_init, ("embed", None), cfg, name="W_w1")
       write_passes = self.num_passes if lc.loom_loop_untie_write else 1
@@ -1219,6 +1225,9 @@ class LoomMHA(nn.Module):
 
     if not self.write_M:
       return dx, M_in, None
+    if lc.loom_attn_write_source != "control":
+      # Defer addressing until the decoder has formed the attention residual.
+      return dx, M_in, o
     xw = x if lc.loom_x_control_heads else nn.gelu(self.W_w1(x))
     return dx, M_in, self.m_write.factors(o, x, xw, pass_idx)
 
@@ -1424,6 +1433,11 @@ class LoomCompressedPorts(nn.Module):
       kx = eye + gk * (unit(k) * sk)
       values = x.reshape(slots.shape) if lc.loom_ffn_post_read else slots
       result = (qx @ values).reshape(x.shape), (kx, factors)
+    elif lc.loom_attn_drop_x_local:
+      raw, logits = packed("router", c, n*n, [0.] * n, (None, "embed"))
+      gk = jax.nn.sigmoid(logits)[..., None]
+      result = c, (gk * (unit(raw) * sk), None)
+      gq, sq = gc, sc
     else:
       stat = lc.loom_static_read_gate_init
       biases = [v for v in (0., logit(lc.loom_read_gate_init), logit(stat / 1.1), write_bias) for _ in range(n)]
@@ -1555,6 +1569,8 @@ class LoomXGlobalPorts(nn.Module):
 def x_fixed_identity_update(ports, value):
   """Full fixed-identity update with prescaled main keys, with a single packed main/local write."""
   keys, local_v = ports
+  if local_v is None:
+    return x_write_correction(jnp.eye(keys.shape[-1], dtype=keys.dtype) + keys, value)
   main, local = jnp.split(keys, 2, axis=-2)
   main = jnp.eye(main.shape[-1], dtype=main.dtype) + main
   addresses = jnp.concatenate((main, 0.05 * local), axis=-2)
@@ -1693,6 +1709,10 @@ class LoomDecoderLayer(nn.Module):
     if write_here:
       n, d_r = cfg.num_query_heads, lc.loom_d_r
       up_lead = None if replicate_rank_up(lc, n, cfg.num_decoder_layers, self.mesh, d_r) else "embed"
+      if lc.loom_attn_write_source != "control":
+        self.attn_ln_m = rms_norm_layer(cfg, "attn_ln_m")
+        self.attn_W_w1 = dense_proj(d_r, loom_init, ("embed", None), cfg, quant=self.quant, name="attn_W_w1")
+        self.attn_m_write = MWrite(config=cfg, loom_cfg=lc, up_lead_axis=up_lead, name="attn_m_write")
       if lc.loom_serial_ffn_m and (not lc.loom_compressed_ports or lc.loom_ffn_serial_value or lc.loom_ffn_serial_keys):
         self.ln_m = rms_norm_layer(cfg, "ln_m")
       if lc.loom_serial_linear:
@@ -1770,6 +1790,12 @@ class LoomDecoderLayer(nn.Module):
     dx, M, attn_write = self.loom_mha(h1, decoder_positions, decoder_segment_ids, M, cfg.max_target_length, pass_idx, E=E)
     dx = nn.with_logical_constraint(dx, ("activation_batch", "activation_norm_length", "activation_embed"))
     x_mid = x_base + (x_fixed_identity_update(attn_ports, dx) if lc.loom_x_fixed_identity else dx)
+
+    if write_here and lc.loom_attn_write_source != "control":
+      # The pre-O-projection content is unchanged. Only the key and gate depend on this state.
+      source = x_mid if lc.loom_attn_write_source == "updated" else x_base
+      ha = self.attn_ln_m(source)
+      attn_write = self.attn_m_write.factors(attn_write, ha, nn.gelu(self.attn_W_w1(ha)), pass_idx)
 
     # 2. Dual-branch FFN (`ffn_x` -> vector stream `x`; `ffn_m` -> matrix stream `M`, Paper Eq. 9)
     if lc.loom_x_global_rank or lc.loom_compressed_ports:

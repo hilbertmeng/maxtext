@@ -24096,6 +24096,19 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOKeyPerHead(LoomFo
     ]
 
 
+class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWORank2(LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO):
+    """DC-dw-style rank-2 (16->2->16) dynamic cross-head mix on o^ctx from xr feeding W_o only."""
+    # ledger only: codex/loom-kronecker-wo, /home/xd/.codex/worktrees/loom-kronecker-wo/maxtext.
+    model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWORank2'
+    loom_ctx_mix_rank = 2
+    base_mlp_dim = 3228
+    loom_last_ffn_x_dim = 3896
+    compare_runs = [
+        'LoomFormerMediumRoPEOverwriteSerialFFNMLinear',
+        'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO',
+    ]
+
+
 class LoomFormerMediumRoPEOverwriteSerialFFNMLinearGELU(LoomFormerMediumRoPEOverwriteSerialFFNM):
     # ledger only: codex/loom-serial-width, /home/xd/.codex/worktrees/loom-serial-width/maxtext.
     # code_commit: 3f4085c; UC1a xd-v5p-16-swgelu-1222-maxtext, steps 20-99 mean 0.71413 step/s.

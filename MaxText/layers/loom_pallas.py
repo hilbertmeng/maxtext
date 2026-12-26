@@ -1492,7 +1492,10 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
     if lc.loom_mha_head_gate:
       proj_paths += (("W_head_gate",),)
     if getattr(lc, "loom_ctx_head_mix", "none") != "none":
-      proj_paths += (("ctx_head_mix", "W_rg"), ("ctx_head_mix", "W_rg_bar"))
+      if getattr(lc, "loom_ctx_mix_rank", 0) > 0:
+        proj_paths += (("ctx_head_mix", "W_rg_bar"),)
+      else:
+        proj_paths += (("ctx_head_mix", "W_rg"), ("ctx_head_mix", "W_rg_bar"))
     if lc.loom_wo_type == "kronecker_dynamic":
       proj_paths += (("W_o", "W_rg"), ("W_o", "W_rg_bar"))
     raw = _fused_x_projections(x, params, proj_paths, cfg.dtype, cfg.matmul_precision)
@@ -1684,10 +1687,14 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
   attend_kwargs = {"dc_args": dc_args} if use_dc else {}
   context = mha.attend(q, k, v, segment_ids, window, seq_minor_default=False, **attend_kwargs)
   gate_logits = raw[("W_head_gate",)] if fused and lc.loom_mha_head_gate else None
-  mix_gates = (
-      (raw[("ctx_head_mix", "W_rg")], raw[("ctx_head_mix", "W_rg_bar")])
-      if fused and getattr(lc, "loom_ctx_head_mix", "none") != "none" else None
-  )
+  if fused and getattr(lc, "loom_ctx_head_mix", "none") != "none":
+    mix_gates = (
+        (None, raw[("ctx_head_mix", "W_rg_bar")])
+        if getattr(lc, "loom_ctx_mix_rank", 0) > 0
+        else (raw[("ctx_head_mix", "W_rg")], raw[("ctx_head_mix", "W_rg_bar")])
+    )
+  else:
+    mix_gates = None
   o_wo, o_write = resolve_attention_outputs(
       mha, x, xr, context, o_m, gate_logits=gate_logits, mix_gates=mix_gates
   )

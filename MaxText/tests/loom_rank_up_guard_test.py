@@ -21,12 +21,20 @@ class LoomRankUpGuardTest(unittest.TestCase):
     self.assertFalse(allowed("kronecker_static"))
 
   def test_ctx_head_mix_exemption_scoped(self):
-    def allowed(mode_mix, name="W_u2", repl="auto", leaf="kernel"):
-      cfg = SimpleNamespace(decoder_block="loom", loom_ctx_head_mix=mode_mix, loom_replicate_rank_up=repl)
+    def allowed(mode_mix, name="W_u2", repl="auto", leaf="kernel", rank=0):
+      cfg = SimpleNamespace(
+          decoder_block="loom", loom_ctx_head_mix=mode_mix,
+          loom_replicate_rank_up=repl, loom_ctx_mix_rank=rank,
+      )
       path = tuple(jax.tree_util.DictKey(x) for x in ("layers", "ctx_head_mix", name, leaf))
       return train.rank_up_replication_filter(cfg)(path)
     self.assertTrue(allowed("wo_only"))
     self.assertTrue(allowed("both"))
+    self.assertFalse(allowed("wo_only", name="W_dw", rank=0))
+    self.assertTrue(allowed("wo_only", name="W_dw", rank=2))
+    self.assertFalse(allowed("wo_only", name="W_u2", rank=2))
+    self.assertFalse(allowed("wo_only", name="W_dw", rank=2, leaf="bias"))
+    self.assertFalse(allowed("wo_only", name="W_dw", rank=2, repl="false"))
     self.assertFalse(allowed("none"))
     self.assertFalse(allowed("wo_only", repl="false"))
     self.assertFalse(allowed("wo_only", name="W_rg"))

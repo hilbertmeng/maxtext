@@ -57,6 +57,7 @@ class LoomConfig:
   loom_wo_modes: int = 4
   loom_ctx_head_mix: str = "none"  # 'none' | 'wo_only' | 'both'
   loom_ctx_key_mode: str = "none"  # 'none' | 'shared' | 'per_head'
+  loom_ctx_mix_rank: int = 0  # 0 = full n x n; r > 0 = DC-dw-style n -> r -> n low-rank mix
   loom_serial_ffn_m: bool = False
   loom_ffn_m_type: str = "swiglu"
   loom_mha_head_gate: bool = False
@@ -147,6 +148,13 @@ class LoomConfig:
       raise ValueError(f"Unknown loom_ctx_key_mode: {self.loom_ctx_key_mode!r}")
     if self.loom_ctx_key_mode != "none" and self.loom_ctx_head_mix == "none":
       raise ValueError("loom_ctx_key_mode requires loom_ctx_head_mix != 'none'")
+    if type(self.loom_ctx_mix_rank) is not int or self.loom_ctx_mix_rank < 0:
+      raise ValueError(f"loom_ctx_mix_rank must be a nonnegative int, got {self.loom_ctx_mix_rank!r}")
+    if self.loom_ctx_mix_rank > 0:
+      if self.loom_ctx_head_mix == "none":
+        raise ValueError("loom_ctx_mix_rank > 0 requires loom_ctx_head_mix != 'none'")
+      if self.loom_ctx_key_mode != "none":
+        raise ValueError("loom_ctx_mix_rank > 0 does not combine with loom_ctx_key_mode != 'none'")
     if self.loom_ctx_head_mix != "none":
       if self.loom_backbone != "llama":
         raise ValueError("loom_ctx_head_mix requires the Llama LoomFormer backbone")
@@ -626,10 +634,25 @@ class ContextHeadMix(nn.Module):
   def setup(self):
     cfg, lc = self.config, self.loom_cfg
     n, d, d_r = cfg.num_query_heads, cfg.head_dim, lc.loom_d_r
+    r_mix = lc.loom_ctx_mix_rank
     loom_init = nn.initializers.normal(lc.loom_init_std)
     zeros_init = nn.initializers.zeros
     read_open = float(lc.loom_read_gate_init)
     stat_bias = math.log(lc.loom_static_read_gate_init / (1.1 - lc.loom_static_read_gate_init))
+
+    self.W_rg_bar = dense_proj(n, zeros_init, ("embed", "q_heads"), cfg, quant=self.quant, name="W_rg_bar")
+    self.b_rg_bar = self.param(
+        "b_rg_bar", nn.with_logical_partitioning(nn.initializers.constant(stat_bias), ("q_heads",)),
+        (n,), cfg.weight_dtype,
+    )
+    if r_mix > 0:
+      # DC-dw-style n -> r -> n low-rank dynamic mix matching standalone DC2 step-0 RMS (~0.006)
+      w_std = 0.18 / math.sqrt(r_mix * n * d_r)
+      self.W_dw = dense_proj(
+          (2, r_mix, n), nn.initializers.normal(w_std), (self.up_lead_axis, None, None, "q_heads"), cfg,
+          in_features=d_r, use_bias=True, quant=self.quant, name="W_dw",
+      )
+      return
 
     self.W_u2 = dense_proj(
         (n, n), loom_init, (self.up_lead_axis, "q_heads", None), cfg,
@@ -638,11 +661,6 @@ class ContextHeadMix(nn.Module):
     self.W_rg = dense_proj(n, zeros_init, ("embed", "q_heads"), cfg, quant=self.quant, name="W_rg")
     self.b_rg = self.param(
         "b_rg", nn.with_logical_partitioning(nn.initializers.constant(logit(read_open)), ("q_heads",)),
-        (n,), cfg.weight_dtype,
-    )
-    self.W_rg_bar = dense_proj(n, zeros_init, ("embed", "q_heads"), cfg, quant=self.quant, name="W_rg_bar")
-    self.b_rg_bar = self.param(
-        "b_rg_bar", nn.with_logical_partitioning(nn.initializers.constant(stat_bias), ("q_heads",)),
         (n,), cfg.weight_dtype,
     )
     if lc.loom_ctx_key_mode == "shared":
@@ -671,6 +689,18 @@ class ContextHeadMix(nn.Module):
     key_scale = float(lc.loom_read_key_scale)
     stat_init = float(lc.loom_static_read_gate_init)
     prec = jax.lax.Precision(cfg.matmul_precision)
+
+    if lc.loom_ctx_mix_rank > 0:
+      raw_dw = self.W_dw(xr)                                                    # btm,m(2rn)->bt2rn
+      w1_raw, w2 = raw_dw[:, :, 0], raw_dw[:, :, 1]                             # btrn, btrn
+      w1 = rms_norm_unit(w1_raw, read_eps).astype(context.dtype)                # btri (n -> r)
+      w2 = w2.astype(context.dtype)                                             # btrj (r -> n)
+      stat_raw = self.W_rg_bar(x) if gate_logits is None else gate_logits[1]
+      stat_logits = stat_raw + jnp.asarray(self.b_rg_bar, cfg.dtype)
+      g_bar = ((1.1 / stat_init) * jax.nn.sigmoid(stat_logits))[..., None]      # btj1
+      h_ctx = jnp.einsum("btri,btid->btrd", w1, context, precision=prec)
+      mixed = jnp.einsum("btrj,btrd->btjd", w2, h_ctx, precision=prec)
+      return (context * g_bar.astype(context.dtype) + mixed).astype(context.dtype)
 
     q_mix = self.W_u2(xr)                                                       # btm,m(ji)->btji
     if gate_logits is None:

@@ -1057,6 +1057,7 @@ def rank_up_replication_filter(config):
   ctx_mix = (config.decoder_block == "loom" and
              getattr(config, "loom_ctx_head_mix", "none") != "none" and
              str(getattr(config, "loom_replicate_rank_up", "auto")).lower() != "false")
+  ctx_mix_lowrank = ctx_mix and int(getattr(config, "loom_ctx_mix_rank", 0)) > 0
 
   def exempt(path):
     if len(path) > 1 and getattr(path[-2], "key", None) in names:
@@ -1065,7 +1066,9 @@ def rank_up_replication_filter(config):
     # KroneckerOutProj and ContextHeadMix use the same rank-input sharding as W_r2.
     if dynamic_wo and tail == ("W_o", "W_u2", "kernel"):
       return True
-    return ctx_mix and tail == ("ctx_head_mix", "W_u2", "kernel")
+    if ctx_mix_lowrank and tail == ("ctx_head_mix", "W_dw", "kernel"):
+      return True
+    return (ctx_mix and not ctx_mix_lowrank) and tail == ("ctx_head_mix", "W_u2", "kernel")
 
   return exempt
 

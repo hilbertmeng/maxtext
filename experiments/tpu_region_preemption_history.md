@@ -1103,6 +1103,10 @@ active leases are censored, and manual migration releases are not preemptions.
 | `LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedWrite32` | v5p-16 (`xd-v5p-16-whe32-1224-maxtext`) | `us-east5-a` | 2026-12-24 04:37:38 | 2026-12-24 10:05:43 | run_stop | UE5a primary, UC1a backup |
 | `LoomFormerMediumRoPEOverwriteSerialFFNMLinearWrite24EmbedWrite24` | v5p-16 (`xd-v5p-16-whboth-1224-maxtext`) | `us-east5-a` | 2026-12-24 11:39:01 | 2026-12-24 15:31:12 | run_stop | UE5a primary, UC1a backup |
 | `LoomFormerMediumRoPEOverwriteSerialFFNMLinearWrite32` | v5p-16 (`xd-v5p-16-whf32-1224-maxtext`) | `us-east5-a` | 2026-12-24 14:03:16 | 2026-12-24 19:26:44 | run_stop | UE5a primary, UC1a backup |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMLinearKroneckerWO4Static` | v5p-16 (`xd-v5p-16-kron4s-1226-maxtext`) | `us-east5-a` | 2026-12-26 10:30:06 | 2026-12-26 10:41:33 | resource_switch | UE5a primary, UC1a backup |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMLinearKroneckerWO4Static` | v5p-16 (`xd-v5p-16-kron4s-1226-maxtext`) | `us-central1-a` | 2026-12-26 10:41:33 | 2026-12-26 13:18:44 | hot_switch_run_boundary | UE5a primary, UC1a backup |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMLinearKroneckerWO4` | v5p-16 (`xd-v5p-16-kron4d-1226-maxtext`) | `us-east5-a` | 2026-12-26 10:30:23 | 2026-12-26 10:41:22 | resource_switch | UE5a primary, UC1a backup |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMLinearKroneckerWO4` | v5p-16 (`xd-v5p-16-kron4d-1226-maxtext`) | `us-central1-a` | 2026-12-26 10:41:22 | 2026-12-26 13:18:44 | hot_switch_run_boundary | UE5a primary, UC1a backup |
 
 ## READY leases
 
@@ -2615,6 +2619,9 @@ active leases are censored, and manual migration releases are not preemptions.
 | `LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedWrite32` | 1 | `us-east5-a` | 2026-12-24 04:42:01 | 2026-12-24 10:05:43 | 5:23:42 | completed, released |
 | `LoomFormerMediumRoPEOverwriteSerialFFNMLinearWrite24EmbedWrite24` | 1 | `us-east5-a` | 2026-12-24 11:43:32 | 2026-12-24 15:31:12 | 3:47:40 | user stop, released |
 | `LoomFormerMediumRoPEOverwriteSerialFFNMLinearWrite32` | 1 | `us-east5-a` | 2026-12-24 14:07:28 | 2026-12-24 19:26:44 | 5:19:16 | completed, released |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMLinearKroneckerWO4` | 1 | `us-central1-a` | 2026-12-26 10:41:25 | 2026-12-26 11:52:31 | 1:11:06 | preempted |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMLinearKroneckerWO4Static` | 1 | `us-central1-a` | 2026-12-26 10:41:36 | 2026-12-26 13:18:44 | 2:37:08 | hot_switch_run_boundary |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMLinearKroneckerWO4` | 2 | `us-central1-a` | 2026-12-26 12:06:36 | 2026-12-26 13:18:44 | 1:12:08 | hot_switch_run_boundary |
 | `Llama2XLPropTruePileMHA` | 1 | `us-east5-a` | 2026-09-28 09:44:22 | by 2026-09-29 00:16:16 | ≤14h31m54s | paused for distinct-data extension; TPU/queue verified absent, no preemption |
 
 | `BamPythia2p8BSotaIndependentR768PallasShortTrainMemoryMLPRatio2to1AllR640SeparateVOKeys` | 1 | `us-east5-a` | 2026-10-25 14:23:32 | 2026-10-26 09:26:09 | 19h02m37s | common-horizon pause21554; P0; CP committed, all workers stopped, guard release plus independent node/queue absence checks, TB synced |

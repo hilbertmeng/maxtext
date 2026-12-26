@@ -24025,6 +24025,7 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearKroneckerWO4Static(LoomFormer
     """Static 4-mode Kronecker W_o control with saved parameters returned to FFN_x."""
     # ledger only: codex/loom-kronecker-wo, /home/xd/.codex/worktrees/loom-kronecker-wo/maxtext.
     # code_commit: 74d0f4c; UC1a xd-v5p-16-kron4s-1226-maxtext, steps 20-99 mean 0.6993625 step/s.
+    # Paused CP6397/P0. Deficit narrowed from +.095 at 1k to final five +.06509 / .6961x vs dense through 6.2k.
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearKroneckerWO4Static'
     loom_wo_type = 'kronecker_static'
     loom_wo_modes = 4
@@ -24037,6 +24038,7 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearKroneckerWO4(LoomFormerMedium
     """Dynamic 4-mode Kronecker W_o reusing shared xr with saved parameters returned to FFN_x."""
     # ledger only: codex/loom-kronecker-wo, /home/xd/.codex/worktrees/loom-kronecker-wo/maxtext.
     # code_commit: fab1c87; UC1a xd-v5p-16-kron4d-1226-maxtext, steps 20-99 mean 0.6486625 step/s.
+    # Paused CP4064/P1. At 4k +.06456 / .7469x vs dense, -.00830 / 1.0456x vs static. Both TPUs handed off.
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearKroneckerWO4'
     loom_wo_type = 'kronecker_dynamic'
     loom_wo_modes = 4
@@ -24051,6 +24053,7 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearKroneckerWO4(LoomFormerMedium
 class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO(LoomFormerMediumRoPEOverwriteSerialFFNMLinear):
     """Dynamic I_n-anchored 16x16 cross-head mix on o^ctx feeding W_o only; m_write keeps unmixed o."""
     # ledger only: codex/loom-kronecker-wo, /home/xd/.codex/worktrees/loom-kronecker-wo/maxtext.
+    # code_commit: 95786cb; UC1a xd-v5p-16-kron4s-1226-maxtext, steps 20-99 mean .688325 step/s.
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO'
     loom_ctx_head_mix = 'wo_only'
     base_mlp_dim = 3209
@@ -24061,6 +24064,7 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO(LoomFormerMedium
 class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixBoth(LoomFormerMediumRoPEOverwriteSerialFFNMLinear):
     """Dynamic I_n-anchored 16x16 cross-head mix on o^ctx feeding both W_o and attention m_write."""
     # ledger only: codex/loom-kronecker-wo, /home/xd/.codex/worktrees/loom-kronecker-wo/maxtext.
+    # code_commit: 95786cb; UC1a xd-v5p-16-kron4d-1226-maxtext, steps 20-99 mean .689363 step/s.
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixBoth'
     loom_ctx_head_mix = 'both'
     base_mlp_dim = 3209

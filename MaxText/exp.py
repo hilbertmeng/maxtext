@@ -24024,6 +24024,7 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearWrite24EmbedWrite24(LoomForme
 class LoomFormerMediumRoPEOverwriteSerialFFNMLinearKroneckerWO4Static(LoomFormerMediumRoPEOverwriteSerialFFNMLinear):
     """Static 4-mode Kronecker W_o control with saved parameters returned to FFN_x."""
     # ledger only: codex/loom-kronecker-wo, /home/xd/.codex/worktrees/loom-kronecker-wo/maxtext.
+    # code_commit: 74d0f4c; UC1a xd-v5p-16-kron4s-1226-maxtext, steps 20-99 mean 0.6993625 step/s.
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearKroneckerWO4Static'
     loom_wo_type = 'kronecker_static'
     loom_wo_modes = 4
@@ -24035,6 +24036,7 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearKroneckerWO4Static(LoomFormer
 class LoomFormerMediumRoPEOverwriteSerialFFNMLinearKroneckerWO4(LoomFormerMediumRoPEOverwriteSerialFFNMLinear):
     """Dynamic 4-mode Kronecker W_o reusing shared xr with saved parameters returned to FFN_x."""
     # ledger only: codex/loom-kronecker-wo, /home/xd/.codex/worktrees/loom-kronecker-wo/maxtext.
+    # code_commit: fab1c87; UC1a xd-v5p-16-kron4d-1226-maxtext, steps 20-99 mean 0.6486625 step/s.
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearKroneckerWO4'
     loom_wo_type = 'kronecker_dynamic'
     loom_wo_modes = 4

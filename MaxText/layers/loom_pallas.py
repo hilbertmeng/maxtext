@@ -1492,6 +1492,8 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
     if lc.loom_mha_head_gate:
       proj_paths += (("W_head_gate",),)
     if getattr(lc, "loom_ctx_head_mix", "none") != "none":
+      if getattr(lc, "loom_ctx_mix_d_r", 0) > 0:
+        proj_paths += (("ctx_head_mix", "W_u1"),)
       if getattr(lc, "loom_ctx_mix_rank", 0) > 0:
         proj_paths += (("ctx_head_mix", "W_rg_bar"),)
       else:
@@ -1693,10 +1695,12 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
         if getattr(lc, "loom_ctx_mix_rank", 0) > 0
         else (raw[("ctx_head_mix", "W_rg")], raw[("ctx_head_mix", "W_rg_bar")])
     )
+    xu_raw = raw[("ctx_head_mix", "W_u1")] if getattr(lc, "loom_ctx_mix_d_r", 0) > 0 else None
   else:
     mix_gates = None
+    xu_raw = None
   o_wo, o_write = resolve_attention_outputs(
-      mha, x, xr, context, o_m, gate_logits=gate_logits, mix_gates=mix_gates
+      mha, x, xr, context, o_m, gate_logits=gate_logits, mix_gates=mix_gates, xu_raw=xu_raw
   )
   if lc.loom_wo_type == "dense":
     dx = mha.W_o(o_wo)

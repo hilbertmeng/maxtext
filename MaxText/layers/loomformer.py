@@ -58,6 +58,7 @@ class LoomConfig:
   loom_ctx_head_mix: str = "none"  # 'none' | 'wo_only' | 'both'
   loom_ctx_key_mode: str = "none"  # 'none' | 'shared' | 'per_head'
   loom_ctx_mix_rank: int = 0  # 0 = full n x n; r > 0 = DC-dw-style n -> r -> n low-rank mix
+  loom_ctx_mix_d_r: int = 0  # 0 = reuse shared xr; d_u > 0 = dedicated GELU bottleneck width
   loom_serial_ffn_m: bool = False
   loom_ffn_m_type: str = "swiglu"
   loom_mha_head_gate: bool = False
@@ -155,6 +156,10 @@ class LoomConfig:
         raise ValueError("loom_ctx_mix_rank > 0 requires loom_ctx_head_mix != 'none'")
       if self.loom_ctx_key_mode != "none":
         raise ValueError("loom_ctx_mix_rank > 0 does not combine with loom_ctx_key_mode != 'none'")
+    if type(self.loom_ctx_mix_d_r) is not int or self.loom_ctx_mix_d_r < 0:
+      raise ValueError(f"loom_ctx_mix_d_r must be a nonnegative int, got {self.loom_ctx_mix_d_r!r}")
+    if self.loom_ctx_mix_d_r > 0 and self.loom_ctx_head_mix == "none":
+      raise ValueError("loom_ctx_mix_d_r > 0 requires loom_ctx_head_mix != 'none'")
     if self.loom_ctx_head_mix != "none":
       if self.loom_backbone != "llama":
         raise ValueError("loom_ctx_head_mix requires the Llama LoomFormer backbone")
@@ -315,7 +320,7 @@ def mix_attention_outputs(mha, x: Array, context: Array, local_o: Array, *, gate
 
 
 def resolve_attention_outputs(
-    mha, x: Array, xr: Array, context: Array, local_o: Array, *, gate_logits=None, mix_gates=None
+    mha, x: Array, xr: Array, context: Array, local_o: Array, *, gate_logits=None, mix_gates=None, xu_raw=None
 ) -> tuple[Array, Array]:
   """Return `(o_for_wo, o_for_m_write)` under scalar head gating or `n -> n` `context` head mixing."""
   mode = getattr(mha.loom_cfg, "loom_ctx_head_mix", "none")
@@ -323,7 +328,7 @@ def resolve_attention_outputs(
     o = mix_attention_outputs(mha, x, context, local_o, gate_logits=gate_logits)
     o = nn.with_logical_constraint(o, ("activation_batch", "activation_length", "activation_heads", "activation_kv"))
     return o, o
-  mixed_ctx = mha.ctx_head_mix(context, x, xr, gate_logits=mix_gates)
+  mixed_ctx = mha.ctx_head_mix(context, x, xr, gate_logits=mix_gates, xu_raw=xu_raw)
   o_wo = nn.with_logical_constraint(
       local_o + mixed_ctx, ("activation_batch", "activation_length", "activation_heads", "activation_kv")
   )
@@ -633,13 +638,16 @@ class ContextHeadMix(nn.Module):
 
   def setup(self):
     cfg, lc = self.config, self.loom_cfg
-    n, d, d_r = cfg.num_query_heads, cfg.head_dim, lc.loom_d_r
+    n, d = cfg.num_query_heads, cfg.head_dim
+    d_u = lc.loom_ctx_mix_d_r or lc.loom_d_r
     r_mix = lc.loom_ctx_mix_rank
     loom_init = nn.initializers.normal(lc.loom_init_std)
     zeros_init = nn.initializers.zeros
     read_open = float(lc.loom_read_gate_init)
     stat_bias = math.log(lc.loom_static_read_gate_init / (1.1 - lc.loom_static_read_gate_init))
 
+    if lc.loom_ctx_mix_d_r > 0:
+      self.W_u1 = dense_proj(d_u, loom_init, ("embed", None), cfg, quant=self.quant, name="W_u1")
     self.W_rg_bar = dense_proj(n, zeros_init, ("embed", "q_heads"), cfg, quant=self.quant, name="W_rg_bar")
     self.b_rg_bar = self.param(
         "b_rg_bar", nn.with_logical_partitioning(nn.initializers.constant(stat_bias), ("q_heads",)),
@@ -647,16 +655,16 @@ class ContextHeadMix(nn.Module):
     )
     if r_mix > 0:
       # DC-dw-style n -> r -> n low-rank dynamic mix matching standalone DC2 step-0 RMS (~0.006)
-      w_std = 0.18 / math.sqrt(r_mix * n * d_r)
+      w_std = 0.18 / math.sqrt(r_mix * n * d_u)
       self.W_dw = dense_proj(
           (2, r_mix, n), nn.initializers.normal(w_std), (self.up_lead_axis, None, None, "q_heads"), cfg,
-          in_features=d_r, use_bias=True, quant=self.quant, name="W_dw",
+          in_features=d_u, use_bias=True, quant=self.quant, name="W_dw",
       )
       return
 
     self.W_u2 = dense_proj(
         (n, n), loom_init, (self.up_lead_axis, "q_heads", None), cfg,
-        in_features=d_r, use_bias=True, quant=self.quant, name="W_u2",
+        in_features=d_u, use_bias=True, quant=self.quant, name="W_u2",
     )
     self.W_rg = dense_proj(n, zeros_init, ("embed", "q_heads"), cfg, quant=self.quant, name="W_rg")
     self.b_rg = self.param(
@@ -683,15 +691,20 @@ class ContextHeadMix(nn.Module):
           (n, d), cfg.weight_dtype,
       )
 
-  def __call__(self, context: Array, x: Array, xr: Array, *, gate_logits=None) -> Array:
+  def __call__(self, context: Array, x: Array, xr: Array, *, gate_logits=None, xu_raw=None) -> Array:
     cfg, lc = self.config, self.loom_cfg
     read_eps = float(lc.loom_read_key_eps)
     key_scale = float(lc.loom_read_key_scale)
     stat_init = float(lc.loom_static_read_gate_init)
     prec = jax.lax.Precision(cfg.matmul_precision)
 
+    if lc.loom_ctx_mix_d_r > 0:
+      h_u = nn.gelu(self.W_u1(x) if xu_raw is None else xu_raw)
+    else:
+      h_u = xr
+
     if lc.loom_ctx_mix_rank > 0:
-      raw_dw = self.W_dw(xr)                                                    # btm,m(2rn)->bt2rn
+      raw_dw = self.W_dw(h_u)                                                   # btm,m(2rn)->bt2rn
       w1_raw, w2 = raw_dw[:, :, 0], raw_dw[:, :, 1]                             # btrn, btrn
       w1 = rms_norm_unit(w1_raw, read_eps).astype(context.dtype)                # btri (n -> r)
       w2 = w2.astype(context.dtype)                                             # btrj (r -> n)
@@ -702,7 +715,7 @@ class ContextHeadMix(nn.Module):
       mixed = jnp.einsum("btrj,btrd->btjd", w2, h_ctx, precision=prec)
       return (context * g_bar.astype(context.dtype) + mixed).astype(context.dtype)
 
-    q_mix = self.W_u2(xr)                                                       # btm,m(ji)->btji
+    q_mix = self.W_u2(h_u)                                                      # btm,m(ji)->btji
     if gate_logits is None:
       dyn_raw, stat_raw = self.W_rg(x), self.W_rg_bar(x)                        # btD,Dj->btj
     else:
@@ -1029,7 +1042,9 @@ class LoomMHA(nn.Module):
       # identity-preserving bias. Adopt Loom's .006 initializer, not Qwen's .02.
       self.W_head_gate = dense_proj(n, loom_init, ("embed", "q_heads"), cfg, name="W_head_gate")
     if lc.loom_ctx_head_mix != "none":
-      self.ctx_head_mix = ContextHeadMix(config=cfg, loom_cfg=lc, up_lead_axis=up_lead, name="ctx_head_mix")
+      ctx_d_u = lc.loom_ctx_mix_d_r or d_r
+      ctx_up_lead = None if replicate_rank_up(lc, n, cfg.num_decoder_layers, self.mesh, ctx_d_u) else "embed"
+      self.ctx_head_mix = ContextHeadMix(config=cfg, loom_cfg=lc, up_lead_axis=ctx_up_lead, name="ctx_head_mix")
 
     if lc.loom_attention != "splash":
       if lc.loom_dc_qk_norm:

@@ -24639,6 +24639,9 @@ class LoomFormerMediumSerialLinearWriteVNormE9cFull(LoomFormerMediumSerialLinear
 class LoomFormerMediumSerialLinearWriteVNormE9d(LoomFormerMediumSerialLinearWriteVNormE9cGate):
     """E9cGate X routing with E9M memory writes. Only the value source changes from dX to ln_m(X_out)."""
     model_name = 'LoomFormerMediumSerialLinearWriteVNormE9d'
+    # code_commit: e4504c2
+    # v5p-16 us-central1-a, steps 10-14 averaged 0.5372 steps/s vs E9cGate 0.5404 and E9M 0.5428.
+    # Training health on, internal NN metrics 0, logits health off.
     loom_ffn_serial_value = True
     compare_runs = ['LoomFormerMediumSerialLinearWriteVNormE9cGate', 'LoomFormerMediumSerialLinearWriteVNormE9M',
                     'LoomFormerMediumSerialLinearWriteVNormE9c', 'LoomFormerMediumSerialLinearWriteVNormE9NoLocal',

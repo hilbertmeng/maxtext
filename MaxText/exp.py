@@ -24636,6 +24636,15 @@ class LoomFormerMediumSerialLinearWriteVNormE9cFull(LoomFormerMediumSerialLinear
                     'LoomFormerMediumSerialLinearWriteVNormE9NoLocal', 'LoomFormerMediumSerialLinearWriteVNormE7']
 
 
+class LoomFormerMediumSerialLinearWriteVNormE9d(LoomFormerMediumSerialLinearWriteVNormE9cGate):
+    """E9cGate X routing with E9M memory writes. Only the value source changes from dX to ln_m(X_out)."""
+    model_name = 'LoomFormerMediumSerialLinearWriteVNormE9d'
+    loom_ffn_serial_value = True
+    compare_runs = ['LoomFormerMediumSerialLinearWriteVNormE9cGate', 'LoomFormerMediumSerialLinearWriteVNormE9M',
+                    'LoomFormerMediumSerialLinearWriteVNormE9c', 'LoomFormerMediumSerialLinearWriteVNormE9NoLocal',
+                    'LoomFormerMediumSerialLinearWriteVNormE7', 'LoomFormerMediumSerialLinearWriteVNormE9']
+
+
 class LoomFormerMediumSerialLinearWriteVNormE9Selected(LoomFormerMediumSerialLinearWriteVNormE9M):
     """Keep C for X routing. Use normalized X_out for the FFN memory key, gate and value."""
     model_name = 'LoomFormerMediumSerialLinearWriteVNormE9Selected'

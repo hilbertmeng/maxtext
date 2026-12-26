@@ -769,6 +769,13 @@ class LoomLoopTest(unittest.TestCase):
       with self.subTest(arm=arm):
         self.check_control_fsdp(arm)
 
+  def test_e9d_fused(self):
+    self.check_fused_adapter(["exp_name=LoomFormerMediumSerialLinearWriteVNormE9d", *SMALL_UNSHARED_MUDD[1:],
+                              "loom_x_control_heads=2"], "full", None)
+
+  def test_e9d_fsdp(self):
+    self.check_control_fsdp("E9d")
+
   def test_e9_selected(self):
     name = "LoomFormerMediumSerialLinearWriteVNormE9"
     def config(suffix):
@@ -914,12 +921,12 @@ class LoomLoopTest(unittest.TestCase):
       for name in ("W_q", "W_k"):
         array = params["decoder"]["layers"]["loom_mha"][name]["kernel"]
         self.assertEqual(array.addressable_shards[0].data.shape, (300, 17, 2, 18))
-    selected = {"E9c": 432327444, "E9cRank": 432327156, "E9cGate": 432327156, "E9cFull": 432325644}
+    selected = {"E9c": 432327444, "E9cRank": 432327156, "E9cGate": 432327156, "E9cFull": 432325644, "E9d": 432327156}
     if suffix in selected:
       self.assertEqual(sum(p.size for p in jax.tree.leaves(params)), selected[suffix])
       self.assertEqual((cfg.steps, cfg.learning_rate_schedule_steps), (3000, 13500))
       self.assertTrue(cfg.loom_ffn_serial_keys)
-      self.assertFalse(cfg.loom_ffn_serial_value)
+      self.assertEqual(cfg.loom_ffn_serial_value, suffix == "E9d")
       for group in ("layers", "last_layer"):
         layer = params["decoder"][group]
         self.assertIn("mix", layer["x_global_attn"])

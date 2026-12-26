@@ -24078,6 +24078,7 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixBoth(LoomFormerMedi
 class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOKeyShared(LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO):
     """Bilinear xr query x MNorm(o^ctx) shared-W_ok key + per-head o^ctx gate self-inspection (W_o only)."""
     # ledger only: codex/loom-kronecker-wo, /home/xd/.codex/worktrees/loom-kronecker-wo/maxtext.
+    # code_commit: 5bd63e2; UC1a xd-v5p-16-ctxkeys-1226-maxtext, steps 20-99 mean .646675 step/s.
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOKeyShared'
     loom_ctx_key_mode = 'shared'
     base_mlp_dim = 3208
@@ -24091,6 +24092,7 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOKeyShared(LoomFor
 class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOKeyPerHead(LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO):
     """Bilinear xr query x MNorm(o^ctx) per-head-W_ok key + per-head o^ctx gate self-inspection (W_o only)."""
     # ledger only: codex/loom-kronecker-wo, /home/xd/.codex/worktrees/loom-kronecker-wo/maxtext.
+    # code_commit: 5bd63e2; UC1a xd-v5p-16-ctxkeyd-1226-maxtext, steps 20-99 mean .63955 step/s.
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOKeyPerHead'
     loom_ctx_key_mode = 'per_head'
     base_mlp_dim = 3203

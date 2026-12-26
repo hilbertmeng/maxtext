@@ -47,3 +47,10 @@ before adding local O for the dense output projection. Only Both sends the
 mixed version to the attention memory writer. Both have 432,133,060 parameters.
 Priors vs the dense linear parent: -.002 and -.0035 respectively, .69 steps/s.
 Same TruePile data and s13500 schedule. Group loom-ctxmix-1226.
+
+The WO key variants use commit 5bd63e2 on the same branch/worktree,
+xd-v5p-16-ctxkeys-1226-maxtext (Shared) and xd-v5p-16-ctxkeyd-1226-maxtext
+(PerHead), in loom-ctxmix-1226. Both add context-key matching and head-specific
+gate inputs to WO. The within-pair comparison changes key sharing and the
+compensating FFN widths. Predicted gap vs WO: -.001 Shared, -.002 PerHead,
+at .67 and .66 steps/s. Both use the supplied AOT and matched 13,500-step plan.

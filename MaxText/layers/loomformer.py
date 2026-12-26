@@ -56,6 +56,7 @@ class LoomConfig:
   loom_wo_type: str = "dense"  # 'dense' | 'kronecker_static' | 'kronecker_dynamic'
   loom_wo_modes: int = 4
   loom_ctx_head_mix: str = "none"  # 'none' | 'wo_only' | 'both'
+  loom_ctx_key_mode: str = "none"  # 'none' | 'shared' | 'per_head'
   loom_serial_ffn_m: bool = False
   loom_ffn_m_type: str = "swiglu"
   loom_mha_head_gate: bool = False
@@ -142,6 +143,10 @@ class LoomConfig:
       raise ValueError("Kronecker W_o requires the Llama LoomFormer backbone")
     if self.loom_ctx_head_mix not in ("none", "wo_only", "both"):
       raise ValueError(f"Unknown loom_ctx_head_mix: {self.loom_ctx_head_mix!r}")
+    if self.loom_ctx_key_mode not in ("none", "shared", "per_head"):
+      raise ValueError(f"Unknown loom_ctx_key_mode: {self.loom_ctx_key_mode!r}")
+    if self.loom_ctx_key_mode != "none" and self.loom_ctx_head_mix == "none":
+      raise ValueError("loom_ctx_key_mode requires loom_ctx_head_mix != 'none'")
     if self.loom_ctx_head_mix != "none":
       if self.loom_backbone != "llama":
         raise ValueError("loom_ctx_head_mix requires the Llama LoomFormer backbone")
@@ -620,7 +625,7 @@ class ContextHeadMix(nn.Module):
 
   def setup(self):
     cfg, lc = self.config, self.loom_cfg
-    n, d_r = cfg.num_query_heads, lc.loom_d_r
+    n, d, d_r = cfg.num_query_heads, cfg.head_dim, lc.loom_d_r
     loom_init = nn.initializers.normal(lc.loom_init_std)
     zeros_init = nn.initializers.zeros
     read_open = float(lc.loom_read_gate_init)
@@ -640,6 +645,25 @@ class ContextHeadMix(nn.Module):
         "b_rg_bar", nn.with_logical_partitioning(nn.initializers.constant(stat_bias), ("q_heads",)),
         (n,), cfg.weight_dtype,
     )
+    if lc.loom_ctx_key_mode == "shared":
+      self.W_ok = self.param(
+          "W_ok", nn.with_logical_partitioning(zeros_init, ("kv", None)),
+          (d, n), cfg.weight_dtype,
+      )
+    elif lc.loom_ctx_key_mode == "per_head":
+      self.W_ok = self.param(
+          "W_ok", nn.with_logical_partitioning(zeros_init, ("q_heads", "kv", None)),
+          (n, d, n), cfg.weight_dtype,
+      )
+    if lc.loom_ctx_key_mode != "none":
+      self.W_cg = self.param(
+          "W_cg", nn.with_logical_partitioning(zeros_init, ("q_heads", "kv")),
+          (n, d), cfg.weight_dtype,
+      )
+      self.W_cg_bar = self.param(
+          "W_cg_bar", nn.with_logical_partitioning(zeros_init, ("q_heads", "kv")),
+          (n, d), cfg.weight_dtype,
+      )
 
   def __call__(self, context: Array, x: Array, xr: Array, *, gate_logits=None) -> Array:
     cfg, lc = self.config, self.loom_cfg
@@ -648,11 +672,24 @@ class ContextHeadMix(nn.Module):
     stat_init = float(lc.loom_static_read_gate_init)
     prec = jax.lax.Precision(cfg.matmul_precision)
 
-    u_raw = self.W_u2(xr)                                                       # btm,m(ji)->btji
+    q_mix = self.W_u2(xr)                                                       # btm,m(ji)->btji
     if gate_logits is None:
       dyn_raw, stat_raw = self.W_rg(x), self.W_rg_bar(x)                        # btD,Dj->btj
     else:
       dyn_raw, stat_raw = gate_logits
+    if lc.loom_ctx_key_mode == "none":
+      u_raw = q_mix
+    else:
+      o_hat = m_norm(context, read_eps)                                         # btid (whole-(n,d) RMSNorm)
+      w_ok = jnp.asarray(self.W_ok, o_hat.dtype)
+      if lc.loom_ctx_key_mode == "shared":
+        k_ctx = jnp.einsum("btid,dr->btir", o_hat, w_ok, precision=prec)
+      else:
+        k_ctx = jnp.einsum("btid,idr->btir", o_hat, w_ok, precision=prec)
+      u_raw = q_mix + jnp.einsum("btjr,btir->btji", q_mix, k_ctx, precision=prec)
+      dyn_raw = dyn_raw + jnp.einsum("btjd,jd->btj", o_hat, jnp.asarray(self.W_cg, o_hat.dtype), precision=prec)
+      stat_raw = stat_raw + jnp.einsum("btjd,jd->btj", o_hat, jnp.asarray(self.W_cg_bar, o_hat.dtype), precision=prec)
+
     dyn_logits = dyn_raw + jnp.asarray(self.b_rg, cfg.dtype)
     stat_logits = stat_raw + jnp.asarray(self.b_rg_bar, cfg.dtype)
     g = jax.nn.sigmoid(dyn_logits)[..., None]                                   # btj1

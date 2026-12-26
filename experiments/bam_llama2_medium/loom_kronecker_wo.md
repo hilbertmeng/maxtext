@@ -54,3 +54,9 @@ xd-v5p-16-ctxkeys-1226-maxtext (Shared) and xd-v5p-16-ctxkeyd-1226-maxtext
 gate inputs to WO. The within-pair comparison changes key sharing and the
 compensating FFN widths. Predicted gap vs WO: -.001 Shared, -.002 PerHead,
 at .67 and .66 steps/s. Both use the supplied AOT and matched 13,500-step plan.
+
+The WO rank-two follow-up uses 329e3bd, the same branch/worktree and group,
+xd-v5p-16-ctxrank2-1226-maxtext. Its two xr-dependent factors replace both
+the dense dynamic term and its independent sigmoid gate. The diagonal gate
+remains. Widths 3228/3896 give 432,133,780 parameters. Pre-run expectation
+was -.004 vs dense linear serial H, +.002 vs WO and .70 steps/s.

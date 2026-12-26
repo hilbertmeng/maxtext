@@ -1,0 +1,214 @@
+"""Static and dynamic Kronecker W_o: algebraic equivalence, Medium budgets, wd_mults, and fused gradients."""
+import dataclasses
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+import jax
+import jax.numpy as jnp
+import numpy as np
+from flax.linen import partitioning as nn_partitioning
+
+sys.path.insert(0, "MaxText")
+sys.path.insert(0, "MaxText/tests")
+import max_utils
+import train
+from layers import loomformer as lf
+from layers import loom_pallas as lp
+from loomformer_merge_test import _init_cfg, _make_model_and_mesh
+
+
+class LoomKroneckerWOTest(unittest.TestCase):
+  def test_config_defaults_and_validation(self):
+    lc = lf.LoomConfig()
+    self.assertEqual(lc.loom_wo_type, "dense")
+    self.assertEqual(lc.loom_wo_modes, 4)
+    lc.validate(16, 75, 1200)
+
+    for wo_type in ("kronecker_static", "kronecker_dynamic"):
+      dataclasses.replace(lc, loom_wo_type=wo_type, loom_wo_modes=4).validate(16, 75, 1200)
+
+    with self.assertRaisesRegex(ValueError, "Unknown loom_wo_type"):
+      dataclasses.replace(lc, loom_wo_type="invalid").validate(16, 75, 1200)
+    with self.assertRaisesRegex(ValueError, "loom_wo_modes must be a positive int"):
+      dataclasses.replace(lc, loom_wo_type="kronecker_dynamic", loom_wo_modes=0).validate(16, 75, 1200)
+    with self.assertRaisesRegex(ValueError, "loom_wo_modes must be a positive int"):
+      dataclasses.replace(lc, loom_wo_type="kronecker_static", loom_wo_modes=True).validate(16, 75, 1200)
+    with self.assertRaisesRegex(ValueError, "Llama LoomFormer backbone"):
+      dataclasses.replace(lc, loom_backbone="pythia", loom_wo_type="kronecker_dynamic").validate(16, 75, 1200)
+
+  def test_explicit_kronecker_product_equivalence_and_step0_variance(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      (Path(tmp) / "loom_merge_test").mkdir()
+      cfg = _init_cfg(tmp, [
+          "exp_name=LoomFormerMediumRoPEOverwriteSerialFFNMLinearKroneckerWO4",
+          "base_emb_dim=64", "base_num_query_heads=4", "base_num_kv_heads=4", "head_dim=16",
+          "base_mlp_dim=128", "base_num_decoder_layers=2", "vocab_size=64",
+          "loom_d_k=8", "loom_d_r=32", "loom_rope_dim=4", "loom_last_ffn_x_dim=128",
+          "max_target_length=128", "per_device_batch_size=1", "dtype=float32", "weight_dtype=float32",
+          "matmul_precision=highest", "loom_pallas=False", "loom_splash=False",
+      ])
+      _, mesh = _make_model_and_mesh(cfg)
+      o = jax.random.normal(jax.random.PRNGKey(1), (2, 5, 4, 16), jnp.float32)
+      x = jax.random.normal(jax.random.PRNGKey(2), (2, 5, 64), jnp.float32)
+      xr = jax.random.normal(jax.random.PRNGKey(3), (2, 5, 32), jnp.float32)
+
+      for wo_type in ("kronecker_static", "kronecker_dynamic"):
+        lc = dataclasses.replace(lf.LoomConfig.from_config(cfg), loom_wo_type=wo_type, loom_wo_modes=4)
+        mod = lf.KroneckerOutProj(config=cfg, loom_cfg=lc, up_lead_axis=None)
+        with mesh, nn_partitioning.axis_rules(cfg.logical_axis_rules):
+          variables = mod.init(jax.random.PRNGKey(11), o, x, xr)
+        params = max_utils.unbox_logicallypartioned(variables["params"])
+        if wo_type == "kronecker_dynamic":
+          params["W_rg"]["kernel"] = jax.random.normal(jax.random.PRNGKey(12), params["W_rg"]["kernel"].shape) * 0.2
+          params["W_rg_bar"]["kernel"] = jax.random.normal(jax.random.PRNGKey(13), params["W_rg_bar"]["kernel"].shape) * 0.2
+        actual = mod.apply({"params": params}, o, x, xr)
+
+        # Materialize dense [B, T, n*d, n*d] Kronecker sum W^O(b,t) = sum_k U_k(b,t)^T \otimes V_k
+        u_bar = params["U_bar"]  # [j, k, i]
+        v = params["V"]          # [k, a, c]
+        if wo_type == "kronecker_static":
+          w_dense = jnp.einsum("jki,kac->iajc", u_bar, v).reshape(64, 64)
+          expected = o.reshape(2, 5, 64) @ w_dense
+        else:
+          u_raw = jnp.einsum("btm,mjki->btjki", xr, params["W_u2"]["kernel"]) + params["W_u2"]["bias"]
+          g = jax.nn.sigmoid(jnp.einsum("btd,djk->btjk", x, params["W_rg"]["kernel"]) + params["b_rg"])[..., None]
+          g_bar = ((1.1 / lc.loom_static_read_gate_init) * jax.nn.sigmoid(
+              jnp.einsum("btd,djk->btjk", x, params["W_rg_bar"]["kernel"]) + params["b_rg_bar"]))[..., None]
+          u = lc.loom_read_key_scale * g * lf.rms_norm_unit(u_raw, lc.loom_read_key_eps) + u_bar * g_bar
+          w_dense = jnp.einsum("btjki,kac->btiajc", u, v).reshape(2, 5, 64, 64)
+          expected = jnp.einsum("btp,btpq->btq", o.reshape(2, 5, 64), w_dense)
+        np.testing.assert_allclose(actual, expected, rtol=1e-5, atol=1e-6)
+
+      # Step-0 variance parity against dense W_o ~ N(0, sigma_0^2) across many draws
+      o_big = jax.random.normal(jax.random.PRNGKey(20), (4, 32, 4, 16), jnp.float32)
+      x_big = jax.random.normal(jax.random.PRNGKey(21), (4, 32, 64), jnp.float32)
+      xr_big = jax.nn.gelu(jax.random.normal(jax.random.PRNGKey(22), (4, 32, 32), jnp.float32) * 0.05)
+      dense_vars, stat_vars, dyn_vars = [], [], []
+      with mesh, nn_partitioning.axis_rules(cfg.logical_axis_rules):
+        for seed in range(32):
+          k = jax.random.PRNGKey(100 + seed)
+          w_ref = jax.random.normal(k, (64, 64), jnp.float32) * cfg.loom_init_std
+          dense_vars.append(float(jnp.mean(jnp.square(o_big.reshape(4, 32, 64) @ w_ref))))
+          for wo_type, bucket in (("kronecker_static", stat_vars), ("kronecker_dynamic", dyn_vars)):
+            lc = dataclasses.replace(lf.LoomConfig.from_config(cfg), loom_wo_type=wo_type, loom_wo_modes=4)
+            m = lf.KroneckerOutProj(config=cfg, loom_cfg=lc, up_lead_axis=None)
+            v_init = m.init(k, o_big, x_big, xr_big)
+            bucket.append(float(jnp.mean(jnp.square(m.apply(v_init, o_big, x_big, xr_big)))))
+      self.assertAlmostEqual(np.mean(stat_vars) / np.mean(dense_vars), 1.0, delta=0.15)
+      self.assertAlmostEqual(np.mean(dyn_vars) / np.mean(dense_vars), 1.0, delta=0.15)
+
+  def test_formal_medium_parameter_budgets_and_wd_mults(self):
+    expected = {
+        "LoomFormerMediumRoPEOverwriteSerialFFNMLinear": (432132628, "dense", 3238, 3904),
+        "LoomFormerMediumRoPEOverwriteSerialFFNMLinearKroneckerWO4Static": (432131260, "kronecker_static", 3631, 4305),
+        "LoomFormerMediumRoPEOverwriteSerialFFNMLinearKroneckerWO4": (432132988, "kronecker_dynamic", 3516, 4176),
+    }
+    zero_wd_suffixes = {
+        "scale", "bias", "w1_bias", "w2_bias",
+        "b_rg", "b_rg_bar", "b_wg", "b_sg",
+        "c_qk", "c_vo", "q_norm_scale", "k_norm_scale",
+    }
+    with tempfile.TemporaryDirectory() as tmp:
+      (Path(tmp) / "loom_merge_test").mkdir()
+      for exp, (target_params, wo_type, mlp_body, mlp_last) in expected.items():
+        with self.subTest(exp=exp):
+          cfg = _init_cfg(tmp, [f"exp_name={exp}", "per_device_batch_size=1", "max_target_length=128"])
+          self.assertEqual(cfg.loom_wo_type, wo_type)
+          self.assertEqual(cfg.loom_wo_modes, 4)
+          self.assertEqual(cfg.mlp_dim, mlp_body)
+          self.assertEqual(cfg.loom_last_ffn_x_dim, mlp_last)
+          self.assertTrue(cfg.loom_serial_ffn_m and cfg.rope_overwrite and cfg.loom_pallas and cfg.loom_splash)
+          self.assertEqual(cfg.loom_ffn_m_type, "linear")
+
+          model, mesh = _make_model_and_mesh(cfg)
+          tok = jnp.ones((1, 128), jnp.int32)
+          with mesh, nn_partitioning.axis_rules(cfg.logical_axis_rules):
+            shapes = jax.eval_shape(
+                lambda key: model.init({"params": key}, tok, jnp.arange(128)[None], tok,
+                                       jnp.ones_like(tok, dtype=jnp.float32), tok, enable_dropout=False),
+                jax.random.PRNGKey(0),
+            )
+          params = max_utils.unbox_logicallypartioned(shapes["params"])
+          total = sum(int(np.prod(x.shape)) for x in jax.tree.leaves(params))
+          self.assertEqual(total, target_params)
+
+          wd_tree = train.get_wd_tree(cfg, params)
+          for path, wd_val in jax.tree_util.tree_leaves_with_path(wd_tree):
+            leaf = path[-1].key
+            if leaf in zero_wd_suffixes:
+              self.assertEqual(wd_val, 0.0, f"{exp} {path}")
+            else:
+              self.assertAlmostEqual(wd_val, cfg.adam_weight_decay, places=6, msg=f"{exp} {path}")
+
+  def test_native_and_fused_full_model_gradients(self):
+    original_read, original_write = lp.read, lp.write
+    def read(*args, **kwargs):
+      self.assertEqual(kwargs["qk_cols"], 24)
+      return original_read(*args, **kwargs, interpret=True)
+    def write(*args, **kwargs):
+      return original_write(*args, **kwargs, interpret=True)
+
+    with tempfile.TemporaryDirectory() as tmp:
+      (Path(tmp) / "loom_merge_test").mkdir()
+      for exp in (
+          "LoomFormerMediumRoPEOverwriteSerialFFNMLinearKroneckerWO4Static",
+          "LoomFormerMediumRoPEOverwriteSerialFFNMLinearKroneckerWO4",
+      ):
+        with self.subTest(exp=exp):
+          common = [
+              f"exp_name={exp}", "base_emb_dim=128",
+              "base_num_query_heads=4", "base_num_kv_heads=4", "head_dim=32",
+              "base_mlp_dim=160", "base_num_decoder_layers=2", "vocab_size=64",
+              "loom_d_k=8", "loom_d_r=64", "loom_rope_dim=8",
+              "loom_last_ffn_x_dim=192", "max_target_length=128", "per_device_batch_size=1",
+              "dtype=float32", "weight_dtype=float32", "remat_policy=none", "loom_splash=False",
+              "matmul_precision=highest", "logits_fp32_output_bf16_backward=False",
+          ]
+          cfg_ref = _init_cfg(tmp, common + ["loom_pallas=False"])
+          cfg_opt = _init_cfg(tmp, common + ["loom_pallas=True"])
+          ref_model, mesh = _make_model_and_mesh(cfg_ref)
+          opt_model, _ = _make_model_and_mesh(cfg_opt)
+          tok = jax.random.randint(jax.random.PRNGKey(7), (1, 128), 1, 64)
+          seg = jnp.repeat(jnp.array([[1, 2]]), 64, axis=1)
+          pos = jnp.tile(jnp.arange(64), 2)[None]
+          target = jnp.roll(tok, -1, axis=1)
+          mask = jnp.ones_like(tok, dtype=jnp.float32)
+
+          with mesh, nn_partitioning.axis_rules(cfg_ref.logical_axis_rules):
+            variables = ref_model.init({"params": jax.random.PRNGKey(0)}, tok, pos, target, mask, seg, enable_dropout=False)
+            # Perturb zero-initialized W_rg / W_rg_bar so fused x-projections are non-trivially tested
+            flat, treedef = jax.tree_util.tree_flatten_with_path(variables["params"])
+            perturbed = []
+            for idx, (path, val) in enumerate(flat):
+              raw_v = max_utils.unbox_logicallypartioned(val)
+              key_str = jax.tree_util.keystr(path)
+              if "W_rg" in key_str and "kernel" in key_str:
+                new_v = jax.random.normal(jax.random.PRNGKey(500 + idx), raw_v.shape, raw_v.dtype) * 0.05
+                val = val.replace(value=new_v) if hasattr(val, "replace") else new_v
+              perturbed.append(val)
+            params = jax.tree_util.tree_unflatten(treedef, perturbed)
+
+            def loss_fn(m, p):
+              xent, _, _ = m.apply({"params": p}, tok, pos, target, mask, seg, enable_dropout=False)
+              return jnp.mean(xent)
+
+            ref_loss, ref_grads = jax.jit(jax.value_and_grad(lambda p: loss_fn(ref_model, p)))(params)
+            with mock.patch.object(lf, "is_tpu_target", return_value=True), \
+                 mock.patch.object(lp, "read", side_effect=read), \
+                 mock.patch.object(lp, "write", side_effect=write):
+              opt_loss, opt_grads = jax.jit(jax.value_and_grad(lambda p: loss_fn(opt_model, p)))(params)
+
+            self.assertTrue(bool(jnp.isfinite(opt_loss)))
+            np.testing.assert_allclose(opt_loss, ref_loss, rtol=1e-5, atol=1e-6)
+            ref_grads = max_utils.unbox_logicallypartioned(ref_grads)
+            opt_grads = max_utils.unbox_logicallypartioned(opt_grads)
+            for (path, g_ref), g_opt in zip(jax.tree.leaves_with_path(ref_grads), jax.tree.leaves(opt_grads)):
+              self.assertTrue(bool(jnp.all(jnp.isfinite(g_opt))), jax.tree_util.keystr(path))
+              np.testing.assert_allclose(g_opt, g_ref, rtol=5e-4, atol=2e-7, err_msg=jax.tree_util.keystr(path))
+
+
+if __name__ == "__main__":
+  unittest.main()

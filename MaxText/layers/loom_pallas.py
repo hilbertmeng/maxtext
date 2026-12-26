@@ -1491,6 +1491,8 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
       )
     if lc.loom_mha_head_gate:
       proj_paths += (("W_head_gate",),)
+    if lc.loom_wo_type == "kronecker_dynamic":
+      proj_paths += (("W_o", "W_rg"), ("W_o", "W_rg_bar"))
     raw = _fused_x_projections(x, params, proj_paths, cfg.dtype, cfg.matmul_precision)
     qr, kr = raw[("W_q",)], raw[("W_k",)]
     xr = nn.gelu(raw[("W_r1",)])
@@ -1682,7 +1684,11 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
   gate_logits = raw[("W_head_gate",)] if fused and lc.loom_mha_head_gate else None
   o = mix_attention_outputs(mha, x, context, o_m, gate_logits=gate_logits)
   o = nn.with_logical_constraint(o, ("activation_batch", "activation_length", "activation_heads", "activation_kv"))
-  dx = mha.W_o(o)
+  if lc.loom_wo_type == "dense":
+    dx = mha.W_o(o)
+  else:
+    wo_gates = (raw[("W_o", "W_rg")], raw[("W_o", "W_rg_bar")]) if fused and lc.loom_wo_type == "kronecker_dynamic" else None
+    dx = mha.W_o(o, x, xr, gate_logits=wo_gates)
 
   if not mha.write_M:
     return dx, M_pass, None

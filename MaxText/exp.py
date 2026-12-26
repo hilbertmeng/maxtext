@@ -24113,6 +24113,7 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWORank2(LoomFormerM
     """DC-dw-style rank-2 (16->2->16) dynamic cross-head mix on o^ctx from xr feeding W_o only."""
     # ledger only: codex/loom-kronecker-wo, /home/xd/.codex/worktrees/loom-kronecker-wo/maxtext.
     # code_commit: 329e3bd; UC1a xd-v5p-16-ctxrank2-1226-maxtext, steps 20-99 mean .6883875 step/s.
+    # Completed 13,500/P1. Early WO deficit narrowed to +.004735 / .97429x, no speed gain. vs linear -.002237 / 1.01265x.
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWORank2'
     loom_ctx_mix_rank = 2
     base_mlp_dim = 3228

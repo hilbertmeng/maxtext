@@ -1,0 +1,34 @@
+# Medium static and dynamic Kronecker output projections
+
+Parent LoomFormerMediumRoPEOverwriteSerialFFNMLinear (3f4085c), dense W_o,
+432,132,628 parameters. Both experiments use four modes at fixed total
+budget. Each mode has a shared within-head matrix. The dynamic arm reuses
+xr to adapt the cross-head factor at each token and learns two gates.
+No changes to serial linear FFN_m, overwrite, 16/16 heads, or M shape.
+The dynamic-minus-static contrast includes returning different amounts of
+capacity to FFN_x. It measures the net benefit at matched model size.
+
+| RUN | v5p-16 ID | FFN_x / last | Params vs parent | Predicted gap | Predicted steps/s |
+|---|---|---|---:|---:|---:|
+| LoomFormerMediumRoPEOverwriteSerialFFNMLinearKroneckerWO4Static | xd-v5p-16-kron4s-1226-maxtext | 3631/4305 | −1368 | +.006 | .72 |
+| LoomFormerMediumRoPEOverwriteSerialFFNMLinearKroneckerWO4 | xd-v5p-16-kron4d-1226-maxtext | 3516/4176 | +360 | +.002 | .67 |
+
+Static uses 74d0f4c and dynamic uses fab1c87 on codex/loom-kronecker-wo, /home/xd/.codex/worktrees/loom-kronecker-wo/maxtext.
+The branch is one implementation commit on main 2b2cc549. No pending runtime
+infrastructure fixes. CPU algebra, initial variance, parameter tree, optimizer
+decay and fused model gradients passed along with summary writer regressions.
+AOT logs and comparison artifacts in /data0/xd/bam_diagnostics/loom-kron-1226.
+Group loom-kron-1226, TruePile 4096, 13,500 steps, UE5a primary and UC1a
+backup. Matched MHA reference BamMHAMediumPropC256TruePile.
+
+Dynamic initially failed the pre-step sharding check. W_o/W_u2/kernel
+follows rank-up replication on v5p-16. Accounting for this leaf removed
+7.64 percentage points of the measured 8.53% overhead from the guard.
+The same TPU launched fab1c87 with unchanged model math, sharding and 2%
+threshold. The four-device guard regression passed.
+
+On the parent step 13500 checkpoint, reshape each layer into 256 rows
+of vectorized 75-by-75 blocks. Truncated SVD at rank four retains 3.75%
+of squared Frobenius norm on average (random 2.24%). This measures best
+static weight approximation, not output error or trainability. The local
+spectrum.py reads only the two W_o kernel arrays. See wo_spectrum.json.

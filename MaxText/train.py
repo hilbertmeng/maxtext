@@ -1051,7 +1051,17 @@ def rank_up_replication_filter(config):
   names = RANK_UP_KERNELS
   if config.decoder_block in ("loom", "loom_pythia"):
     names += ("W_r2", "W_w2")
-  return lambda path: len(path) > 1 and getattr(path[-2], "key", None) in names
+  dynamic_wo = (config.decoder_block == "loom" and
+                getattr(config, "loom_wo_type", "dense") == "kronecker_dynamic" and
+                str(getattr(config, "loom_replicate_rank_up", "auto")).lower() != "false")
+
+  def exempt(path):
+    if len(path) > 1 and getattr(path[-2], "key", None) in names:
+      return True
+    # KroneckerOutProj uses the same rank-input sharding as W_r2.
+    return dynamic_wo and tuple(getattr(k, "key", None) for k in path[-3:]) == ("W_o", "W_u2", "kernel")
+
+  return exempt
 
 
 def setup_train_loop(config):

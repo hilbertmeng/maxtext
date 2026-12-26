@@ -344,8 +344,7 @@ def assert_params_sufficiently_sharded(params, mesh, tolerance, replicated_by_de
   unsharded_param_perc = total_num_params_per_chip / perfectly_sharded_params_per_chip - 1
   print(f'total_num_params: {total_num_params} total_num_params_per_chip: {total_num_params_per_chip} perfectly_sharded_params_per_chip: {perfectly_sharded_params_per_chip}')
   assert unsharded_param_perc < tolerance, (
-      f"Number of unsharded parameters exceeds tolerance {tolerance * 100}% "
-      f"of total parameters with a value of {unsharded_param_perc}%."
+      f"Per-chip parameter overhead {unsharded_param_perc:.4%} exceeds tolerance {tolerance:.2%}."
   )
 
 

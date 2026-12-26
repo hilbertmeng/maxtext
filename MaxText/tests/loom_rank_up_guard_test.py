@@ -9,6 +9,17 @@ import maxtext_utils
 import train
 
 class LoomRankUpGuardTest(unittest.TestCase):
+  def test_wo_exemption_only_for_dynamic_rank_up(self):
+    def allowed(kind, name="W_u2", mode="auto", leaf="kernel"):
+      cfg = SimpleNamespace(decoder_block="loom", loom_wo_type=kind, loom_replicate_rank_up=mode)
+      path = tuple(jax.tree_util.DictKey(x) for x in ("layers", "W_o", name, leaf))
+      return train.rank_up_replication_filter(cfg)(path)
+    self.assertTrue(allowed("kronecker_dynamic"))
+    self.assertFalse(allowed("kronecker_dynamic", mode="false"))
+    self.assertFalse(allowed("kronecker_dynamic", name="V"))
+    self.assertFalse(allowed("kronecker_dynamic", leaf="bias"))
+    self.assertFalse(allowed("kronecker_static"))
+
   def test_replication_exemption_is_architecture_and_parameter_scoped(self):
     if jax.device_count() != 4:
       self.skipTest('Run with --xla_force_host_platform_device_count=4')

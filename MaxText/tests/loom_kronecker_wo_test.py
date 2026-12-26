@@ -38,6 +38,63 @@ class LoomKroneckerWOTest(unittest.TestCase):
       dataclasses.replace(lc, loom_wo_type="kronecker_static", loom_wo_modes=True).validate(16, 75, 1200)
     with self.assertRaisesRegex(ValueError, "Llama LoomFormer backbone"):
       dataclasses.replace(lc, loom_backbone="pythia", loom_wo_type="kronecker_dynamic").validate(16, 75, 1200)
+    self.assertEqual(lc.loom_ctx_head_mix, "none")
+    for mix_mode in ("wo_only", "both"):
+      dataclasses.replace(lc, loom_ctx_head_mix=mix_mode).validate(16, 75, 1200)
+    with self.assertRaisesRegex(ValueError, "Unknown loom_ctx_head_mix"):
+      dataclasses.replace(lc, loom_ctx_head_mix="bad").validate(16, 75, 1200)
+    with self.assertRaisesRegex(ValueError, "cannot combine with loom_mha_head_gate"):
+      dataclasses.replace(lc, loom_ctx_head_mix="wo_only", loom_mha_head_gate=True).validate(16, 75, 1200)
+    with self.assertRaisesRegex(ValueError, "Llama LoomFormer backbone"):
+      dataclasses.replace(lc, loom_backbone="pythia", loom_ctx_head_mix="both").validate(16, 75, 1200)
+
+  def test_ctx_head_mix_routing_modes_and_algebraic_equivalence(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      (Path(tmp) / "loom_merge_test").mkdir()
+      cfg = _init_cfg(tmp, [
+          "exp_name=LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO",
+          "base_emb_dim=64", "base_num_query_heads=4", "base_num_kv_heads=4", "head_dim=16",
+          "base_mlp_dim=128", "base_num_decoder_layers=2", "vocab_size=64",
+          "loom_d_k=8", "loom_d_r=32", "loom_rope_dim=4", "loom_last_ffn_x_dim=128",
+          "max_target_length=128", "per_device_batch_size=1", "dtype=float32", "weight_dtype=float32",
+          "matmul_precision=highest", "loom_pallas=False", "loom_splash=False",
+      ])
+      _, mesh = _make_model_and_mesh(cfg)
+      ctx = jax.random.normal(jax.random.PRNGKey(1), (2, 5, 4, 16), jnp.float32)
+      local_o = jax.random.normal(jax.random.PRNGKey(2), (2, 5, 4, 16), jnp.float32)
+      x = jax.random.normal(jax.random.PRNGKey(3), (2, 5, 64), jnp.float32)
+      xr = jax.random.normal(jax.random.PRNGKey(4), (2, 5, 32), jnp.float32)
+
+      lc = dataclasses.replace(lf.LoomConfig.from_config(cfg), loom_ctx_head_mix="wo_only")
+      mod = lf.ContextHeadMix(config=cfg, loom_cfg=lc, up_lead_axis=None)
+      with mesh, nn_partitioning.axis_rules(cfg.logical_axis_rules):
+        variables = mod.init(jax.random.PRNGKey(11), ctx, x, xr)
+      params = max_utils.unbox_logicallypartioned(variables["params"])
+      params["W_rg"]["kernel"] = jax.random.normal(jax.random.PRNGKey(12), params["W_rg"]["kernel"].shape) * 0.25
+      params["W_rg_bar"]["kernel"] = jax.random.normal(jax.random.PRNGKey(13), params["W_rg_bar"]["kernel"].shape) * 0.25
+      actual = mod.apply({"params": params}, ctx, x, xr)
+
+      u_raw = jnp.einsum("btm,mji->btji", xr, params["W_u2"]["kernel"]) + params["W_u2"]["bias"]
+      g = jax.nn.sigmoid(jnp.einsum("btd,dj->btj", x, params["W_rg"]["kernel"]) + params["b_rg"])[..., None]
+      g_bar = ((1.1 / lc.loom_static_read_gate_init) * jax.nn.sigmoid(
+          jnp.einsum("btd,dj->btj", x, params["W_rg_bar"]["kernel"]) + params["b_rg_bar"]))[..., None]
+      u_full = jnp.eye(4, dtype=jnp.float32)[None, None] * g_bar + lc.loom_read_key_scale * g * lf.rms_norm_unit(u_raw, lc.loom_read_key_eps)
+      expected = jnp.einsum("btji,btid->btjd", u_full, ctx)
+      np.testing.assert_allclose(actual, expected, rtol=1e-5, atol=1e-6)
+
+      class _DummyMHA:
+        def __init__(self, mode):
+          self.loom_cfg = dataclasses.replace(lc, loom_ctx_head_mix=mode)
+          self.ctx_head_mix = lambda c, x_, xr_, gate_logits=None: mod.apply({"params": params}, c, x_, xr_, gate_logits=gate_logits)
+
+      with mesh, nn_partitioning.axis_rules(cfg.logical_axis_rules):
+        o_wo_1, o_wr_1 = lf.resolve_attention_outputs(_DummyMHA("wo_only"), x, xr, ctx, local_o)
+        o_wo_2, o_wr_2 = lf.resolve_attention_outputs(_DummyMHA("both"), x, xr, ctx, local_o)
+      np.testing.assert_allclose(o_wo_1, local_o + expected, rtol=1e-5, atol=1e-6)
+      np.testing.assert_allclose(o_wr_1, local_o + ctx, rtol=1e-5, atol=1e-6)
+      np.testing.assert_allclose(o_wo_2, local_o + expected, rtol=1e-5, atol=1e-6)
+      np.testing.assert_allclose(o_wr_2, local_o + expected, rtol=1e-5, atol=1e-6)
+      self.assertFalse(np.allclose(o_wr_1, o_wr_2))
 
   def test_explicit_kronecker_product_equivalence_and_step0_variance(self):
     with tempfile.TemporaryDirectory() as tmp:
@@ -102,9 +159,11 @@ class LoomKroneckerWOTest(unittest.TestCase):
 
   def test_formal_medium_parameter_budgets_and_wd_mults(self):
     expected = {
-        "LoomFormerMediumRoPEOverwriteSerialFFNMLinear": (432132628, "dense", 3238, 3904),
-        "LoomFormerMediumRoPEOverwriteSerialFFNMLinearKroneckerWO4Static": (432131260, "kronecker_static", 3631, 4305),
-        "LoomFormerMediumRoPEOverwriteSerialFFNMLinearKroneckerWO4": (432132988, "kronecker_dynamic", 3516, 4176),
+        "LoomFormerMediumRoPEOverwriteSerialFFNMLinear": (432132628, "dense", "none", 3238, 3904),
+        "LoomFormerMediumRoPEOverwriteSerialFFNMLinearKroneckerWO4Static": (432131260, "kronecker_static", "none", 3631, 4305),
+        "LoomFormerMediumRoPEOverwriteSerialFFNMLinearKroneckerWO4": (432132988, "kronecker_dynamic", "none", 3516, 4176),
+        "LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO": (432133060, "dense", "wo_only", 3209, 3876),
+        "LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixBoth": (432133060, "dense", "both", 3209, 3876),
     }
     zero_wd_suffixes = {
         "scale", "bias", "w1_bias", "w2_bias",
@@ -113,10 +172,11 @@ class LoomKroneckerWOTest(unittest.TestCase):
     }
     with tempfile.TemporaryDirectory() as tmp:
       (Path(tmp) / "loom_merge_test").mkdir()
-      for exp, (target_params, wo_type, mlp_body, mlp_last) in expected.items():
+      for exp, (target_params, wo_type, mix_mode, mlp_body, mlp_last) in expected.items():
         with self.subTest(exp=exp):
           cfg = _init_cfg(tmp, [f"exp_name={exp}", "per_device_batch_size=1", "max_target_length=128"])
           self.assertEqual(cfg.loom_wo_type, wo_type)
+          self.assertEqual(cfg.loom_ctx_head_mix, mix_mode)
           self.assertEqual(cfg.loom_wo_modes, 4)
           self.assertEqual(cfg.mlp_dim, mlp_body)
           self.assertEqual(cfg.loom_last_ffn_x_dim, mlp_last)
@@ -156,6 +216,8 @@ class LoomKroneckerWOTest(unittest.TestCase):
       for exp in (
           "LoomFormerMediumRoPEOverwriteSerialFFNMLinearKroneckerWO4Static",
           "LoomFormerMediumRoPEOverwriteSerialFFNMLinearKroneckerWO4",
+          "LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO",
+          "LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixBoth",
       ):
         with self.subTest(exp=exp):
           common = [

@@ -1459,7 +1459,7 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
                 use_qk_norm: bool, logit_scale_dim: int, valid_shift_mask, E=None):
   """Fused TPU Pallas execution path for `LoomMHA` and `LoomPythiaMHA`."""
   from flax import linen as nn
-  from layers.loomformer import mix_attention_outputs
+  from layers.loomformer import resolve_attention_outputs
   cfg, lc = mha.config, mha.loom_cfg
   b, t = x.shape[:2]
   n, d, d_k, r_dim = cfg.num_query_heads, cfg.head_dim, lc.loom_d_k, lc.loom_rope_dim
@@ -1491,6 +1491,8 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
       )
     if lc.loom_mha_head_gate:
       proj_paths += (("W_head_gate",),)
+    if getattr(lc, "loom_ctx_head_mix", "none") != "none":
+      proj_paths += (("ctx_head_mix", "W_rg"), ("ctx_head_mix", "W_rg_bar"))
     if lc.loom_wo_type == "kronecker_dynamic":
       proj_paths += (("W_o", "W_rg"), ("W_o", "W_rg_bar"))
     raw = _fused_x_projections(x, params, proj_paths, cfg.dtype, cfg.matmul_precision)
@@ -1682,13 +1684,18 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
   attend_kwargs = {"dc_args": dc_args} if use_dc else {}
   context = mha.attend(q, k, v, segment_ids, window, seq_minor_default=False, **attend_kwargs)
   gate_logits = raw[("W_head_gate",)] if fused and lc.loom_mha_head_gate else None
-  o = mix_attention_outputs(mha, x, context, o_m, gate_logits=gate_logits)
-  o = nn.with_logical_constraint(o, ("activation_batch", "activation_length", "activation_heads", "activation_kv"))
+  mix_gates = (
+      (raw[("ctx_head_mix", "W_rg")], raw[("ctx_head_mix", "W_rg_bar")])
+      if fused and getattr(lc, "loom_ctx_head_mix", "none") != "none" else None
+  )
+  o_wo, o_write = resolve_attention_outputs(
+      mha, x, xr, context, o_m, gate_logits=gate_logits, mix_gates=mix_gates
+  )
   if lc.loom_wo_type == "dense":
-    dx = mha.W_o(o)
+    dx = mha.W_o(o_wo)
   else:
     wo_gates = (raw[("W_o", "W_rg")], raw[("W_o", "W_rg_bar")]) if fused and lc.loom_wo_type == "kronecker_dynamic" else None
-    dx = mha.W_o(o, x, xr, gate_logits=wo_gates)
+    dx = mha.W_o(o_wo, x, xr, gate_logits=wo_gates)
 
   if not mha.write_M:
     return dx, M_pass, None
@@ -1696,6 +1703,6 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
     xw = nn.gelu(raw[("W_w1",)])
     km_raw = mha.m_write.W_w2(xw)
     wg_logits = raw[("m_write", "W_wg")] + jnp.asarray(nn.meta.unbox(params["m_write"]["b_wg"]), cfg.dtype)
-    return dx, M_pass, (o, wg_logits, km_raw)
+    return dx, M_pass, (o_write, wg_logits, km_raw)
   xw = nn.gelu(mha.W_w1(x))
-  return dx, M_pass, mha.m_write.factors(o, x, xw)
+  return dx, M_pass, mha.m_write.factors(o_write, x, xw)

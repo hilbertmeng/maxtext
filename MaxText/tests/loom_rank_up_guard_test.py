@@ -20,6 +20,18 @@ class LoomRankUpGuardTest(unittest.TestCase):
     self.assertFalse(allowed("kronecker_dynamic", leaf="bias"))
     self.assertFalse(allowed("kronecker_static"))
 
+  def test_ctx_head_mix_exemption_scoped(self):
+    def allowed(mode_mix, name="W_u2", repl="auto", leaf="kernel"):
+      cfg = SimpleNamespace(decoder_block="loom", loom_ctx_head_mix=mode_mix, loom_replicate_rank_up=repl)
+      path = tuple(jax.tree_util.DictKey(x) for x in ("layers", "ctx_head_mix", name, leaf))
+      return train.rank_up_replication_filter(cfg)(path)
+    self.assertTrue(allowed("wo_only"))
+    self.assertTrue(allowed("both"))
+    self.assertFalse(allowed("none"))
+    self.assertFalse(allowed("wo_only", repl="false"))
+    self.assertFalse(allowed("wo_only", name="W_rg"))
+    self.assertFalse(allowed("wo_only", leaf="bias"))
+
   def test_replication_exemption_is_architecture_and_parameter_scoped(self):
     if jax.device_count() != 4:
       self.skipTest('Run with --xla_force_host_platform_device_count=4')

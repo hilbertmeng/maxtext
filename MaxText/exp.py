@@ -24642,6 +24642,16 @@ class LoomFormerMediumSerialLinearWriteVNormE9d(LoomFormerMediumSerialLinearWrit
     # code_commit: e4504c2
     # v5p-16 us-central1-a, steps 10-14 averaged 0.5372 steps/s vs E9cGate 0.5404 and E9M 0.5428.
     # Training health on, internal NN metrics 0, logits health off.
+    # Completed 3000 steps on v5p-16 in us-central1-a without preemption. CP3000 verified, TPU released.
+    # Training loss gaps at 1k / 2k / 3k use 200 matched steps. Throughput at 3k averaged 0.5324 steps/s.
+    # vs E9cGate +0.01159/-0.00128/-0.00566 (-0.3% steps/s).
+    # vs E9M +0.00358/+0.00027/-0.00019 (-1.2% steps/s).
+    # vs E9c +0.01079/-0.00549/-0.00974 (-1.1% steps/s).
+    # vs E9NoLocal +0.01125/+0.00468/+0.00278 (-1.0% steps/s).
+    # vs E7 +0.01833/+0.00747/+0.00476 (+6.5% steps/s).
+    # vs E9 -0.01311/-0.01907/-0.01840 (-2.7% steps/s).
+    # At 3k, serial V beat dX by 0.00566 with Gate routing. The router gain fell from 0.00407 to 0.00019 with serial V.
+    # E9d and E9M were tied over steps 2400-2999 (gap -0.000013, 297/600 lower). E9d loss 2.54641 missed 2.54252.
     loom_ffn_serial_value = True
     compare_runs = ['LoomFormerMediumSerialLinearWriteVNormE9cGate', 'LoomFormerMediumSerialLinearWriteVNormE9M',
                     'LoomFormerMediumSerialLinearWriteVNormE9c', 'LoomFormerMediumSerialLinearWriteVNormE9NoLocal',

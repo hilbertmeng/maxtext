@@ -24214,6 +24214,7 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG4(LoomForme
     """Single-pass Flash pre-compose (G=4, full 4x4 within-group from shared xr, no redundant dd) + CtxHeadMixWO."""
     # ledger only: codex/loom-kronecker-wo, /home/xd/.codex/worktrees/loom-kronecker-wo/maxtext.
     # code_commit: a1f6f63; UC1a xd-v5p-16-predcg4-1227-maxtext, steps 20-99 mean 0.6188 step/s.
+    # Completed 13,500/P3. Sustained benefit, final five vs WO -.006358 / 1.03453x, vs linear -.013329 / 1.07525x. Startup -10.1% vs WO.
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG4'
     loom_attention = 'pre_dc_flash'
     loom_dc_num_groups = 4
@@ -24230,6 +24231,7 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG2(LoomForme
     # ledger only: codex/loom-kronecker-wo, /home/xd/.codex/worktrees/loom-kronecker-wo/maxtext.
     # code_commit: a1f6f63; UC1a xd-v5p-16-predcg2-1227-maxtext, steps 20-99 mean 0.558388 step/s.
     # Accelerated kernel commit 5e74eee (paired v5p-8 B_dev=16): G4 .670 -> .700 step/s (-63.1 ms), G2 .603 -> .650 step/s (-116.9 ms).
+    # Completed 13,500/P3. Lead narrowed but persisted vs WO -.007825 / 1.04251x, vs linear -.014796, vs G4 -.001467. Startup -18.9% vs WO.
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG2'
     loom_attention = 'pre_dc_flash'
     loom_dc_num_groups = 2
@@ -24273,6 +24275,7 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPostAttnWrite(Loo
     """Generate attention MWrite slot addresses and gates serially from post-attention ln_2(x + dx)."""
     # ledger only: codex/loom-kronecker-wo, /home/xd/.codex/worktrees/loom-kronecker-wo/maxtext.
     # code_commit: fed7e6a; UE5a xd-v5p-16-ctxpost-1227-maxtext, steps 20-99 mean 0.6824 step/s.
+    # Completed 13,500/P2. Early loss deficit recovered to WO parity (-.000195 / 1.00106x). vs linear -.007166. Startup -0.9% vs WO.
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPostAttnWrite'
     loom_post_attn_write = True
     compare_runs = [

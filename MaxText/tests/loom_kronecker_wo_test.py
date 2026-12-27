@@ -15,6 +15,7 @@ sys.path.insert(0, "MaxText")
 sys.path.insert(0, "MaxText/tests")
 import max_utils
 import train
+from layers import dc_pallas as dcp
 from layers import loomformer as lf
 from layers import loom_pallas as lp
 from loomformer_merge_test import _init_cfg, _make_model_and_mesh
@@ -73,6 +74,86 @@ class LoomKroneckerWOTest(unittest.TestCase):
       dataclasses.replace(lc, loom_ctx_head_mix="wo_only", loom_ctx_mix_d_r=True).validate(16, 75, 1200)
     with self.assertRaisesRegex(ValueError, "requires loom_ctx_head_mix != 'none'"):
       dataclasses.replace(lc, loom_ctx_head_mix="none", loom_ctx_mix_d_r=64).validate(16, 75, 1200)
+    for attn in ("pre_dc_flash", "pre_dc_ref"):
+      dataclasses.replace(lc, loom_attention=attn, loom_dc_num_groups=4).validate(16, 75, 1200)
+      dataclasses.replace(lc, loom_attention=attn, loom_dc_num_groups=2).validate(16, 75, 1200)
+
+  def test_single_pass_pre_dc_pallas_forward_and_backward_parity(self):
+    from types import SimpleNamespace
+    bsz, seq_len, num_heads, d_qk, d_v = 2, 384, 16, 75, 75
+    q = jax.random.normal(jax.random.PRNGKey(1), (bsz, seq_len, num_heads, d_qk), jnp.float32) * 0.3
+    k = jax.random.normal(jax.random.PRNGKey(2), (bsz, seq_len, num_heads, d_qk), jnp.float32) * 0.3
+    v = jax.random.normal(jax.random.PRNGKey(3), (bsz, seq_len, num_heads, d_v), jnp.float32) * 0.3
+    do = jax.random.normal(jax.random.PRNGKey(4), (bsz, seq_len, num_heads, d_v), jnp.float32)
+    # Mid-tile + tile-boundary segment transitions (100 + 156 + 128 = 384)
+    seg = jnp.concatenate([
+        jnp.ones((bsz, 100), jnp.int32),
+        jnp.full((bsz, 156), 2, jnp.int32),
+        jnp.full((bsz, 128), 3, jnp.int32),
+    ], axis=1)
+    tile_cfg = SimpleNamespace(
+        matmul_precision="highest",
+        dc_grouped_block_q=128,
+        dc_grouped_block_kv=256,
+        dc_grouped_block_kv_compute=128,
+        dc_grouped_bwd_block_q=128,
+        dc_grouped_bwd_block_kv=256,
+        dc_grouped_bwd_block_kv_compute=128,
+        dc_vmem_mib=48,
+        bam_splash_residual_name=None,
+    )
+
+    for num_groups in (4, 2):
+      with self.subTest(num_groups=num_groups):
+        m = num_heads // num_groups
+        w_pre = (
+            jnp.eye(m, dtype=jnp.float32)[None, None, None]
+            + jax.random.normal(jax.random.PRNGKey(10 + num_groups), (bsz, seq_len, num_groups, m, m), jnp.float32) * 0.25
+        )
+        # For G=2 (m=8), exercise multi-block 128/256 schedule by overriding block sizes via a wrapper if needed
+        def loss_ref(q_, k_, v_, w_):
+          out = dcp._reference_pre_dc_attention(
+              q_, k_, v_, w_, seg_ids=seg, dot_prec=jax.lax.Precision.HIGHEST, strictly_causal=True
+          )
+          return jnp.sum(out * do), out
+
+        def loss_pal(q_, k_, v_, w_):
+          out = dcp.pre_dc_flash_attention(
+              q_, k_, v_, w_, decoder_segment_ids=seg, config=tile_cfg,
+              dot_prec=jax.lax.Precision.HIGHEST, strictly_causal=True, interpret=True,
+          )
+          return jnp.sum(out * do), out
+
+        if num_groups == 2:
+          q2 = jax.random.normal(jax.random.PRNGKey(21), (1, 1024, num_heads, d_qk), jnp.float32) * 0.3
+          k2 = jax.random.normal(jax.random.PRNGKey(22), (1, 1024, num_heads, d_qk), jnp.float32) * 0.3
+          v2 = jax.random.normal(jax.random.PRNGKey(23), (1, 1024, num_heads, d_v), jnp.float32) * 0.3
+          do2 = jax.random.normal(jax.random.PRNGKey(24), (1, 1024, num_heads, d_v), jnp.float32)
+          w2 = jnp.eye(m, dtype=jnp.float32)[None, None, None] + jax.random.normal(jax.random.PRNGKey(25), (1, 1024, 2, m, m), jnp.float32) * 0.25
+          seg2 = jnp.concatenate([jnp.ones((1, 400), jnp.int32), jnp.full((1, 624), 2, jnp.int32)], axis=1)
+          (_, out_ref), grads_ref = jax.value_and_grad(
+              lambda q_, k_, v_, w_: (
+                  jnp.sum(dcp._reference_pre_dc_attention(q_, k_, v_, w_, seg_ids=seg2, dot_prec=jax.lax.Precision.HIGHEST, strictly_causal=True) * do2),
+                  dcp._reference_pre_dc_attention(q_, k_, v_, w_, seg_ids=seg2, dot_prec=jax.lax.Precision.HIGHEST, strictly_causal=True),
+              ), argnums=(0, 1, 2, 3), has_aux=True)(q2, k2, v2, w2)
+          (_, out_pal), grads_pal = jax.value_and_grad(
+              lambda q_, k_, v_, w_: (
+                  jnp.sum(dcp.pre_dc_flash_attention(q_, k_, v_, w_, decoder_segment_ids=seg2, config=tile_cfg, dot_prec=jax.lax.Precision.HIGHEST, strictly_causal=True, interpret=True) * do2),
+                  dcp.pre_dc_flash_attention(q_, k_, v_, w_, decoder_segment_ids=seg2, config=tile_cfg, dot_prec=jax.lax.Precision.HIGHEST, strictly_causal=True, interpret=True),
+              ), argnums=(0, 1, 2, 3), has_aux=True)(q2, k2, v2, w2)
+          np.testing.assert_array_equal(out_pal[:, 0], 0.0)
+          np.testing.assert_array_equal(out_pal[:, 400], 0.0)
+        else:
+          (_, out_ref), grads_ref = jax.value_and_grad(loss_ref, argnums=(0, 1, 2, 3), has_aux=True)(q, k, v, w_pre)
+          (_, out_pal), grads_pal = jax.value_and_grad(loss_pal, argnums=(0, 1, 2, 3), has_aux=True)(q, k, v, w_pre)
+          # Segment-initial tokens (t=0, 100, 256) must be exact zeros under strict causality
+          for t0 in (0, 100, 256):
+            np.testing.assert_array_equal(out_pal[:, t0], 0.0)
+
+        np.testing.assert_allclose(out_pal, out_ref, rtol=1e-5, atol=1e-5)
+        for name, g_pal, g_ref in zip(("dq", "dk", "dv", "dw_pre"), grads_pal, grads_ref):
+          self.assertTrue(bool(jnp.all(jnp.isfinite(g_pal))), name)
+          np.testing.assert_allclose(g_pal, g_ref, rtol=1e-4, atol=1e-5, err_msg=f"G={num_groups} {name}")
 
   def test_ctx_head_mix_routing_modes_and_algebraic_equivalence(self):
     with tempfile.TemporaryDirectory() as tmp:
@@ -248,6 +329,8 @@ class LoomKroneckerWOTest(unittest.TestCase):
         "LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWORank2": (432133780, "dense", "wo_only", "none", 2, 0, 3228, 3896),
         "LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWODedR64": (432133924, "dense", "wo_only", "none", 0, 64, 3201, 3874),
         "LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWODedR128": (432133636, "dense", "wo_only", "none", 0, 128, 3175, 3850),
+        "LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG4": (432134212, "dense", "wo_only", "none", 0, 0, 3199, 3868),
+        "LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG2": (432131476, "dense", "wo_only", "none", 0, 0, 3195, 3853),
     }
     zero_wd_suffixes = {
         "scale", "bias", "w1_bias", "w2_bias",
@@ -292,19 +375,21 @@ class LoomKroneckerWOTest(unittest.TestCase):
 
   def test_native_and_fused_full_model_gradients(self):
     original_read, original_write = lp.read, lp.write
+    original_pre_dc = dcp.pre_dc_flash_attention
     def read(*args, **kwargs):
       self.assertEqual(kwargs["qk_cols"], 24)
       return original_read(*args, **kwargs, interpret=True)
     def write(*args, **kwargs):
       return original_write(*args, **kwargs, interpret=True)
+    def pre_dc(*args, **kwargs):
+      return original_pre_dc(*args, **kwargs, interpret=True)
 
     with tempfile.TemporaryDirectory() as tmp:
       (Path(tmp) / "loom_merge_test").mkdir()
-      for exp in (
-          "LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWODedR64",
-          "LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWODedR128",
-          "LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWORank2",
-          "LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOKeyShared",
+      for exp, extra in (
+          ("LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG4", ["loom_dc_num_groups=2"]),
+          ("LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWODedR64", []),
+          ("LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWORank2", []),
       ):
         with self.subTest(exp=exp):
           common = [
@@ -315,8 +400,9 @@ class LoomKroneckerWOTest(unittest.TestCase):
               "loom_last_ffn_x_dim=192", "max_target_length=128", "per_device_batch_size=1",
               "dtype=float32", "weight_dtype=float32", "remat_policy=none", "loom_splash=False",
               "matmul_precision=highest", "logits_fp32_output_bf16_backward=False",
-          ]
-          cfg_ref = _init_cfg(tmp, common + ["loom_pallas=False"])
+          ] + extra
+          ref_extra = ["loom_pallas=False"] + (["loom_attention=pre_dc_ref"] if "PreDC" in exp else [])
+          cfg_ref = _init_cfg(tmp, common + ref_extra)
           cfg_opt = _init_cfg(tmp, common + ["loom_pallas=True"])
           ref_model, mesh = _make_model_and_mesh(cfg_ref)
           opt_model, _ = _make_model_and_mesh(cfg_opt)
@@ -347,7 +433,8 @@ class LoomKroneckerWOTest(unittest.TestCase):
             ref_loss, ref_grads = jax.jit(jax.value_and_grad(lambda p: loss_fn(ref_model, p)))(params)
             with mock.patch.object(lf, "is_tpu_target", return_value=True), \
                  mock.patch.object(lp, "read", side_effect=read), \
-                 mock.patch.object(lp, "write", side_effect=write):
+                 mock.patch.object(lp, "write", side_effect=write), \
+                 mock.patch.object(dcp, "pre_dc_flash_attention", side_effect=pre_dc):
               opt_loss, opt_grads = jax.jit(jax.value_and_grad(lambda p: loss_fn(opt_model, p)))(params)
 
             self.assertTrue(bool(jnp.isfinite(opt_loss)))

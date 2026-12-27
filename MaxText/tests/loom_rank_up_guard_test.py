@@ -40,6 +40,19 @@ class LoomRankUpGuardTest(unittest.TestCase):
     self.assertFalse(allowed("wo_only", name="W_rg"))
     self.assertFalse(allowed("wo_only", leaf="bias"))
 
+  def test_pre_dc_exemption_scoped(self):
+    def allowed(attn, name="W_u2", repl="auto", leaf="kernel"):
+      cfg = SimpleNamespace(decoder_block="loom", loom_attention=attn, loom_replicate_rank_up=repl)
+      path = tuple(jax.tree_util.DictKey(x) for x in ("layers", "pre_dc", name, leaf))
+      return train.rank_up_replication_filter(cfg)(path)
+    self.assertTrue(allowed("pre_dc_flash"))
+    self.assertTrue(allowed("pre_dc_ref"))
+    self.assertFalse(allowed("splash"))
+    self.assertFalse(allowed("dc_flash"))
+    self.assertFalse(allowed("pre_dc_flash", repl="false"))
+    self.assertFalse(allowed("pre_dc_flash", name="W_rg"))
+    self.assertFalse(allowed("pre_dc_flash", leaf="bias"))
+
   def test_replication_exemption_is_architecture_and_parameter_scoped(self):
     if jax.device_count() != 4:
       self.skipTest('Run with --xla_force_host_platform_device_count=4')

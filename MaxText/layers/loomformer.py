@@ -203,8 +203,10 @@ class LoomConfig:
         and math.isfinite(self.loom_situ_beta2) and self.loom_situ_beta2 > 0
     ):
       raise ValueError("SiTU requires both loom_situ_beta1 and loom_situ_beta2 to be finite positive numbers")
-    if self.loom_attention not in ("splash", "dc_flash", "dc_ref"):
-      raise ValueError(f"loom_attention must be 'splash', 'dc_flash', or 'dc_ref', got {self.loom_attention!r}")
+    if self.loom_attention not in ("splash", "dc_flash", "dc_ref", "pre_dc_flash", "pre_dc_ref"):
+      raise ValueError(
+          f"loom_attention must be 'splash', 'dc_flash', 'dc_ref', 'pre_dc_flash', or 'pre_dc_ref', got {self.loom_attention!r}"
+      )
     if self.loom_attention != "splash":
       if self.loom_dc_num_groups <= 0 or num_heads % self.loom_dc_num_groups != 0:
         raise ValueError(
@@ -982,6 +984,50 @@ class LoomSharedXrDCProj(nn.Module):
     return self.unpack_raw(raw_w, dd_raw)
 
 
+class LoomPreDCProj(nn.Module):
+  """Projects `I_M`-anchored full `M x M` within-group pre-compose weights `w_pre [B, T, G, M, M]` from shared `xr`.
+
+  Omits a separate diagonal `dd` (`W_rg_bar`): `MRead_Q` already gates the NoPE query subspace, and
+  full `M x M` `u_dyn` includes its own diagonal entry `1 + u_dyn[h, h] in (0, 2)`.
+  """
+
+  config: Any
+  loom_cfg: LoomConfig
+  up_lead_axis: Optional[str] = "embed"
+
+  def setup(self):
+    cfg, lc = self.config, self.loom_cfg
+    n, d_r = cfg.num_query_heads, lc.loom_d_r
+    G = lc.loom_dc_num_groups
+    M = n // G
+    loom_init = nn.initializers.normal(lc.loom_init_std)
+    zeros_init = nn.initializers.zeros
+
+    self.W_u2 = dense_proj(
+        (G, M, M), loom_init, (self.up_lead_axis, None, None, None), cfg,
+        in_features=d_r, use_bias=True, name="W_u2",
+    )
+    self.W_rg = dense_proj((G, M), zeros_init, ("embed", None, None), cfg, name="W_rg")
+    self.b_rg = self.param(
+        "b_rg", nn.with_logical_partitioning(nn.initializers.constant(logit(0.02)), (None, None)),
+        (G, M), cfg.weight_dtype,
+    )
+
+  def __call__(self, x: Array, xr: Array, *, gate_logits=None) -> Array:
+    cfg, lc = self.config, self.loom_cfg
+    G = lc.loom_dc_num_groups
+    M = cfg.num_query_heads // G
+    read_eps = float(lc.loom_read_key_eps)
+    off_scale = M ** -0.5
+
+    u_raw = self.W_u2(xr)                                                       # btm,m(ghm)->btghm
+    dyn_raw = self.W_rg(x) if gate_logits is None else gate_logits              # btD,D(gh)->btgh
+    dyn_logits = (dyn_raw + jnp.asarray(self.b_rg, cfg.dtype)).astype(jnp.float32)
+    g = jax.nn.sigmoid(dyn_logits)[..., None]                                   # btgh1
+    u_dyn = off_scale * g * rms_norm_unit(u_raw, read_eps).astype(jnp.float32)  # btghm
+    return u_dyn + jnp.eye(M, dtype=jnp.float32)[None, None, None]
+
+
 class LoomMHA(nn.Module):
   """Loom Multi-Head Attention sub-layer on Llama backbone (Paper Section 3.2 Eqs. 5-8)."""
 
@@ -1056,7 +1102,9 @@ class LoomMHA(nn.Module):
             "k_norm_scale", nn.with_logical_partitioning(nn.initializers.ones, ("norm",)),
             (lc.qk_nope_dim(d) + r_dim,), cfg.weight_dtype,
         )
-      if lc.loom_dc_share_xr:
+      if lc.loom_attention in ("pre_dc_flash", "pre_dc_ref"):
+        self.pre_dc = LoomPreDCProj(config=cfg, loom_cfg=lc, up_lead_axis=up_lead, name="pre_dc")
+      elif lc.loom_dc_share_xr:
         self.dc_proj = LoomSharedXrDCProj(config=cfg, loom_cfg=lc, up_lead_axis=up_lead, name="dc_proj")
       else:
         G, R = lc.loom_dc_num_groups, lc.loom_dc_rank
@@ -1082,8 +1130,10 @@ class LoomMHA(nn.Module):
       self.W_w1 = dense_proj(d_r, loom_init, ("embed", None), cfg, name="W_w1")
       self.m_write = MWrite(config=cfg, loom_cfg=lc, up_lead_axis=up_lead, name="m_write")
 
-  def compute_dc_args(self, x: Array, xr: Array):
+  def compute_dc_args(self, x: Array, xr: Array, *, pre_dc_gates=None):
     lc = self.loom_cfg
+    if lc.loom_attention in ("pre_dc_flash", "pre_dc_ref"):
+      return self.pre_dc(x, xr, gate_logits=pre_dc_gates)
     if lc.loom_dc_share_xr:
       return self.dc_proj(x, xr)
     if lc.loom_dc_use_dd:
@@ -1096,9 +1146,23 @@ class LoomMHA(nn.Module):
     cfg, lc = self.config, self.loom_cfg
     if lc.loom_attention == "splash":
       return strict_causal_attention(q, k, v, segment_ids, cfg, lc, self.mesh, window, seq_minor_default)
-    pre_args, post_args = dc_args
     seg = None if lc.loom_splash_ignore_segments else segment_ids
     res_name = lc.loom_splash_residual_name or None
+    if lc.loom_attention in ("pre_dc_flash", "pre_dc_ref"):
+      if lc.loom_attention == "pre_dc_ref":
+        dot_prec = lax.Precision.HIGHEST if getattr(cfg, "matmul_precision", "") == "highest" else None
+        return dc_pallas._reference_pre_dc_attention(
+            q, k, v, dc_args, seg_ids=seg, dot_prec=dot_prec, strictly_causal=True
+        )
+      return dc_pallas.pre_dc_flash_attention(
+          q, k, v, dc_args,
+          decoder_segment_ids=seg,
+          config=cfg,
+          mesh=self.mesh,
+          strictly_causal=True,
+          residual_checkpoint_name=res_name,
+      )
+    pre_args, post_args = dc_args
     if lc.loom_attention == "dc_ref":
       dot_prec = lax.Precision.HIGHEST if getattr(cfg, "matmul_precision", "") == "highest" else None
       return dc_pallas._reference_dc2_attention(

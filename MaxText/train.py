@@ -1058,13 +1058,18 @@ def rank_up_replication_filter(config):
              getattr(config, "loom_ctx_head_mix", "none") != "none" and
              str(getattr(config, "loom_replicate_rank_up", "auto")).lower() != "false")
   ctx_mix_lowrank = ctx_mix and int(getattr(config, "loom_ctx_mix_rank", 0)) > 0
+  pre_dc = (config.decoder_block == "loom" and
+            getattr(config, "loom_attention", "splash") in ("pre_dc_flash", "pre_dc_ref") and
+            str(getattr(config, "loom_replicate_rank_up", "auto")).lower() != "false")
 
   def exempt(path):
     if len(path) > 1 and getattr(path[-2], "key", None) in names:
       return True
     tail = tuple(getattr(k, "key", None) for k in path[-3:])
-    # KroneckerOutProj and ContextHeadMix use the same rank-input sharding as W_r2.
+    # KroneckerOutProj, ContextHeadMix, and LoomPreDCProj use the same rank-input sharding as W_r2.
     if dynamic_wo and tail == ("W_o", "W_u2", "kernel"):
+      return True
+    if pre_dc and tail == ("pre_dc", "W_u2", "kernel"):
       return True
     if ctx_mix_lowrank and tail == ("ctx_head_mix", "W_dw", "kernel"):
       return True

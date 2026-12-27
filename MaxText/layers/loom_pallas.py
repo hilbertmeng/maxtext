@@ -1468,8 +1468,10 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
   key_scale = float(lc.loom_read_key_scale)
   stat_init = float(lc.loom_static_read_gate_init)
 
-  use_dc = getattr(lc, "loom_attention", "splash") != "splash"
-  share_xr_dc = bool(use_dc and lc.loom_dc_share_xr)
+  attn_mode = getattr(lc, "loom_attention", "splash")
+  use_dc = attn_mode != "splash"
+  use_pre_dc = attn_mode in ("pre_dc_flash", "pre_dc_ref")
+  share_xr_dc = bool(use_dc and not use_pre_dc and lc.loom_dc_share_xr)
   fuse_dc_dd = bool(share_xr_dc and lc.loom_dc_use_dd)
   fuse_ram_rom = bool(lc.loom_dme_enabled and getattr(lc, "loom_dme_fused_ram_rom", False))
 
@@ -1500,6 +1502,8 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
         proj_paths += (("ctx_head_mix", "W_rg"), ("ctx_head_mix", "W_rg_bar"))
     if lc.loom_wo_type == "kronecker_dynamic":
       proj_paths += (("W_o", "W_rg"), ("W_o", "W_rg_bar"))
+    if use_pre_dc:
+      proj_paths += (("pre_dc", "W_rg"),)
     raw = _fused_x_projections(x, params, proj_paths, cfg.dtype, cfg.matmul_precision)
     qr, kr = raw[("W_q",)], raw[("W_k",)]
     xr = nn.gelu(raw[("W_r1",)])
@@ -1559,7 +1563,9 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
           "btm,mkc->bckt", xr_aug, weight_up,
           precision=jax.lax.Precision(cfg.matmul_precision),
       )
-    if share_xr_dc:
+    if use_pre_dc:
+      dc_args = mha.compute_dc_args(x, xr, pre_dc_gates=raw[("pre_dc", "W_rg")])
+    elif share_xr_dc:
       dd_raw = raw[("dc_proj", "dd")] if fuse_dc_dd else None
       dc_args = mha.dc_proj.unpack_raw(mha.dc_proj.W_dc(xr), dd_raw)
     elif use_dc:

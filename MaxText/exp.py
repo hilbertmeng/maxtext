@@ -24062,6 +24062,31 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO(LoomFormerMedium
     compare_runs = ['LoomFormerMediumRoPEOverwriteSerialFFNMLinear']
 
 
+class LoomFormerMediumRoPEOverwriteSerialFFNMLinearGQA8Q32(LoomFormerMediumRoPEOverwriteSerialFFNMLinear):
+    """Compact 8KV with 32 queries, local O and attention writes. Residual writers stay at 16."""
+    # ledger only: codex/loom-serial-gqa, /home/xd/.codex/worktrees/loom-serial-gqa/maxtext.
+    model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearGQA8Q32'
+    base_num_query_heads = 32
+    base_num_kv_heads = 8
+    base_mlp_dim = 2701
+    loom_last_ffn_x_dim = 3404
+    compare_runs = ['LoomFormerMediumRoPEOverwriteSerialFFNMLinear']
+
+
+class LoomFormerMediumRoPEOverwriteSerialFFNMLinearGQA8Q32CtxHeadMixWO(LoomFormerMediumRoPEOverwriteSerialFFNMLinearGQA8Q32):
+    """32x32 context-only head mixing on the vector output path."""
+    # ledger only: codex/loom-serial-gqa, /home/xd/.codex/worktrees/loom-serial-gqa/maxtext.
+    model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearGQA8Q32CtxHeadMixWO'
+    loom_ctx_head_mix = 'wo_only'
+    base_mlp_dim = 2606
+    loom_last_ffn_x_dim = 3319
+    compare_runs = [
+        'LoomFormerMediumRoPEOverwriteSerialFFNMLinear',
+        'LoomFormerMediumRoPEOverwriteSerialFFNMLinearGQA8Q32',
+        'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO',
+    ]
+
+
 class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixBoth(LoomFormerMediumRoPEOverwriteSerialFFNMLinear):
     """Dynamic I_n-anchored 16x16 cross-head mix on o^ctx feeding both W_o and attention m_write."""
     # ledger only: codex/loom-kronecker-wo, /home/xd/.codex/worktrees/loom-kronecker-wo/maxtext.

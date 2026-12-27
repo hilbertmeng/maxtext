@@ -170,16 +170,16 @@ class LoomKroneckerWOTest(unittest.TestCase):
 
   def test_single_pass_pre_dc_pallas_forward_and_backward_parity(self):
     from types import SimpleNamespace
-    bsz, seq_len, num_heads, d_qk, d_v = 2, 384, 16, 75, 75
+    bsz, seq_len, num_heads, d_qk, d_v = 2, 512, 16, 75, 75
     q = jax.random.normal(jax.random.PRNGKey(1), (bsz, seq_len, num_heads, d_qk), jnp.float32) * 0.3
     k = jax.random.normal(jax.random.PRNGKey(2), (bsz, seq_len, num_heads, d_qk), jnp.float32) * 0.3
     v = jax.random.normal(jax.random.PRNGKey(3), (bsz, seq_len, num_heads, d_v), jnp.float32) * 0.3
     do = jax.random.normal(jax.random.PRNGKey(4), (bsz, seq_len, num_heads, d_v), jnp.float32)
-    # Mid-tile + tile-boundary segment transitions (100 + 156 + 128 = 384)
+    # Mid-tile + tile-boundary segment transitions (100 + 156 + 256 = 512, divisible by 256 so Pallas runs!)
     seg = jnp.concatenate([
         jnp.ones((bsz, 100), jnp.int32),
         jnp.full((bsz, 156), 2, jnp.int32),
-        jnp.full((bsz, 128), 3, jnp.int32),
+        jnp.full((bsz, 256), 3, jnp.int32),
     ], axis=1)
     tile_cfg = SimpleNamespace(
         matmul_precision="highest",

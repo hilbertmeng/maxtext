@@ -1065,6 +1065,9 @@ def rank_up_replication_filter(config):
     # KroneckerOutProj and ContextHeadMix use the same rank-input sharding as W_r2.
     if dynamic_wo and tail == ("W_o", "W_u2", "kernel"):
       return True
+    if tail == ("qr_head_mix", "W_u2", "kernel"):
+      return (config.decoder_block == "loom" and getattr(config, "loom_qr_modulation", "none") == "head_mix"
+              and str(getattr(config, "loom_replicate_rank_up", "auto")).lower() != "false")
     return ctx_mix and tail == ("ctx_head_mix", "W_u2", "kernel")
 
   return exempt

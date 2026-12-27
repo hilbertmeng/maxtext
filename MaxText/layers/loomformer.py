@@ -56,6 +56,7 @@ class LoomConfig:
   loom_wo_type: str = "dense"  # 'dense' | 'kronecker_static' | 'kronecker_dynamic'
   loom_wo_modes: int = 4
   loom_ctx_head_mix: str = "none"  # 'none' | 'wo_only' | 'both'
+  loom_qr_modulation: str = "none"
   loom_serial_ffn_m: bool = False
   loom_ffn_m_type: str = "swiglu"
   loom_mha_head_gate: bool = False
@@ -145,6 +146,10 @@ class LoomConfig:
       raise ValueError(f"loom_wo_modes must be a positive int, got {self.loom_wo_modes!r}")
     if self.loom_wo_type != "dense" and self.loom_backbone != "llama":
       raise ValueError("Kronecker W_o requires the Llama LoomFormer backbone")
+    if self.loom_qr_modulation not in ("none", "scale", "head_mix"):
+      raise ValueError("Invalid RoPE query modulation")
+    if self.loom_qr_modulation != "none" and (self.loom_backbone != "llama" or self.loom_attention != "splash"):
+      raise ValueError("RoPE query modulation requires the plain Loom attention path")
     if self.loom_ctx_head_mix not in ("none", "wo_only", "both"):
       raise ValueError(f"Unknown loom_ctx_head_mix: {self.loom_ctx_head_mix!r}")
     if self.loom_ctx_head_mix != "none":
@@ -962,6 +967,11 @@ class LoomMHA(nn.Module):
 
     self.W_q = dense_proj((n, r_dim), loom_init, ("embed", "q_heads", "kv"), cfg, name="W_q")
     self.W_k = dense_proj((cfg.num_kv_heads, r_dim), loom_init, ("embed", "kv_heads", "kv_head_dim"), cfg, name="W_k")
+    if lc.loom_qr_modulation == "scale":
+      self.qr_scale = dense_proj(n, nn.initializers.zeros, (up_lead, "q_heads"), cfg,
+                                 name="qr_scale")
+    elif lc.loom_qr_modulation == "head_mix":
+      self.qr_head_mix = ContextHeadMix(config=cfg, loom_cfg=lc, up_lead_axis=up_lead, name="qr_head_mix")
     self.rotary_q = rotary_layer(cfg, r_dim, name="rotary_q")
     self.rotary_k = rotary_layer(cfg, r_dim, name="rotary_k")
     if lc.loom_wo_type == "dense":
@@ -1144,6 +1154,14 @@ class LoomMHA(nn.Module):
       return self.W_o(o)
     return self.W_o(o, x, xr, gate_logits=gate_logits)
 
+  def modulate_qr(self, qr, x, xr, gate_logits=None):
+    """Mix heads before rotation. Only the query RoPE coordinates are affected."""
+    if self.loom_cfg.loom_qr_modulation == "scale":
+      return qr * (2 * jax.nn.sigmoid(self.qr_scale(xr)))[..., None]
+    if self.loom_cfg.loom_qr_modulation == "head_mix":
+      return self.qr_head_mix(qr, x, xr, gate_logits=gate_logits)
+    return qr
+
   def __call__(self, x: Array, positions: Array, segment_ids, M_in: Array, window: int, E=None):
     cfg, lc = self.config, self.loom_cfg
     d = cfg.head_dim
@@ -1182,7 +1200,7 @@ class LoomMHA(nn.Module):
       q = jnp.concatenate((q[..., :nope_dim], self.rotary_q(q[..., nope_dim:], positions)), axis=-1)
       k = jnp.concatenate((k[..., :nope_dim], self.rotary_k(k[..., nope_dim:], positions)), axis=-1)
     else:
-      qr = self.rotary_q(qr_raw, positions)
+      qr = self.rotary_q(self.modulate_qr(qr_raw, x, xr), positions)
       kr = self.rotary_k(kr_raw, positions)
       q = jnp.concatenate((q_tilde, qr), axis=-1)                             # btnp,btnr->btnh (h = nope_dim + r)
       k = jnp.concatenate((k_tilde, kr), axis=-1)                             # btnd,btnr->btnh

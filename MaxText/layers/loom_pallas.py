@@ -1501,6 +1501,8 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
       proj_paths += (("W_head_gate",),)
     if getattr(lc, "loom_ctx_head_mix", "none") != "none":
       proj_paths += (("ctx_head_mix", "W_rg"), ("ctx_head_mix", "W_rg_bar"))
+    if lc.loom_qr_modulation == "head_mix":
+      proj_paths += (("qr_head_mix", "W_rg"), ("qr_head_mix", "W_rg_bar"))
     if lc.loom_wo_type == "kronecker_dynamic":
       proj_paths += (("W_o", "W_rg"), ("W_o", "W_rg_bar"))
     raw = _fused_x_projections(x, params, proj_paths, cfg.dtype, cfg.matmul_precision)
@@ -1592,6 +1594,10 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
 
   params = mha.variables["params"]
   if not use_qk_norm:
+    if lc.loom_qr_modulation != "none":
+      gates = ((raw[("qr_head_mix", "W_rg")], raw[("qr_head_mix", "W_rg_bar")])
+               if fused and lc.loom_qr_modulation == "head_mix" else None)
+      qr = mha.modulate_qr(qr, x, xr, gate_logits=gates)
     qr = mha.rotary_q(qr, positions)
     kr = mha.rotary_k(kr, positions)
     qk_norm_arg = None

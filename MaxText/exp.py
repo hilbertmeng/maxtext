@@ -24085,6 +24085,22 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearGQA8Q32CtxHeadMixWO(LoomForme
     ]
 
 
+class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOQRScale(LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO):
+    model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOQRScale'
+    loom_qr_modulation = 'scale'
+    base_mlp_dim = 3208
+    loom_last_ffn_x_dim = 3873
+    compare_runs = ['LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO']
+
+
+class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOQRHeadMix(LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO):
+    model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOQRHeadMix'
+    loom_qr_modulation = 'head_mix'
+    base_mlp_dim = 3180
+    loom_last_ffn_x_dim = 3848
+    compare_runs = ['LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO', 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOQRScale']
+
+
 class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixBoth(LoomFormerMediumRoPEOverwriteSerialFFNMLinear):
     """Dynamic I_n-anchored 16x16 cross-head mix on o^ctx feeding both W_o and attention m_write."""
     # ledger only: codex/loom-kronecker-wo, /home/xd/.codex/worktrees/loom-kronecker-wo/maxtext.

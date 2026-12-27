@@ -113,6 +113,26 @@ class RoPEOverwriteTest(unittest.TestCase):
         self.assertEqual(sum(np.prod(x.shape) for x in jax.tree.leaves(params)), 432132628 + delta)
         self._check_gradients([(exp, [])])
 
+  def test_qr_modulation(self):
+    for exp, delta, mode in [
+        ('LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOQRScale', 1728, 'scale'),
+        ('LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOQRHeadMix', 432, 'head_mix')]:
+      with self.subTest(exp=exp), tempfile.TemporaryDirectory() as tmp:
+        (Path(tmp) / "loom_merge_test").mkdir()
+        cfg = _init_cfg(tmp, [f'exp_name={exp}', 'per_device_batch_size=1', 'max_target_length=128'])
+        self.assertEqual((cfg.num_query_heads, cfg.num_kv_heads, cfg.emb_dim, cfg.head_dim), (16, 16, 1200, 75))
+        self.assertEqual((cfg.loom_ffn_m_type, cfg.loom_ctx_head_mix), ('linear', 'wo_only'))
+        self.assertTrue(cfg.loom_serial_ffn_m and cfg.loom_pallas and cfg.loom_splash and cfg.rope_overwrite)
+        self.assertEqual(cfg.loom_qr_modulation, mode)
+        model, mesh = _make_model_and_mesh(cfg)
+        tok = jnp.ones((1, 128), jnp.int32)
+        with mesh, nn_partitioning.axis_rules(cfg.logical_axis_rules):
+          tree = jax.eval_shape(lambda key: model.init({'params': key}, tok, jnp.arange(128)[None],
+              tok, tok.astype(jnp.float32), tok, enable_dropout=False), jax.random.PRNGKey(0))
+        params = max_utils.unbox_logicallypartioned(tree['params'])
+        self.assertEqual(sum(np.prod(x.shape) for x in jax.tree.leaves(params)), 432133060 + delta)
+        self._check_gradients([(exp, [])])
+
   def _check_gradients(self, cases):
     # CPU interpretation exercises the real packed read, shift, pre-norm and both writers.
     original_read, original_write = lp.read, lp.write

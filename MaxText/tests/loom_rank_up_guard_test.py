@@ -20,6 +20,14 @@ class LoomRankUpGuardTest(unittest.TestCase):
     self.assertFalse(allowed("kronecker_dynamic", leaf="bias"))
     self.assertFalse(allowed("kronecker_static"))
 
+  def test_qr_rank_up_only(self):
+    path = tuple(jax.tree_util.DictKey(x) for x in ("layers", "qr_head_mix", "W_u2", "kernel"))
+    for mode in ("none", "scale", "head_mix"):
+      cfg = SimpleNamespace(decoder_block="loom", loom_qr_modulation=mode)
+      self.assertEqual(train.rank_up_replication_filter(cfg)(path), mode == "head_mix")
+      cfg.loom_replicate_rank_up = "false"
+      self.assertFalse(train.rank_up_replication_filter(cfg)(path))
+
   def test_ctx_head_mix_exemption_scoped(self):
     def allowed(mode_mix, name="W_u2", repl="auto", leaf="kernel"):
       cfg = SimpleNamespace(decoder_block="loom", loom_ctx_head_mix=mode_mix, loom_replicate_rank_up=repl)

@@ -24091,6 +24091,7 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearGQA8Q32CtxHeadMixWO(LoomForme
 
 class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOQRScale(LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO):
     # ledger only: codex/loom-serial-gqa, /home/xd/.codex/worktrees/loom-serial-gqa/maxtext.
+    # code_commit: 1d964cb; UE5a xd-v5p-16-qros-1227-maxtext, steps 20-99 mean 0.689375 step/s.
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOQRScale'
     loom_qr_modulation = 'scale'
     base_mlp_dim = 3208
@@ -24100,6 +24101,7 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOQRScale(LoomForme
 
 class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOQRHeadMix(LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO):
     # ledger only: codex/loom-serial-gqa, /home/xd/.codex/worktrees/loom-serial-gqa/maxtext.
+    # code_commit: 1d964cb; UE5a xd-v5p-16-qrom-1227-maxtext, steps 20-99 mean 0.652838 step/s.
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOQRHeadMix'
     loom_qr_modulation = 'head_mix'
     base_mlp_dim = 3180

@@ -24096,6 +24096,7 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearGQA8Q32CtxHeadMixWO(LoomForme
 class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOQRScale(LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO):
     # ledger only: codex/loom-serial-gqa, /home/xd/.codex/worktrees/loom-serial-gqa/maxtext.
     # code_commit: 1d964cb; UE5a xd-v5p-16-qros-1227-maxtext, steps 20-99 mean 0.689375 step/s.
+    # User stop CP11400/P2. Early deficit narrowed but persisted vs WO, +.001977 / .98948x through 11.2k. Speed +.2%.
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOQRScale'
     loom_qr_modulation = 'scale'
     base_mlp_dim = 3208
@@ -24106,6 +24107,7 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOQRScale(LoomForme
 class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOQRHeadMix(LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO):
     # ledger only: codex/loom-serial-gqa, /home/xd/.codex/worktrees/loom-serial-gqa/maxtext.
     # code_commit: 1d964cb; UE5a xd-v5p-16-qrom-1227-maxtext, steps 20-99 mean 0.652838 step/s.
+    # User stop CP10626/P2. Near parity vs WO (+.000021 / .99992x) and -.00176 vs QRScale through 10.4k. Speed -5.2% vs WO.
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOQRHeadMix'
     loom_qr_modulation = 'head_mix'
     base_mlp_dim = 3180

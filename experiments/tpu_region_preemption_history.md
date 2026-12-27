@@ -1119,6 +1119,12 @@ active leases are censored, and manual migration releases are not preemptions.
 | `LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWODedR64` | v5p-16 (`xd-v5p-16-ctxdeds-1226-maxtext`) | `us-central1-a` | 2026-12-26 17:41:32 | 2026-12-27 00:10:20 | run_stop | UE5a primary, UC1a backup |
 | `LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWODedR128` | v5p-16 (`xd-v5p-16-ctxdedd-1226-maxtext`) | `us-east5-a` | 2026-12-26 17:30:42 | 2026-12-26 17:54:59 | resource_switch | UE5a primary, UC1a backup |
 | `LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWODedR128` | v5p-16 (`xd-v5p-16-ctxdedd-1226-maxtext`) | `us-central1-a` | 2026-12-26 17:54:59 | 2026-12-26 23:50:42 | run_stop | UE5a primary, UC1a backup |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOQRScale` | v5p-16 (`xd-v5p-16-qros-1227-maxtext`) | `us-east5-a` | 2026-12-27 02:41:37 | 2026-12-27 05:11:51 | resource_switch | UE5a primary, UC1a backup |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOQRScale` | v5p-16 (`xd-v5p-16-qros-1227-maxtext`) | `us-central1-a` | 2026-12-27 05:11:51 | 2026-12-27 06:17:52 | resource_switch | UE5a primary, UC1a backup |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOQRScale` | v5p-16 (`xd-v5p-16-qros-1227-maxtext`) | `us-east5-a` | 2026-12-27 06:17:52 | 2026-12-27 08:22:54 | run_stop | UE5a primary, UC1a backup |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOQRHeadMix` | v5p-16 (`xd-v5p-16-qrom-1227-maxtext`) | `us-east5-a` | 2026-12-27 02:44:20 | 2026-12-27 05:12:16 | resource_switch | UE5a primary, UC1a backup |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOQRHeadMix` | v5p-16 (`xd-v5p-16-qrom-1227-maxtext`) | `us-central1-a` | 2026-12-27 05:12:16 | 2026-12-27 06:23:37 | resource_switch | UE5a primary, UC1a backup |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOQRHeadMix` | v5p-16 (`xd-v5p-16-qrom-1227-maxtext`) | `us-east5-a` | 2026-12-27 06:23:37 | 2026-12-27 08:22:58 | run_stop | UE5a primary, UC1a backup |
 
 ## READY leases
 
@@ -2645,6 +2651,12 @@ active leases are censored, and manual migration releases are not preemptions.
 | `LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWORank2` | 2 | `us-central1-a` | 2026-12-26 16:09:50 | 2026-12-26 21:33:37 | 5:23:47 | completed, released |
 | `LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWODedR128` | 2 | `us-central1-a` | 2026-12-26 19:41:00 | 2026-12-26 23:50:42 | 4:09:42 | completed, released |
 | `LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWODedR64` | 2 | `us-central1-a` | 2026-12-26 20:14:08 | 2026-12-27 00:10:20 | 3:56:12 | completed, released |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOQRScale` | 1 | `us-east5-a` | 2026-12-27 02:46:50 | 2026-12-27 04:42:06 | 1:55:16 | preempted |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOQRHeadMix` | 1 | `us-east5-a` | 2026-12-27 02:48:30 | 2026-12-27 04:42:14 | 1:53:44 | preempted |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOQRScale` | 2 | `us-central1-a` | 2026-12-27 05:11:54 | 2026-12-27 06:00:38 | 0:48:44 | preempted |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOQRHeadMix` | 2 | `us-central1-a` | 2026-12-27 05:12:21 | 2026-12-27 06:00:50 | 0:48:29 | preempted |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOQRScale` | 3 | `us-east5-a` | 2026-12-27 06:17:57 | 2026-12-27 08:22:54 | 2:04:57 | user stop, released |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOQRHeadMix` | 3 | `us-east5-a` | 2026-12-27 06:23:47 | 2026-12-27 08:22:58 | 1:59:11 | user stop, released |
 | `Llama2XLPropTruePileMHA` | 1 | `us-east5-a` | 2026-09-28 09:44:22 | by 2026-09-29 00:16:16 | ≤14h31m54s | paused for distinct-data extension; TPU/queue verified absent, no preemption |
 
 | `BamPythia2p8BSotaIndependentR768PallasShortTrainMemoryMLPRatio2to1AllR640SeparateVOKeys` | 1 | `us-east5-a` | 2026-10-25 14:23:32 | 2026-10-26 09:26:09 | 19h02m37s | common-horizon pause21554; P0; CP committed, all workers stopped, guard release plus independent node/queue absence checks, TB synced |

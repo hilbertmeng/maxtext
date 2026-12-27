@@ -94,6 +94,25 @@ class RoPEOverwriteTest(unittest.TestCase):
         self.assertEqual(kernels, [tuple(shape)])
     self._check_gradients([(exp, [])])
 
+  def test_serial_linear_gqa(self):
+    for exp, delta, mix in [
+        ('LoomFormerMediumRoPEOverwriteSerialFFNMLinearGQA8Q32', -896, 'none'),
+        ('LoomFormerMediumRoPEOverwriteSerialFFNMLinearGQA8Q32CtxHeadMixWO', -320, 'wo_only')]:
+      with self.subTest(exp=exp), tempfile.TemporaryDirectory() as tmp:
+        (Path(tmp) / "loom_merge_test").mkdir()
+        cfg = _init_cfg(tmp, [f'exp_name={exp}', 'per_device_batch_size=1', 'max_target_length=128'])
+        self.assertEqual((cfg.num_query_heads, cfg.num_kv_heads, cfg.emb_dim, cfg.head_dim), (32, 8, 1200, 75))
+        self.assertEqual((cfg.loom_ffn_m_type, cfg.loom_ctx_head_mix), ('linear', mix))
+        self.assertTrue(cfg.loom_serial_ffn_m and cfg.loom_pallas and cfg.loom_splash and cfg.rope_overwrite)
+        model, mesh = _make_model_and_mesh(cfg)
+        tok = jnp.ones((1, 128), jnp.int32)
+        with mesh, nn_partitioning.axis_rules(cfg.logical_axis_rules):
+          tree = jax.eval_shape(lambda key: model.init({'params': key}, tok, jnp.arange(128)[None],
+              tok, tok.astype(jnp.float32), tok, enable_dropout=False), jax.random.PRNGKey(0))
+        params = max_utils.unbox_logicallypartioned(tree['params'])
+        self.assertEqual(sum(np.prod(x.shape) for x in jax.tree.leaves(params)), 432132628 + delta)
+        self._check_gradients([(exp, [])])
+
   def _check_gradients(self, cases):
     # CPU interpretation exercises the real packed read, shift, pre-norm and both writers.
     original_read, original_write = lp.read, lp.write
@@ -114,6 +133,9 @@ class RoPEOverwriteTest(unittest.TestCase):
               'max_target_length=128', 'per_device_batch_size=1', 'dtype=float32',
               'weight_dtype=float32', 'remat_policy=none', 'loom_splash=False',
               'logits_fp32_output_bf16_backward=False'] + extra
+          if 'GQA8Q32' in exp:
+            common = [v for v in common if not v.startswith(('base_num_query_heads=', 'base_num_kv_heads='))]
+            common += ['base_num_query_heads=8', 'base_num_kv_heads=2']
           cfg = _init_cfg(tmp, common + ['loom_pallas=False'])
           cfg_fused = _init_cfg(tmp, common + ['loom_pallas=True'])
           model, mesh = _make_model_and_mesh(cfg)

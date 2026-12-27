@@ -883,13 +883,15 @@ def dc2_flash_attention(
 
 
 def pack_pre_dc_weights(w_pre: jax.Array) -> jax.Array:
-  """Packs `w_pre [B, T, G, M_out, M_in]` in `(M_in, M_out)` column-major order into `[B, G, W_PAD, T]` FP32."""
+  """Packs `w_pre [B, T, G, M_out, M_in]` with 8-sublane-padded `M_out` into `[B, G, M_in * M_PAD, T]` FP32."""
   b, t, g, m_out, m_in = w_pre.shape
   if m_out != m_in:
     raise ValueError(f"pack_pre_dc_weights expects square group matrices, got {w_pre.shape}")
-  packed = w_pre.astype(F32).transpose(0, 2, 4, 3, 1).reshape(b, g, m_in * m_out, t)
-  pad = _pad8(packed.shape[2]) - packed.shape[2]
-  return jnp.pad(packed, ((0, 0), (0, 0), (0, pad), (0, 0))) if pad else packed
+  m_pad = _pad8(m_out)
+  w = w_pre.astype(F32).transpose(0, 2, 4, 3, 1)  # [B, G, M_in, M_out, T]
+  if m_pad > m_out:
+    w = jnp.pad(w, ((0, 0), (0, 0), (0, 0), (0, m_pad - m_out), (0, 0)))
+  return w.reshape(b, g, m_in * m_pad, t)
 
 
 def _reference_pre_dc_attention(
@@ -966,8 +968,7 @@ def _make_tpu_pre_dc_kernels(
     raise ValueError("block_kv must be a multiple of block_kv_compute.")
 
   M_PAD = _pad8(M)
-  W_ACT = M * M
-  W_PAD = _pad8(W_ACT)
+  W_PAD = M * M_PAD
   num_fwd_sub = bkv // ckv
   num_bwd_sub = bwd_bkv // bwd_ckv
   cparams = pltpu.CompilerParams(
@@ -982,11 +983,12 @@ def _make_tpu_pre_dc_kernels(
     return jnp.pad(x, ((0, M_PAD - M), (0, 0))) if M_PAD > M else x
 
   def _mix_scores(s_raw, wpre):
-    s_tilde = wpre[0:M, None, :] * s_raw[0:1, :, :]
+    s_pad = lax.slice_in_dim(wpre, 0, M_PAD, axis=0)[:, None, :] * lax.slice_in_dim(s_raw, 0, 1, axis=0)
     for m in range(1, M):
-      w_col = wpre[m * M : (m + 1) * M, :]
-      s_tilde = s_tilde + w_col[:, None, :] * s_raw[m : m + 1, :, :]
-    return s_tilde
+      w_col = lax.slice_in_dim(wpre, m * M_PAD, (m + 1) * M_PAD, axis=0)
+      s_m = lax.slice_in_dim(s_raw, m, m + 1, axis=0)
+      s_pad = s_pad + w_col[:, None, :] * s_m
+    return lax.slice_in_dim(s_pad, 0, M, axis=0) if M_PAD > M else s_pad
 
   def _load_seg_pair(q_seg_ref, k_seg_ref, sub, step_ckv, target_bq):
     if not use_segment_ids:
@@ -1151,17 +1153,17 @@ def _make_tpu_pre_dc_kernels(
         dp = jnp.where(valid[None, :, :], _dot(v_sub, do, (((1,), (1,)), ((0,), (0,)))), 0.0)
         ds_tilde = p * (dp - delta[:, None, :])
 
+        ds_tilde_pad = jnp.pad(ds_tilde, ((0, M_PAD - M), (0, 0), (0, 0))) if M_PAD > M else ds_tilde
         ds_parts, dw_parts = [], []
         for m in range(M):
-          w_col = wpre[m * M : (m + 1) * M, :]
-          ds_m = jnp.sum(w_col[:, None, :] * ds_tilde, axis=0, keepdims=True)
-          dw_col = jnp.sum(ds_tilde * s_raw[m : m + 1, :, :], axis=1)
+          w_col = lax.slice_in_dim(wpre, m * M_PAD, (m + 1) * M_PAD, axis=0)
+          s_m = lax.slice_in_dim(s_raw, m, m + 1, axis=0)
+          ds_m = jnp.sum(w_col[:, None, :] * ds_tilde_pad, axis=0, keepdims=True)
+          dw_col = jnp.sum(ds_tilde_pad * s_m, axis=1)
           ds_parts.append(ds_m)
           dw_parts.append(dw_col)
         ds_raw = jnp.concatenate(ds_parts, axis=0)
         dwp = jnp.concatenate(dw_parts, axis=0)
-        if W_PAD > W_ACT:
-          dwp = jnp.pad(dwp, ((0, W_PAD - W_ACT), (0, 0)))
 
         dk_step = _dot(q, ds_raw.astype(q.dtype), (((2,), (2,)), ((0,), (0,))))
         dq_sub = _dot(k_sub, ds_raw.astype(k_sub.dtype), (((2,), (1,)), ((0,), (0,))))

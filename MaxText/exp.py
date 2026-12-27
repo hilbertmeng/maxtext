@@ -24070,6 +24070,7 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearGQA8Q32(LoomFormerMediumRoPEO
     """Compact 8KV with 32 queries, local O and attention writes. Residual writers stay at 16."""
     # ledger only: codex/loom-serial-gqa, /home/xd/.codex/worktrees/loom-serial-gqa/maxtext.
     # code_commit: 8044138; UE5a xd-v5p-16-sgqag-1227-maxtext, steps 20-99 mean 0.534838 step/s.
+    # Paused CP12925/P0. Provisional advantage faded to -.002138 / 1.01207x vs linear at 12.8k. Speed -25.5%, KV cache -50%.
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearGQA8Q32'
     base_num_query_heads = 32
     base_num_kv_heads = 8
@@ -24082,6 +24083,7 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearGQA8Q32CtxHeadMixWO(LoomForme
     """32x32 context-only head mixing on the vector output path."""
     # ledger only: codex/loom-serial-gqa, /home/xd/.codex/worktrees/loom-serial-gqa/maxtext.
     # code_commit: 8044138; UE5a xd-v5p-16-sgqab-1227-maxtext, steps 20-99 mean 0.501138 step/s.
+    # Paused CP10531/P2. Sustained lead through 10.4k: -.008174 vs linear, -.005341 vs GQA, -.001543 vs WO. Matched retention 87.2%.
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearGQA8Q32CtxHeadMixWO'
     loom_ctx_head_mix = 'wo_only'
     base_mlp_dim = 2606

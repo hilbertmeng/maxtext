@@ -1125,6 +1125,10 @@ active leases are censored, and manual migration releases are not preemptions.
 | `LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOQRHeadMix` | v5p-16 (`xd-v5p-16-qrom-1227-maxtext`) | `us-east5-a` | 2026-12-27 02:44:20 | 2026-12-27 05:12:16 | resource_switch | UE5a primary, UC1a backup |
 | `LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOQRHeadMix` | v5p-16 (`xd-v5p-16-qrom-1227-maxtext`) | `us-central1-a` | 2026-12-27 05:12:16 | 2026-12-27 06:23:37 | resource_switch | UE5a primary, UC1a backup |
 | `LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOQRHeadMix` | v5p-16 (`xd-v5p-16-qrom-1227-maxtext`) | `us-east5-a` | 2026-12-27 06:23:37 | 2026-12-27 08:22:58 | run_stop | UE5a primary, UC1a backup |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMLinearGQA8Q32` | v5p-16 (`xd-v5p-16-sgqag-1227-maxtext`) | `us-east5-a` | 2026-12-27 02:30:23 | 2026-12-27 09:24:20 | user pause, checkpoint and cursor verified, TPU released | UE5a primary, UC1a backup |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMLinearGQA8Q32CtxHeadMixWO` | v5p-16 (`xd-v5p-16-sgqab-1227-maxtext`) | `us-east5-a` | 2026-12-27 02:30:32 | 2026-12-27 05:12:06 | resource_switch | UE5a primary, UC1a backup |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMLinearGQA8Q32CtxHeadMixWO` | v5p-16 (`xd-v5p-16-sgqab-1227-maxtext`) | `us-central1-a` | 2026-12-27 05:12:06 | 2026-12-27 06:17:08 | resource_switch | UE5a primary, UC1a backup |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMLinearGQA8Q32CtxHeadMixWO` | v5p-16 (`xd-v5p-16-sgqab-1227-maxtext`) | `us-east5-a` | 2026-12-27 06:17:08 | 2026-12-27 09:24:20 | user pause, checkpoint and cursor verified, TPU released | UE5a primary, UC1a backup |
 
 ## READY leases
 
@@ -2653,10 +2657,14 @@ active leases are censored, and manual migration releases are not preemptions.
 | `LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWODedR64` | 2 | `us-central1-a` | 2026-12-26 20:14:08 | 2026-12-27 00:10:20 | 3:56:12 | completed, released |
 | `LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOQRScale` | 1 | `us-east5-a` | 2026-12-27 02:46:50 | 2026-12-27 04:42:06 | 1:55:16 | preempted |
 | `LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOQRHeadMix` | 1 | `us-east5-a` | 2026-12-27 02:48:30 | 2026-12-27 04:42:14 | 1:53:44 | preempted |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMLinearGQA8Q32CtxHeadMixWO` | 1 | `us-east5-a` | 2026-12-27 02:35:21 | 2026-12-27 04:42:20 | 2:06:59 | preempted |
 | `LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOQRScale` | 2 | `us-central1-a` | 2026-12-27 05:11:54 | 2026-12-27 06:00:38 | 0:48:44 | preempted |
 | `LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOQRHeadMix` | 2 | `us-central1-a` | 2026-12-27 05:12:21 | 2026-12-27 06:00:50 | 0:48:29 | preempted |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMLinearGQA8Q32CtxHeadMixWO` | 2 | `us-central1-a` | 2026-12-27 05:12:11 | 2026-12-27 06:00:58 | 0:48:47 | preempted |
 | `LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOQRScale` | 3 | `us-east5-a` | 2026-12-27 06:17:57 | 2026-12-27 08:22:54 | 2:04:57 | user stop, released |
 | `LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOQRHeadMix` | 3 | `us-east5-a` | 2026-12-27 06:23:47 | 2026-12-27 08:22:58 | 1:59:11 | user stop, released |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMLinearGQA8Q32CtxHeadMixWO` | 3 | `us-east5-a` | 2026-12-27 06:17:11 | 2026-12-27 09:24:20 | 3:07:09 | user pause, checkpoint and cursor verified, TPU released |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMLinearGQA8Q32` | 1 | `us-east5-a` | 2026-12-27 02:35:34 | 2026-12-27 09:24:20 | 6:48:46 | user pause, checkpoint and cursor verified, TPU released |
 | `Llama2XLPropTruePileMHA` | 1 | `us-east5-a` | 2026-09-28 09:44:22 | by 2026-09-29 00:16:16 | ≤14h31m54s | paused for distinct-data extension; TPU/queue verified absent, no preemption |
 
 | `BamPythia2p8BSotaIndependentR768PallasShortTrainMemoryMLPRatio2to1AllR640SeparateVOKeys` | 1 | `us-east5-a` | 2026-10-25 14:23:32 | 2026-10-26 09:26:09 | 19h02m37s | common-horizon pause21554; P0; CP committed, all workers stopped, guard release plus independent node/queue absence checks, TB synced |

@@ -24169,6 +24169,30 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG2(LoomForme
     ]
 
 
+class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOSaveSplash(LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO):
+    """Save attention (O, LSE) across remat (`full_save_splash`) on CtxHeadMixWO control."""
+    # ledger only: codex/loom-kronecker-wo, /home/xd/.codex/worktrees/loom-kronecker-wo/maxtext.
+    model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOSaveSplash'
+    remat_policy = 'full_save_splash'
+    bam_splash_residual_name = 'bam_splash_residual'
+
+
+class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG4SaveSplash(LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG4):
+    """Save pre_dc_flash (O, LSE) across remat (`full_save_splash`) to skip backward attention recomputation."""
+    # ledger only: codex/loom-kronecker-wo, /home/xd/.codex/worktrees/loom-kronecker-wo/maxtext.
+    model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG4SaveSplash'
+    remat_policy = 'full_save_splash'
+    bam_splash_residual_name = 'bam_splash_residual'
+
+
+class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG2SaveSplash(LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG2):
+    """Save pre_dc_flash (O, LSE) across remat (`full_save_splash`) to skip backward attention recomputation."""
+    # ledger only: codex/loom-kronecker-wo, /home/xd/.codex/worktrees/loom-kronecker-wo/maxtext.
+    model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG2SaveSplash'
+    remat_policy = 'full_save_splash'
+    bam_splash_residual_name = 'bam_splash_residual'
+
+
 class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPostAttnWrite(LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO):
     """Generate attention MWrite slot addresses and gates serially from post-attention ln_2(x + dx)."""
     # ledger only: codex/loom-kronecker-wo, /home/xd/.codex/worktrees/loom-kronecker-wo/maxtext.

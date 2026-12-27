@@ -1071,7 +1071,7 @@ def _make_tpu_pre_dc_kernels(
       l_s_ref[...] = jnp.zeros_like(l_s_ref)
       o_s_ref[...] = jnp.zeros_like(o_s_ref)
 
-    q_sm = _hdm_to_sm(q_ref, D_qk, D_qk_pad)
+    q = q_ref[...]
     wpre = wpre_ref[...]
     q_end_excl = (q_idx + 1) * bq - (1 if strictly_causal else 0)
 
@@ -1080,11 +1080,13 @@ def _make_tpu_pre_dc_kernels(
 
       @pl.when(k_start <= q_end_excl)
       def _run_sub():
-        sl = None if num_fwd_sub == 1 else pl.ds(sub * ckv, ckv)
-        k_sm = _hdm_to_sm(k_ref, D_qk, D_qk_pad, sl=sl)
-        v_sm = _hdm_to_sm(v_ref, D_v, D_v_pad, sl=sl)
+        if num_fwd_sub == 1:
+          k_sub, v_sub = k_ref[...], v_ref[...]
+        else:
+          sl = pl.ds(sub * ckv, ckv)
+          k_sub, v_sub = k_ref[:, sl, :], v_ref[:, sl, :]
 
-        s_raw = _dot(k_sm, q_sm, (((1,), (1,)), ((0,), (0,))))
+        s_raw = _dot(k_sub, q, (((2,), (2,)), ((0,), (0,))))
         s_tilde = _mix_scores(s_raw, wpre)
         q_s, k_s = _load_seg_pair(q_seg_ref, k_seg_ref, sub, ckv, bq)
         valid = _sub_valid(md, q_idx * bq, k_start, bq, ckv, q_s, k_s, strictly_causal)
@@ -1095,14 +1097,15 @@ def _make_tpu_pre_dc_kernels(
         alpha = jnp.where(m_prev > DEFAULT_MASK_VALUE, jnp.exp(m_prev - m_next), 0.0)
         p_sub = jnp.where(valid[None, :, :], jnp.exp(s_masked - m_next[:, None, :]), 0.0)
         l_next = alpha * l_s_ref[...][:M, :] + jnp.sum(p_sub, axis=1)
-        o_step = _dot(v_sm, p_sub.astype(v_sm.dtype), (((2,), (1,)), ((0,), (0,))))
+        v_pad = jnp.pad(v_sub, ((0, 0), (0, 0), (0, D_v_pad - D_v))) if D_v_pad > D_v else v_sub
+        o_step = _dot(v_pad, p_sub.astype(v_sub.dtype), (((1,), (1,)), ((0,), (0,))))
         o_s_ref[...] = o_s_ref[...] * alpha[:, None, :] + o_step
         m_s_ref[...], l_s_ref[...] = _pad_m(m_next), _pad_m(l_next)
 
     if num_fwd_sub == 1:
       fwd_sub_step(0, None)
     else:
-      lax.fori_loop(0, num_fwd_sub, fwd_sub_step, None, unroll=(M <= 4))
+      lax.fori_loop(0, num_fwd_sub, fwd_sub_step, None)
 
     @pl.when(is_last == 1)
     def _done():
@@ -1331,7 +1334,7 @@ def pre_dc_flash_attention(
     bwd_bkv = min(int(getattr(config, "dc_grouped_bwd_block_kv", bwd_cap)), bwd_cap, seq_len)
     bwd_ckv = min(int(getattr(config, "dc_grouped_bwd_block_kv_compute", bwd_ckv_cap)), bwd_ckv_cap, bwd_bkv)
   elif group_heads <= 8 and qk_lanes <= 128:
-    bq = min(int(getattr(config, "dc_grouped_block_q", 1024)), 1024, seq_len)
+    bq = min(int(getattr(config, "dc_grouped_block_q", 512)), 512, seq_len)
     bkv = min(int(getattr(config, "dc_grouped_block_kv", 1024)), 1024, seq_len)
     ckv = min(int(getattr(config, "dc_grouped_block_kv_compute", 512)), 512, bkv)
     bwd_bq = min(int(getattr(config, "dc_grouped_bwd_block_q", 512)), 512, seq_len)

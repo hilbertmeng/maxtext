@@ -24198,6 +24198,35 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWODedR128(LoomForme
     ]
 
 
+class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG4(LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO):
+    """Single-pass Flash pre-compose (G=4, full 4x4 within-group from shared xr, no redundant dd) + CtxHeadMixWO."""
+    # ledger only: codex/loom-kronecker-wo, /home/xd/.codex/worktrees/loom-kronecker-wo/maxtext.
+    model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG4'
+    loom_attention = 'pre_dc_flash'
+    loom_dc_num_groups = 4
+    base_mlp_dim = 3199
+    loom_last_ffn_x_dim = 3868
+    compare_runs = [
+        'LoomFormerMediumRoPEOverwriteSerialFFNMLinear',
+        'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO',
+    ]
+
+
+class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG2(LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO):
+    """Single-pass Flash pre-compose (G=2, full 8x8 within-group from shared xr, no redundant dd) + CtxHeadMixWO."""
+    # ledger only: codex/loom-kronecker-wo, /home/xd/.codex/worktrees/loom-kronecker-wo/maxtext.
+    model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG2'
+    loom_attention = 'pre_dc_flash'
+    loom_dc_num_groups = 2
+    base_mlp_dim = 3195
+    loom_last_ffn_x_dim = 3853
+    compare_runs = [
+        'LoomFormerMediumRoPEOverwriteSerialFFNMLinear',
+        'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO',
+        'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG4',
+    ]
+
+
 class LoomFormerMediumRoPEOverwriteSerialFFNMLinearGELU(LoomFormerMediumRoPEOverwriteSerialFFNM):
     # ledger only: codex/loom-serial-width, /home/xd/.codex/worktrees/loom-serial-width/maxtext.
     # code_commit: 3f4085c; UC1a xd-v5p-16-swgelu-1222-maxtext, steps 20-99 mean 0.71413 step/s.

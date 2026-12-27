@@ -883,15 +883,34 @@ def dc2_flash_attention(
 
 
 def pack_pre_dc_weights(w_pre: jax.Array) -> jax.Array:
-  """Packs `w_pre [B, T, G, M_out, M_in]` with 8-sublane-padded `M_out` into `[B, G, M_in * M_PAD, T]` FP32."""
+  """Packs `w_pre [B, T, G, M_out, M_in]` in `(M_out, M_in)` order into `[B, G, W_PAD, T]` FP32."""
   b, t, g, m_out, m_in = w_pre.shape
   if m_out != m_in:
     raise ValueError(f"pack_pre_dc_weights expects square group matrices, got {w_pre.shape}")
-  m_pad = _pad8(m_out)
-  w = w_pre.astype(F32).transpose(0, 2, 4, 3, 1)  # [B, G, M_in, M_out, T]
-  if m_pad > m_out:
-    w = jnp.pad(w, ((0, 0), (0, 0), (0, 0), (0, m_pad - m_out), (0, 0)))
-  return w.reshape(b, g, m_in * m_pad, t)
+  w = w_pre.astype(F32).transpose(0, 2, 3, 4, 1).reshape(b, g, m_out * m_in, t)
+  w_pad = _pad8(w.shape[2])
+  if w_pad > w.shape[2]:
+    w = jnp.pad(w, ((0, 0), (0, 0), (0, w_pad - w.shape[2]), (0, 0)))
+  return w
+
+
+@functools.lru_cache(maxsize=32)
+def _compact_q_major_schedule(seq_len: int, b_q: int, b_kv: int, strictly_causal: bool = False):
+  """Compact 1D causal `(q_idx, kv_idx, mode, is_first, is_last)` worklist skipping upper-triangular tiles."""
+  nq, nkv = seq_len // b_q, seq_len // b_kv
+  rows = []
+  for i in range(nq):
+    q_start, q_end = i * b_q, (i + 1) * b_q - 1
+    active = []
+    for j in range(nkv):
+      k_start, k_end = j * b_kv, (j + 1) * b_kv - 1
+      has_valid = (k_start < q_end) if strictly_causal else (k_start <= q_end)
+      if has_valid or j == 0:
+        full_unmasked = (k_end < q_start) if strictly_causal else (k_end <= q_start)
+        active.append((j, 2 if full_unmasked else 1))
+    for idx, (j, md) in enumerate(active):
+      rows.append((i, j, md, int(idx == 0), int(idx == len(active) - 1)))
+  return np.asarray(rows, dtype=np.int32).T  # [5, num_active]
 
 
 def _reference_pre_dc_attention(
@@ -957,21 +976,24 @@ def _make_tpu_pre_dc_kernels(
     dot_prec: Any = None,
     interpret: bool = False,
 ):
-  """Builds single-pass online-softmax forward & single-pass KV-major backward Pallas kernels."""
+  """Builds `HEAD_DIM_MINOR` `[B, G, M, T, D]` compact-causal forward & KV-major backward Pallas kernels."""
   G, M = num_groups, group_heads
   D_qk, D_v = qk_dim, v_dim
-  if D_qk % 8 != 0 or D_v % 8 != 0:
-    raise ValueError(f"pre_dc_pallas requires sublane-aligned D_qk ({D_qk}) % 8 == 0 and D_v ({D_v}) % 8 == 0.")
   if bq % 128 != 0 or ckv % 128 != 0 or bwd_bq % 128 != 0 or bwd_ckv % 128 != 0:
     raise ValueError("pre_dc_pallas block sizes must be multiples of 128.")
   if bkv % ckv != 0 or bwd_bkv % bwd_ckv != 0:
     raise ValueError("block_kv must be a multiple of block_kv_compute.")
 
   M_PAD = _pad8(M)
-  W_PAD = M * M_PAD
+  W_PAD = _pad8(M * M)
   num_fwd_sub = bkv // ckv
   num_bwd_sub = bwd_bkv // bwd_ckv
-  cparams = pltpu.CompilerParams(
+  v_lanes = ((D_v + 127) // 128) * 128
+  fwd_cparams = pltpu.CompilerParams(
+      dimension_semantics=("parallel", "parallel", "arbitrary"),
+      vmem_limit_bytes=int(vmem_mib) * 1024 * 1024,
+  )
+  bwd_cparams = pltpu.CompilerParams(
       dimension_semantics=("parallel", "parallel", "parallel", "arbitrary"),
       vmem_limit_bytes=int(vmem_mib) * 1024 * 1024,
   )
@@ -979,22 +1001,21 @@ def _make_tpu_pre_dc_kernels(
   def _dot(lhs, rhs, dims):
     return lax.dot_general(lhs, rhs, dims, precision=dot_prec, preferred_element_type=F32)
 
-  def _pad_m(x):
-    return jnp.pad(x, ((0, M_PAD - M), (0, 0))) if M_PAD > M else x
+  def _row_to_col(v_1_bq, width: int):
+    col = jnp.broadcast_to(v_1_bq, (v_lanes, v_1_bq.shape[1])).T
+    return col[:, :width] if v_lanes > width else col
 
-  def _mix_scores(s_raw, wpre):
-    s_pad = lax.slice_in_dim(wpre, 0, M_PAD, axis=0)[:, None, :] * lax.slice_in_dim(s_raw, 0, 1, axis=0)
+  def _mix_one_head(s_list, wh):
+    acc = wh[0] * s_list[0]
     for m in range(1, M):
-      w_col = lax.slice_in_dim(wpre, m * M_PAD, (m + 1) * M_PAD, axis=0)
-      s_m = lax.slice_in_dim(s_raw, m, m + 1, axis=0)
-      s_pad = s_pad + w_col[:, None, :] * s_m
-    return lax.slice_in_dim(s_pad, 0, M, axis=0) if M_PAD > M else s_pad
+      acc = acc + wh[m] * s_list[m]
+    return acc
 
   def _load_seg_pair(q_seg_ref, k_seg_ref, sub, step_ckv, target_bq):
     if not use_segment_ids:
       return None, None
     q_s = q_seg_ref[:1, :]
-    k_slice = k_seg_ref[pl.ds(sub * step_ckv, step_ckv), :]
+    k_slice = k_seg_ref[...] if step_ckv == k_seg_ref.shape[0] else k_seg_ref[pl.ds(sub * step_ckv, step_ckv), :]
     rep = target_bq // 128
     k_s = jnp.tile(k_slice, (1, rep)) if interpret else pltpu.repeat(k_slice, rep, axis=1)
     return q_s, k_s
@@ -1006,114 +1027,119 @@ def _make_tpu_pre_dc_kernels(
     k_seg = lax.broadcast_in_dim(seg_ids, (b_dim, t_dim, 128), (0, 1))
     return q_seg, k_seg
 
-  # 1. Single-Pass Online-Softmax Forward (grid: B, G, nq, nkv)
+  # 1. Single-Pass Compact-Causal Online-Softmax Forward (grid: B, G, num_active)
   def _fwd_pre_kernel(
-      kv_idx_ref, run_mask_ref,
+      sched_ref,
       q_ref, k_ref, v_ref, wpre_ref, q_seg_ref, k_seg_ref,
       o_ref, lse_ref,
       m_s_ref, l_s_ref, o_s_ref,
   ):
-    q_idx, step_idx = pl.program_id(2), pl.program_id(3)
-    nkv = run_mask_ref.shape[1]
+    step = pl.program_id(2)
+    q_idx = sched_ref[0, step]
+    kv_idx = sched_ref[1, step]
+    md = sched_ref[2, step]
+    is_first = sched_ref[3, step]
+    is_last = sched_ref[4, step]
 
-    @pl.when(step_idx == 0)
+    @pl.when(is_first == 1)
     def _init():
       m_s_ref[...] = jnp.full_like(m_s_ref, DEFAULT_MASK_VALUE)
       l_s_ref[...] = jnp.zeros_like(l_s_ref)
       o_s_ref[...] = jnp.zeros_like(o_s_ref)
 
-    md = run_mask_ref[q_idx, step_idx]
-    kv_idx = kv_idx_ref[q_idx, step_idx]
+    q_list = [q_ref[m] for m in range(M)]
+    w_rows = [[wpre_ref[pl.ds(h * M + m, 1), :] for m in range(M)] for h in range(M)]
 
-    @pl.when(md > 0)
-    def _body():
-      q = q_ref[...]
-      wpre = wpre_ref[...]
-
-      def sub_step(sub, _):
-        sl = pl.ds(sub * ckv, ckv)
-        k_sub, v_sub = k_ref[:, :, sl], v_ref[:, :, sl]
-        s_raw = _dot(k_sub, q, (((1,), (1,)), ((0,), (0,))))
-        s_tilde = _mix_scores(s_raw, wpre)
-        q_s, k_s = _load_seg_pair(q_seg_ref, k_seg_ref, sub, ckv, bq)
-        valid = _sub_valid(md, q_idx * bq, kv_idx * bkv + sub * ckv, bq, ckv, q_s, k_s, strictly_causal)
-        s_masked = jnp.where(valid[None, :, :], s_tilde, DEFAULT_MASK_VALUE)
-
-        m_prev = m_s_ref[...][:M, :]
-        m_next = jnp.maximum(m_prev, jnp.max(s_masked, axis=1))
-        alpha = jnp.where(m_prev > DEFAULT_MASK_VALUE, jnp.exp(m_prev - m_next), 0.0)
-        p_sub = jnp.where(valid[None, :, :], jnp.exp(s_masked - m_next[:, None, :]), 0.0)
-        l_next = alpha * l_s_ref[...][:M, :] + jnp.sum(p_sub, axis=1)
-        o_s_ref[...] = o_s_ref[...] * alpha[:, None, :] + _dot(
-            v_sub, p_sub.astype(v_sub.dtype), (((2,), (1,)), ((0,), (0,)))
-        )
-        m_s_ref[...], l_s_ref[...] = _pad_m(m_next), _pad_m(l_next)
-
+    def fwd_sub_step(sub, _):
       if num_fwd_sub == 1:
-        sub_step(0, None)
+        k_list = [k_ref[m] for m in range(M)]
+        v_list = [v_ref[m] for m in range(M)]
       else:
-        lax.fori_loop(0, num_fwd_sub, sub_step, None)
+        sl = pl.ds(sub * ckv, ckv)
+        k_list = [k_ref[m, sl, :] for m in range(M)]
+        v_list = [v_ref[m, sl, :] for m in range(M)]
 
-    @pl.when(step_idx == nkv - 1)
+      s_raw = [_dot(k_list[m], q_list[m], (((1,), (1,)), ((), ()))) for m in range(M)]
+      q_s, k_s = _load_seg_pair(q_seg_ref, k_seg_ref, sub, ckv, bq)
+      valid = _sub_valid(md, q_idx * bq, kv_idx * bkv + sub * ckv, bq, ckv, q_s, k_s, strictly_causal)
+
+      for h in range(M):
+        s_tilde_h = _mix_one_head(s_raw, w_rows[h])
+        s_masked = jnp.where(valid, s_tilde_h, DEFAULT_MASK_VALUE)
+        m_prev = m_s_ref[pl.ds(h, 1), :]
+        m_next = jnp.maximum(m_prev, jnp.max(s_masked, axis=0, keepdims=True))
+        alpha = jnp.where(m_prev > DEFAULT_MASK_VALUE, jnp.exp(m_prev - m_next), 0.0)
+        p_h = jnp.where(valid, jnp.exp(s_masked - m_next), 0.0)
+        l_next = alpha * l_s_ref[pl.ds(h, 1), :] + jnp.sum(p_h, axis=0, keepdims=True)
+        o_step = _dot(p_h.astype(v_list[h].dtype), v_list[h], (((0,), (0,)), ((), ())))
+        o_s_ref[h] = o_s_ref[h] * _row_to_col(alpha, D_v) + o_step
+        m_s_ref[pl.ds(h, 1), :] = m_next
+        l_s_ref[pl.ds(h, 1), :] = l_next
+
+    if num_fwd_sub == 1:
+      fwd_sub_step(0, None)
+    else:
+      lax.fori_loop(0, num_fwd_sub, fwd_sub_step, None, unroll=(M <= 4))
+
+    @pl.when(is_last == 1)
     def _done():
-      l_fin = l_s_ref[...][:M, :]
-      m_fin = m_s_ref[...][:M, :]
-      has_valid = l_fin > 0.0
-      safe_l = jnp.where(has_valid, l_fin, 1.0)
-      inv_l = jnp.where(has_valid, 1.0 / safe_l, 0.0)
-      o_ref[...] = (o_s_ref[...] * inv_l[:, None, :]).astype(o_ref.dtype)
-      lse_fin = jnp.where(has_valid, m_fin + jnp.log(safe_l), DEFAULT_MASK_VALUE)
-      lse_ref[...] = _pad_m(lse_fin)
+      for h in range(M):
+        l_fin = l_s_ref[pl.ds(h, 1), :]
+        m_fin = m_s_ref[pl.ds(h, 1), :]
+        has_valid = l_fin > 0.0
+        safe_l = jnp.where(has_valid, l_fin, 1.0)
+        inv_l = jnp.where(has_valid, 1.0 / safe_l, 0.0)
+        o_ref[h] = (o_s_ref[h] * _row_to_col(inv_l, D_v)).astype(o_ref.dtype)
+        lse_ref[pl.ds(h, 1), :] = jnp.where(has_valid, m_fin + jnp.log(safe_l), DEFAULT_MASK_VALUE)
+      for h in range(M, M_PAD):
+        lse_ref[pl.ds(h, 1), :] = jnp.full((1, bq), DEFAULT_MASK_VALUE, F32)
 
   def fwd_local(qg, kg, vg, wpre, seg_ids):
-    B, _, _, _, T = qg.shape
-    nq, nkv = T // bq, T // bkv
-    kv_idx_np, q_run_mask_np = _q_major_schedule(T, bq, bkv)
-    kv_idx_arr, q_run_mask = jnp.asarray(kv_idx_np), jnp.asarray(q_run_mask_np)
+    B, _, _, T, _ = qg.shape
+    sched_np = _compact_q_major_schedule(T, bq, bkv, strictly_causal)
+    num_active = int(sched_np.shape[1])
+    sched_arr = jnp.asarray(sched_np)
     q_seg, k_seg = _prepare_seg_arrays(seg_ids, B, T)
 
-    q_spec = pl.BlockSpec((None, None, M, D_qk, bq), lambda b, g, i, s, *_: (b, g, 0, 0, i))
-    k_spec = pl.BlockSpec((None, None, M, D_qk, bkv), lambda b, g, i, s, kv_r, _: (b, g, 0, 0, kv_r[i, s]))
-    v_spec = pl.BlockSpec((None, None, M, D_v, bkv), lambda b, g, i, s, kv_r, _: (b, g, 0, 0, kv_r[i, s]))
-    o_spec = pl.BlockSpec((None, None, M, D_v, bq), lambda b, g, i, s, *_: (b, g, 0, 0, i))
-    w_spec = pl.BlockSpec((None, None, W_PAD, bq), lambda b, g, i, s, *_: (b, g, 0, i))
-    lse_spec = pl.BlockSpec((None, None, M_PAD, bq), lambda b, g, i, s, *_: (b, g, 0, i))
-    q_seg_spec = pl.BlockSpec((None, 8, bq), lambda b, g, i, s, *_: (b, 0, i)) if use_segment_ids else None
-    k_seg_spec = (
-        pl.BlockSpec((None, bkv, 128), lambda b, g, i, s, kv_r, _: (b, kv_r[i, s], 0))
-        if use_segment_ids
-        else None
-    )
+    q_spec = pl.BlockSpec((None, None, M, bq, D_qk), lambda b, g, s, sr: (b, g, 0, sr[0, s], 0))
+    k_spec = pl.BlockSpec((None, None, M, bkv, D_qk), lambda b, g, s, sr: (b, g, 0, sr[1, s], 0))
+    v_spec = pl.BlockSpec((None, None, M, bkv, D_v), lambda b, g, s, sr: (b, g, 0, sr[1, s], 0))
+    o_spec = pl.BlockSpec((None, None, M, bq, D_v), lambda b, g, s, sr: (b, g, 0, sr[0, s], 0))
+    w_spec = pl.BlockSpec((None, None, W_PAD, bq), lambda b, g, s, sr: (b, g, 0, sr[0, s]))
+    lse_spec = pl.BlockSpec((None, None, M_PAD, bq), lambda b, g, s, sr: (b, g, 0, sr[0, s]))
+    q_seg_spec = pl.BlockSpec((None, 8, bq), lambda b, g, s, sr: (b, 0, sr[0, s])) if use_segment_ids else None
+    k_seg_spec = pl.BlockSpec((None, bkv, 128), lambda b, g, s, sr: (b, sr[1, s], 0)) if use_segment_ids else None
 
     return pl.pallas_call(
         _fwd_pre_kernel,
         grid_spec=pltpu.PrefetchScalarGridSpec(
-            num_scalar_prefetch=2,
+            num_scalar_prefetch=1,
             in_specs=[q_spec, k_spec, v_spec, w_spec, q_seg_spec, k_seg_spec],
             out_specs=[o_spec, lse_spec],
             scratch_shapes=[
                 pltpu.VMEM((M_PAD, bq), F32),
                 pltpu.VMEM((M_PAD, bq), F32),
-                pltpu.VMEM((M, D_v, bq), F32),
+                pltpu.VMEM((M, bq, D_v), F32),
             ],
-            grid=(B, G, nq, nkv),
+            grid=(B, G, num_active),
         ),
         out_shape=[
-            jax.ShapeDtypeStruct((B, G, M, D_v, T), vg.dtype),
+            jax.ShapeDtypeStruct((B, G, M, T, D_v), vg.dtype),
             jax.ShapeDtypeStruct((B, G, M_PAD, T), F32),
         ],
-        compiler_params=cparams,
+        compiler_params=fwd_cparams,
         interpret=interpret,
         name="pre_dc_flash_fwd",
-    )(kv_idx_arr, q_run_mask, qg, kg, vg, wpre, q_seg, k_seg)
+    )(sched_arr, qg, kg, vg, wpre, q_seg, k_seg)
 
   # 2. Single-Pass KV-Major Backward (grid: B, G, nkv, nq)
   def _bwd_pre_kv_kernel(
       q_idx_ref, run_mask_ref,
       q_ref, k_ref, v_ref, do_ref, wpre_ref, lse_ref, delta_ref, q_seg_ref, k_seg_ref,
       dq_part_ref, dwpre_part_ref, dk_ref, dv_ref,
-      dk_s_ref, dv_s_ref, dq_s_ref,
+      dk_s_ref, dv_s_ref, *extra_scr,
   ):
+    dq_s_ref = extra_scr[0] if num_bwd_sub > 1 else None
     kv_idx, step_idx = pl.program_id(2), pl.program_id(3)
     nq = run_mask_ref.shape[1]
 
@@ -1132,50 +1158,65 @@ def _make_tpu_pre_dc_kernels(
 
     @pl.when(mode > 0)
     def _body():
-      q, do, wpre = q_ref[...], do_ref[...], wpre_ref[...]
-      lse, delta = lse_ref[...][:M, :], delta_ref[...][:M, :]
-      dq_s_ref[...] = jnp.zeros_like(dq_s_ref)
+      q_list = [q_ref[m] for m in range(M)]
+      do_list = [do_ref[m] for m in range(M)]
+      w_rows = [[wpre_ref[pl.ds(h * M + m, 1), :] for m in range(M)] for h in range(M)]
+      lse_list = [lse_ref[pl.ds(h, 1), :] for h in range(M)]
+      delta_list = [delta_ref[pl.ds(h, 1), :] for h in range(M)]
+      if dq_s_ref is not None:
+        dq_s_ref[...] = jnp.zeros_like(dq_s_ref)
       dwpre_part_ref[...] = jnp.zeros_like(dwpre_part_ref)
 
-      def sub_step(sub, _):
-        sl = pl.ds(sub * bwd_ckv, bwd_ckv)
-        k_sub, v_sub = k_ref[:, :, sl], v_ref[:, :, sl]
-        s_raw = _dot(k_sub, q, (((1,), (1,)), ((0,), (0,))))
-        s_tilde = _mix_scores(s_raw, wpre)
+      def bwd_sub_step(sub, _):
+        if num_bwd_sub == 1:
+          k_list = [k_ref[m] for m in range(M)]
+          v_list = [v_ref[m] for m in range(M)]
+        else:
+          sl = pl.ds(sub * bwd_ckv, bwd_ckv)
+          k_list = [k_ref[m, sl, :] for m in range(M)]
+          v_list = [v_ref[m, sl, :] for m in range(M)]
+
+        s_raw = [_dot(k_list[m], q_list[m], (((1,), (1,)), ((), ()))) for m in range(M)]
         q_s, k_s = _load_seg_pair(q_seg_ref, k_seg_ref, sub, bwd_ckv, bwd_bq)
         valid = _sub_valid(mode, q_idx * bwd_bq, kv_idx * bwd_bkv + sub * bwd_ckv, bwd_bq, bwd_ckv, q_s, k_s, strictly_causal)
-        s_masked = jnp.where(valid[None, :, :], s_tilde, DEFAULT_MASK_VALUE)
-        p = jnp.where(valid[None, :, :], jnp.exp(s_masked - lse[:, None, :]), 0.0)
 
-        dv_step = _dot(do, p.astype(do.dtype), (((2,), (2,)), ((0,), (0,))))
-        dv_s_ref[:, :, sl] = dv_s_ref[:, :, sl] + dv_step
+        ds_tilde = []
+        for h in range(M):
+          s_tilde_h = _mix_one_head(s_raw, w_rows[h])
+          s_masked = jnp.where(valid, s_tilde_h, DEFAULT_MASK_VALUE)
+          p_h = jnp.where(valid, jnp.exp(s_masked - lse_list[h]), 0.0)
+          dv_step = _dot(p_h.astype(do_list[h].dtype), do_list[h], (((1,), (0,)), ((), ())))
+          if num_bwd_sub == 1:
+            dv_s_ref[h] = dv_s_ref[h] + dv_step
+          else:
+            dv_s_ref[h, sl, :] = dv_s_ref[h, sl, :] + dv_step
+          dp_h = jnp.where(valid, _dot(v_list[h], do_list[h], (((1,), (1,)), ((), ()))), 0.0)
+          ds_tilde.append(p_h * (dp_h - delta_list[h]))
 
-        dp = jnp.where(valid[None, :, :], _dot(v_sub, do, (((1,), (1,)), ((0,), (0,)))), 0.0)
-        ds_tilde = p * (dp - delta[:, None, :])
+        for h in range(M):
+          for m in range(M):
+            idx = h * M + m
+            dw_step = jnp.sum(ds_tilde[h] * s_raw[m], axis=0, keepdims=True)
+            dwpre_part_ref[pl.ds(idx, 1), :] = dwpre_part_ref[pl.ds(idx, 1), :] + dw_step
 
-        ds_tilde_pad = jnp.pad(ds_tilde, ((0, M_PAD - M), (0, 0), (0, 0))) if M_PAD > M else ds_tilde
-        ds_parts, dw_parts = [], []
         for m in range(M):
-          w_col = lax.slice_in_dim(wpre, m * M_PAD, (m + 1) * M_PAD, axis=0)
-          s_m = lax.slice_in_dim(s_raw, m, m + 1, axis=0)
-          ds_m = jnp.sum(w_col[:, None, :] * ds_tilde_pad, axis=0, keepdims=True)
-          dw_col = jnp.sum(ds_tilde_pad * s_m, axis=1)
-          ds_parts.append(ds_m)
-          dw_parts.append(dw_col)
-        ds_raw = jnp.concatenate(ds_parts, axis=0)
-        dwp = jnp.concatenate(dw_parts, axis=0)
-
-        dk_step = _dot(q, ds_raw.astype(q.dtype), (((2,), (2,)), ((0,), (0,))))
-        dq_sub = _dot(k_sub, ds_raw.astype(k_sub.dtype), (((2,), (1,)), ((0,), (0,))))
-        dk_s_ref[:, :, sl] = dk_s_ref[:, :, sl] + dk_step
-        dq_s_ref[...] = dq_s_ref[...] + dq_sub
-        dwpre_part_ref[...] = dwpre_part_ref[...] + dwp
+          ds_m = w_rows[0][m] * ds_tilde[0]
+          for h in range(1, M):
+            ds_m = ds_m + w_rows[h][m] * ds_tilde[h]
+          dk_step = _dot(ds_m.astype(q_list[m].dtype), q_list[m], (((1,), (0,)), ((), ())))
+          dq_sub = _dot(ds_m.astype(k_list[m].dtype), k_list[m], (((0,), (0,)), ((), ())))
+          if num_bwd_sub == 1:
+            dk_s_ref[m] = dk_s_ref[m] + dk_step
+            dq_part_ref[m] = dq_sub.astype(dq_part_ref.dtype)
+          else:
+            dk_s_ref[m, sl, :] = dk_s_ref[m, sl, :] + dk_step
+            dq_s_ref[m] = dq_s_ref[m] + dq_sub
 
       if num_bwd_sub == 1:
-        sub_step(0, None)
+        bwd_sub_step(0, None)
       else:
-        lax.fori_loop(0, num_bwd_sub, sub_step, None)
-      dq_part_ref[...] = dq_s_ref[...].astype(dq_part_ref.dtype)
+        lax.fori_loop(0, num_bwd_sub, bwd_sub_step, None)
+        dq_part_ref[...] = dq_s_ref[...].astype(dq_part_ref.dtype)
 
     @pl.when(step_idx == nq - 1)
     def _done():
@@ -1183,23 +1224,28 @@ def _make_tpu_pre_dc_kernels(
       dv_ref[...] = dv_s_ref[...].astype(dv_ref.dtype)
 
   def bwd_local(qg, kg, vg, wpre, o_g, lse, seg_ids, do_g):
-    B, _, _, _, T = qg.shape
+    B, _, _, T, _ = qg.shape
     nq, nkv = T // bwd_bq, T // bwd_bkv
     q_idx_np, kv_run_mask_np = _kv_major_schedule(T, bwd_bq, bwd_bkv)
     q_idx_arr, kv_run_mask = jnp.asarray(q_idx_np), jnp.asarray(kv_run_mask_np)
     q_seg, k_seg = _prepare_seg_arrays(seg_ids, B, T)
 
-    delta_act = jnp.sum(o_g.astype(F32) * do_g.astype(F32), axis=3)
+    delta_act = jnp.sum(o_g.astype(F32) * do_g.astype(F32), axis=4)
     delta = jnp.pad(delta_act, ((0, 0), (0, 0), (0, M_PAD - M), (0, 0))) if M_PAD > M else delta_act
 
-    q_spec_kv = pl.BlockSpec((None, None, M, D_qk, bwd_bq), lambda b, g, j, i, qr, _: (b, g, 0, 0, qr[j, i]))
-    o_spec_kv = pl.BlockSpec((None, None, M, D_v, bwd_bq), lambda b, g, j, i, qr, _: (b, g, 0, 0, qr[j, i]))
-    k_spec_kv = pl.BlockSpec((None, None, M, D_qk, bwd_bkv), lambda b, g, j, i, *_: (b, g, 0, 0, j))
-    v_spec_kv = pl.BlockSpec((None, None, M, D_v, bwd_bkv), lambda b, g, j, i, *_: (b, g, 0, 0, j))
+    q_spec_kv = pl.BlockSpec((None, None, M, bwd_bq, D_qk), lambda b, g, j, i, qr, _: (b, g, 0, qr[j, i], 0))
+    o_spec_kv = pl.BlockSpec((None, None, M, bwd_bq, D_v), lambda b, g, j, i, qr, _: (b, g, 0, qr[j, i], 0))
+    k_spec_kv = pl.BlockSpec((None, None, M, bwd_bkv, D_qk), lambda b, g, j, i, *_: (b, g, 0, j, 0))
+    v_spec_kv = pl.BlockSpec((None, None, M, bwd_bkv, D_v), lambda b, g, j, i, *_: (b, g, 0, j, 0))
     w_spec_kv = pl.BlockSpec((None, None, W_PAD, bwd_bq), lambda b, g, j, i, qr, _: (b, g, 0, qr[j, i]))
     lse_spec_kv = pl.BlockSpec((None, None, M_PAD, bwd_bq), lambda b, g, j, i, qr, _: (b, g, 0, qr[j, i]))
     q_seg_kv = pl.BlockSpec((None, 8, bwd_bq), lambda b, g, j, i, qr, _: (b, 0, qr[j, i])) if use_segment_ids else None
     k_seg_kv = pl.BlockSpec((None, bwd_bkv, 128), lambda b, g, j, i, *_: (b, j, 0)) if use_segment_ids else None
+
+    bwd_scratches = [
+        pltpu.VMEM((M, bwd_bkv, D_qk), F32),
+        pltpu.VMEM((M, bwd_bkv, D_v), F32),
+    ] + ([pltpu.VMEM((M, bwd_bq, D_qk), F32)] if num_bwd_sub > 1 else [])
 
     dq_part, dwpre_part, dkg, dvg = pl.pallas_call(
         _bwd_pre_kv_kernel,
@@ -1207,25 +1253,21 @@ def _make_tpu_pre_dc_kernels(
             num_scalar_prefetch=2,
             in_specs=[q_spec_kv, k_spec_kv, v_spec_kv, o_spec_kv, w_spec_kv, lse_spec_kv, lse_spec_kv, q_seg_kv, k_seg_kv],
             out_specs=[
-                pl.BlockSpec((None, None, None, M, D_qk, bwd_bq), lambda b, g, j, i, *_: (j, b, g, 0, 0, i)),
+                pl.BlockSpec((None, None, None, M, bwd_bq, D_qk), lambda b, g, j, i, *_: (j, b, g, 0, i, 0)),
                 pl.BlockSpec((None, None, None, W_PAD, bwd_bq), lambda b, g, j, i, *_: (j, b, g, 0, i)),
                 k_spec_kv,
                 v_spec_kv,
             ],
-            scratch_shapes=[
-                pltpu.VMEM((M, D_qk, bwd_bkv), F32),
-                pltpu.VMEM((M, D_v, bwd_bkv), F32),
-                pltpu.VMEM((M, D_qk, bwd_bq), F32),
-            ],
+            scratch_shapes=bwd_scratches,
             grid=(B, G, nkv, nq),
         ),
         out_shape=[
-            jax.ShapeDtypeStruct((nkv, B, G, M, D_qk, T), qg.dtype),
+            jax.ShapeDtypeStruct((nkv, B, G, M, T, D_qk), qg.dtype),
             jax.ShapeDtypeStruct((nkv, B, G, W_PAD, T), F32),
-            jax.ShapeDtypeStruct((B, G, M, D_qk, T), kg.dtype),
-            jax.ShapeDtypeStruct((B, G, M, D_v, T), vg.dtype),
+            jax.ShapeDtypeStruct((B, G, M, T, D_qk), kg.dtype),
+            jax.ShapeDtypeStruct((B, G, M, T, D_v), vg.dtype),
         ],
-        compiler_params=cparams,
+        compiler_params=bwd_cparams,
         interpret=interpret,
         name="pre_dc_flash_bwd_kv",
     )(q_idx_arr, kv_run_mask, qg, kg, vg, do_g, wpre, lse, delta, q_seg, k_seg)
@@ -1264,18 +1306,23 @@ def pre_dc_flash_attention(
   if num_heads != num_groups * group_heads or w_pre.shape[4] != group_heads:
     raise ValueError(f"Incompatible w_pre shape {w_pre.shape} for num_heads={num_heads}.")
 
-  qk_dim_pad = _pad8(qk_dim_orig)
-  v_dim_pad = _pad8(v_dim_orig)
-
+  qk_lanes = ((qk_dim_orig + 127) // 128) * 128
   if group_heads <= 4:
     bq = min(int(getattr(config, "dc_grouped_block_q", 1024)), seq_len)
     bkv = min(int(getattr(config, "dc_grouped_block_kv", 1024)), seq_len)
-    ckv = min(int(getattr(config, "dc_grouped_block_kv_compute", 512)), bkv)
-    bwd_cap = 512 if group_heads * qk_dim_pad > 512 else 1024
-    bwd_ckv_cap = 256 if group_heads * qk_dim_pad > 512 else 512
+    ckv = min(int(getattr(config, "dc_grouped_block_kv_compute", 512)), 512, bkv)
+    bwd_cap = 512 if group_heads * qk_lanes > 512 else 1024
+    bwd_ckv_cap = 256 if group_heads * qk_lanes > 512 else 512
     bwd_bq = min(int(getattr(config, "dc_grouped_bwd_block_q", bwd_cap)), bwd_cap, seq_len)
     bwd_bkv = min(int(getattr(config, "dc_grouped_bwd_block_kv", bwd_cap)), bwd_cap, seq_len)
     bwd_ckv = min(int(getattr(config, "dc_grouped_bwd_block_kv_compute", bwd_ckv_cap)), bwd_ckv_cap, bwd_bkv)
+  elif group_heads <= 8 and qk_lanes <= 128:
+    bq = min(int(getattr(config, "dc_grouped_block_q", 1024)), 1024, seq_len)
+    bkv = min(int(getattr(config, "dc_grouped_block_kv", 1024)), 1024, seq_len)
+    ckv = min(int(getattr(config, "dc_grouped_block_kv_compute", 256)), 256, bkv)
+    bwd_bq = min(int(getattr(config, "dc_grouped_bwd_block_q", 512)), 512, seq_len)
+    bwd_bkv = min(int(getattr(config, "dc_grouped_bwd_block_kv", 1024)), 1024, seq_len)
+    bwd_ckv = min(int(getattr(config, "dc_grouped_bwd_block_kv_compute", 256)), 256, bwd_bkv)
   else:
     bq = min(512, seq_len)
     bkv = min(1024, seq_len)
@@ -1309,22 +1356,16 @@ def pre_dc_flash_attention(
         query, key, value, w_pre, seg_ids=decoder_segment_ids, dot_prec=dot_prec, strictly_causal=strictly_causal
     )
 
-  q_nh, k_nh, v_nh = (jnp.transpose(x, (0, 2, 1, 3)) for x in (query, key, value))
-  qg_in = q_nh.reshape(bsz, num_groups, group_heads, seq_len, qk_dim_orig).transpose(0, 1, 2, 4, 3)
-  kg_in = k_nh.reshape(bsz, num_groups, group_heads, seq_len, qk_dim_orig).transpose(0, 1, 2, 4, 3)
-  vg_in = v_nh.reshape(bsz, num_groups, group_heads, seq_len, v_dim_orig).transpose(0, 1, 2, 4, 3)
-  if qk_dim_pad > qk_dim_orig:
-    pad_qk = ((0, 0), (0, 0), (0, 0), (0, qk_dim_pad - qk_dim_orig), (0, 0))
-    qg_in = jnp.pad(qg_in, pad_qk)
-    kg_in = jnp.pad(kg_in, pad_qk)
-  if v_dim_pad > v_dim_orig:
-    vg_in = jnp.pad(vg_in, ((0, 0), (0, 0), (0, 0), (0, v_dim_pad - v_dim_orig), (0, 0)))
+  # Direct zero-copy HEAD_DIM_MINOR reshape from `[B, N, T, D]` (`0` pad, `0` slice, `0` extra transpose)
+  qg_in = jnp.transpose(query, (0, 2, 1, 3)).reshape(bsz, num_groups, group_heads, seq_len, qk_dim_orig)
+  kg_in = jnp.transpose(key, (0, 2, 1, 3)).reshape(bsz, num_groups, group_heads, seq_len, qk_dim_orig)
+  vg_in = jnp.transpose(value, (0, 2, 1, 3)).reshape(bsz, num_groups, group_heads, seq_len, v_dim_orig)
 
   fwd_local, bwd_local = _make_tpu_pre_dc_kernels(
       num_groups=num_groups,
       group_heads=group_heads,
-      qk_dim=qk_dim_pad,
-      v_dim=v_dim_pad,
+      qk_dim=qk_dim_orig,
+      v_dim=v_dim_orig,
       bq=bq,
       bkv=bkv,
       ckv=ckv,
@@ -1385,6 +1426,4 @@ def pre_dc_flash_attention(
   _sharded_core.defvjp(_sharded_fwd_vjp, _sharded_bwd_vjp)
 
   o_g = _sharded_core(qg_in, kg_in, vg_in, wpre, decoder_segment_ids)
-  o_v = o_g[:, :, :, :v_dim_orig, :] if v_dim_pad > v_dim_orig else o_g
-  out_sm = o_v.reshape(bsz, num_heads, v_dim_orig, seq_len).astype(value.dtype)
-  return jnp.transpose(out_sm.transpose(0, 1, 3, 2), (0, 2, 1, 3))
+  return jnp.transpose(o_g.reshape(bsz, num_heads, seq_len, v_dim_orig), (0, 2, 1, 3)).astype(value.dtype)

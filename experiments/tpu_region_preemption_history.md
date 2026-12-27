@@ -1144,6 +1144,10 @@ active leases are censored, and manual migration releases are not preemptions.
 | `LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPostAttnWrite` | v5p-16 (`xd-v5p-16-ctxpost-1227-maxtext`) | `us-east5-a` | 2026-12-27 04:15:37 | 2026-12-27 05:11:29 | resource_switch | UE5a primary, UC1a backup |
 | `LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPostAttnWrite` | v5p-16 (`xd-v5p-16-ctxpost-1227-maxtext`) | `us-central1-a` | 2026-12-27 05:11:29 | 2026-12-27 06:24:00 | resource_switch | UE5a primary, UC1a backup |
 | `LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPostAttnWrite` | v5p-16 (`xd-v5p-16-ctxpost-1227-maxtext`) | `us-east5-a` | 2026-12-27 06:24:00 | 2026-12-27 10:54:57 | run_stop | UE5a primary, UC1a backup |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWODeltaWriteXW` | v5p-16 (`xd-v5p-16-dwritew-1227-maxtext`) | `us-east5-a` | 2026-12-27 06:10:17 | 2026-12-27 06:36:57 | resource_switch | UE5a primary, UC1a backup |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWODeltaWriteXW` | v5p-16 (`xd-v5p-16-dwritew-1227-maxtext`) | `us-central1-a` | 2026-12-27 06:36:57 | 2026-12-27 06:43:06 | resource_switch | UE5a primary, UC1a backup |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWODeltaWriteXW` | v5p-16 (`xd-v5p-16-dwritew-1227-maxtext`) | `us-east5-a` | 2026-12-27 06:43:06 | 2026-12-27 12:05:23 | run_stop | UE5a primary, UC1a backup |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWODeltaWriteX` | v5p-16 (`xd-v5p-16-dwritex-1227-maxtext`) | `us-east5-a` | 2026-12-27 06:10:18 | 2026-12-27 12:30:52 | run_stop | UE5a primary, UC1a backup |
 
 ## READY leases
 
@@ -2691,6 +2695,8 @@ active leases are censored, and manual migration releases are not preemptions.
 | `LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPostAttnWrite` | 3 | `us-east5-a` | 2026-12-27 06:24:09 | 2026-12-27 10:54:57 | 4:30:48 | completed, released |
 | `LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG4` | 4 | `us-east5-a` | 2026-12-27 06:23:25 | 2026-12-27 10:55:37 | 4:32:12 | completed, released |
 | `LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG2` | 4 | `us-east5-a` | 2026-12-27 06:17:49 | 2026-12-27 11:39:12 | 5:21:23 | completed, released |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWODeltaWriteXW` | 1 | `us-east5-a` | 2026-12-27 06:43:09 | 2026-12-27 12:05:23 | 5:22:14 | user stop, released |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWODeltaWriteX` | 1 | `us-east5-a` | 2026-12-27 06:21:53 | 2026-12-27 12:30:52 | 6:08:59 | completed, released |
 | `Llama2XLPropTruePileMHA` | 1 | `us-east5-a` | 2026-09-28 09:44:22 | by 2026-09-29 00:16:16 | ≤14h31m54s | paused for distinct-data extension; TPU/queue verified absent, no preemption |
 
 | `BamPythia2p8BSotaIndependentR768PallasShortTrainMemoryMLPRatio2to1AllR640SeparateVOKeys` | 1 | `us-east5-a` | 2026-10-25 14:23:32 | 2026-10-26 09:26:09 | 19h02m37s | common-horizon pause21554; P0; CP committed, all workers stopped, guard release plus independent node/queue absence checks, TB synced |

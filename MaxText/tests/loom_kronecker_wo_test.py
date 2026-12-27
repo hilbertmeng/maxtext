@@ -77,6 +77,12 @@ class LoomKroneckerWOTest(unittest.TestCase):
     for attn in ("pre_dc_flash", "pre_dc_ref"):
       dataclasses.replace(lc, loom_attention=attn, loom_dc_num_groups=4).validate(16, 75, 1200)
       dataclasses.replace(lc, loom_attention=attn, loom_dc_num_groups=2).validate(16, 75, 1200)
+    self.assertFalse(lc.loom_post_attn_write)
+    dataclasses.replace(lc, loom_post_attn_write=True).validate(16, 75, 1200)
+    with self.assertRaisesRegex(ValueError, "loom_post_attn_write must be bool"):
+      dataclasses.replace(lc, loom_post_attn_write="true").validate(16, 75, 1200)
+    with self.assertRaisesRegex(ValueError, "Llama LoomFormer backbone"):
+      dataclasses.replace(lc, loom_backbone="pythia", loom_post_attn_write=True).validate(16, 75, 1200)
 
   def test_single_pass_pre_dc_pallas_forward_and_backward_parity(self):
     from types import SimpleNamespace
@@ -256,6 +262,27 @@ class LoomKroneckerWOTest(unittest.TestCase):
       grad_xr = jax.grad(lambda z: jnp.sum(mod_du.apply({"params": p_du}, ctx, x, z)))(xr)
       np.testing.assert_array_equal(grad_xr, 0.0)
 
+      # PostAttnWrite isolated-layer invariant: identical parameter tree & x_out, changed M_out
+      pos = jnp.arange(5)[None]
+      seg_l = jnp.ones((2, 5), jnp.int32)
+      m_in = jax.random.normal(jax.random.PRNGKey(111), (2, 5, 8, 16), jnp.float32) * 0.1
+      lyr_pre = lf.LoomDecoderLayer(config=cfg, mesh=mesh, loom_cfg=lc, write_M=True, is_last_layer=False)
+      lyr_post = lf.LoomDecoderLayer(
+          config=cfg, mesh=mesh, loom_cfg=dataclasses.replace(lc, loom_post_attn_write=True),
+          write_M=True, is_last_layer=False,
+      )
+      with mesh, nn_partitioning.axis_rules(cfg.logical_axis_rules):
+        v_lyr_pre = lyr_pre.init(jax.random.PRNGKey(112), (x, m_in), seg_l, pos, deterministic=True)
+        v_lyr_post = lyr_post.init(jax.random.PRNGKey(112), (x, m_in), seg_l, pos, deterministic=True)
+      p_pre = max_utils.unbox_logicallypartioned(v_lyr_pre["params"])
+      p_post = max_utils.unbox_logicallypartioned(v_lyr_post["params"])
+      self.assertEqual(jax.tree.map(lambda a: a.shape, p_pre), jax.tree.map(lambda a: a.shape, p_post))
+      p_pre["ln_2"]["scale"] = jnp.full_like(p_pre["ln_2"]["scale"], 1.7)
+      (x_pre_out, m_pre_out), _ = lyr_pre.apply({"params": p_pre}, (x, m_in), seg_l, pos, deterministic=True)
+      (x_post_out, m_post_out), _ = lyr_post.apply({"params": p_pre}, (x, m_in), seg_l, pos, deterministic=True)
+      np.testing.assert_allclose(x_post_out, x_pre_out, rtol=1e-6, atol=1e-6)
+      self.assertFalse(np.allclose(m_post_out, m_pre_out))
+
   def test_explicit_kronecker_product_equivalence_and_step0_variance(self):
     with tempfile.TemporaryDirectory() as tmp:
       (Path(tmp) / "loom_merge_test").mkdir()
@@ -331,6 +358,7 @@ class LoomKroneckerWOTest(unittest.TestCase):
         "LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWODedR128": (432133636, "dense", "wo_only", "none", 0, 128, 3175, 3850),
         "LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG4": (432134212, "dense", "wo_only", "none", 0, 0, 3199, 3868),
         "LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG2": (432131476, "dense", "wo_only", "none", 0, 0, 3195, 3853),
+        "LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPostAttnWrite": (432133060, "dense", "wo_only", "none", 0, 0, 3209, 3876),
     }
     zero_wd_suffixes = {
         "scale", "bias", "w1_bias", "w2_bias",
@@ -352,6 +380,7 @@ class LoomKroneckerWOTest(unittest.TestCase):
           self.assertEqual(cfg.loom_last_ffn_x_dim, mlp_last)
           self.assertTrue(cfg.loom_serial_ffn_m and cfg.rope_overwrite and cfg.loom_pallas and cfg.loom_splash)
           self.assertEqual(cfg.loom_ffn_m_type, "linear")
+          self.assertEqual(cfg.loom_post_attn_write, exp.endswith("PostAttnWrite"))
 
           model, mesh = _make_model_and_mesh(cfg)
           tok = jnp.ones((1, 128), jnp.int32)
@@ -387,9 +416,9 @@ class LoomKroneckerWOTest(unittest.TestCase):
     with tempfile.TemporaryDirectory() as tmp:
       (Path(tmp) / "loom_merge_test").mkdir()
       for exp, extra in (
+          ("LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPostAttnWrite", []),
           ("LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG4", ["loom_dc_num_groups=2"]),
           ("LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWODedR64", []),
-          ("LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWORank2", []),
       ):
         with self.subTest(exp=exp):
           common = [

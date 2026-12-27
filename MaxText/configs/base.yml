@@ -800,6 +800,7 @@ loom_ctx_mix_rank: 0 # 0 uses full n x n mix; r > 0 uses DC-dw-style n -> r -> n
 loom_ctx_mix_d_r: 0 # 0 reuses shared xr; d_u > 0 uses dedicated x -> GELU(d_u) bottleneck
 loom_ffn_m_type: swiglu # swiglu or linear (one bias-free D-to-D projection for serial FFN_m)
 loom_serial_ffn_m: False # Feed memory FFN and write controls from the post-vector-FFN residual.
+loom_post_attn_write: False # Generate attention MWrite address and gate from post-attention ln_2(x + dx).
 loom_mha_head_gate: False # Token-dependent sigmoid gate on context attention output, before adding localO.
 loom_dme_enabled: False # Segment-specific read-only matrix token embeddings, separate from M.
 loom_dme_slots: 16

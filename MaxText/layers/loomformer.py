@@ -60,6 +60,7 @@ class LoomConfig:
   loom_ctx_mix_rank: int = 0  # 0 = full n x n; r > 0 = DC-dw-style n -> r -> n low-rank mix
   loom_ctx_mix_d_r: int = 0  # 0 = reuse shared xr; d_u > 0 = dedicated GELU bottleneck width
   loom_serial_ffn_m: bool = False
+  loom_post_attn_write: bool = False
   loom_ffn_m_type: str = "swiglu"
   loom_mha_head_gate: bool = False
   loom_dme_enabled: bool = False
@@ -171,6 +172,10 @@ class LoomConfig:
       raise ValueError("Alternative memory FFNs require serial FFN_m")
     if self.loom_serial_ffn_m and self.loom_backbone != "llama":
       raise ValueError("Serial FFN_m requires the Llama LoomFormer backbone")
+    if type(self.loom_post_attn_write) is not bool:
+      raise ValueError(f"loom_post_attn_write must be bool, got {self.loom_post_attn_write!r}")
+    if self.loom_post_attn_write and self.loom_backbone != "llama":
+      raise ValueError("loom_post_attn_write requires the Llama LoomFormer backbone")
     if not isinstance(self.loom_mha_head_gate, bool):
       raise ValueError(f"loom_mha_head_gate must be bool, got {self.loom_mha_head_gate!r}")
     if type(self.loom_dme_enabled) is not bool:
@@ -1278,6 +1283,20 @@ class LoomMHA(nn.Module):
       return self.W_o(o)
     return self.W_o(o, x, xr, gate_logits=gate_logits)
 
+  def post_attn_write_factors(self, o_write: Array, h_post: Array):
+    cfg, lc = self.config, self.loom_cfg
+    if lc.loom_pallas and is_tpu_target(cfg, self.mesh) and not self.is_initializing():
+      params = self.variables["params"]
+      raw = loom_pallas._fused_x_projections(
+          h_post, params, (("W_w1",), ("m_write", "W_wg")), cfg.dtype, cfg.matmul_precision
+      )
+      xw = nn.gelu(raw[("W_w1",)])
+      km_raw = self.m_write.W_w2(xw)
+      wg_logits = raw[("m_write", "W_wg")] + jnp.asarray(nn.meta.unbox(params["m_write"]["b_wg"]), cfg.dtype)
+      return o_write, wg_logits, km_raw
+    xw = nn.gelu(self.W_w1(h_post))
+    return self.m_write.factors(o_write, h_post, xw)
+
   def __call__(self, x: Array, positions: Array, segment_ids, M_in: Array, window: int, E=None):
     cfg, lc = self.config, self.loom_cfg
     d = cfg.head_dim
@@ -1337,6 +1356,8 @@ class LoomMHA(nn.Module):
 
     if not self.write_M:
       return dx, M_in, None
+    if lc.loom_post_attn_write:
+      return dx, M_in, o_write
     xw = nn.gelu(self.W_w1(x))                                                # btD,Dm->btm
     return dx, M_in, self.m_write.factors(o_write, x, xw)
 
@@ -1427,6 +1448,8 @@ class LoomDecoderLayer(nn.Module):
 
     # 2. Dual-branch FFN (`ffn_x` -> vector stream `x`; `ffn_m` -> matrix stream `M`, Paper Eq. 9)
     h2 = nn.with_logical_constraint(self.ln_2(x_mid), ("activation_batch", "activation_norm_length", "activation_embed"))
+    if write_here and lc.loom_post_attn_write:
+      attn_write = self.loom_mha.post_attn_write_factors(attn_write, h2)
     df_x = self.ffn_x(h2, deterministic=deterministic)                        # btD->btD
     df_x = nn.with_logical_constraint(df_x, ("activation_batch", "activation_norm_length", "activation_embed"))
 

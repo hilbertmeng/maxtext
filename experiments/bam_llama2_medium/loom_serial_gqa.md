@@ -28,3 +28,21 @@ Native vs fused gradient tests, shape, budget, sharding guard, summary writer
 and sealed config checks passed. Window data, AOT logs and addition.py in
 /data0/xd/bam_diagnostics/loom-serial-gqa-1227. The latter reports the ratio of combined loss reduction to
 the sum of both single reductions on five common windows. Prior 92%.
+
+## Independent 16Q WO rotary query controls
+
+Runs on the same branch at 1d964cb. Parent LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO.
+Group loom-qr-1227, 13,500 steps each, both keep the WO context mixer,
+K and the 57 M-read query coordinates unchanged. Both modulate 18 query
+coordinates before RoPE. Splash and inner Pallas kernels are unchanged.
+
+- QRScale (xd-v5p-16-qros-1227-maxtext) scales by twice sigmoid of a
+  zero-initialized projection of xr, body/tail 3208/3873, parent +1728.
+- QRHeadMix (xd-v5p-16-qrom-1227-maxtext) has its own identity-anchored head
+  mixer reusing xr. Its gates come from x, with fused gate projections.
+  Body/tail 3180/3848, parent +432. This contrast changes gate design
+  as well as head mixing. It does not isolate independent global temperature.
+
+Priors relative to WO −.0005 and −.002, at .685 and .67 steps/s. Formal budget,
+native and Pallas interpreted full-gradient checks passed. The guard accounts
+only for explicit replicated qr_head_mix/W_u2 kernels.

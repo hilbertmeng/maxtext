@@ -1459,7 +1459,7 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
                 use_qk_norm: bool, logit_scale_dim: int, valid_shift_mask, E=None):
   """Fused TPU Pallas execution path for `LoomMHA` and `LoomPythiaMHA`."""
   from flax import linen as nn
-  from layers.loomformer import mix_attention_outputs
+  from layers.loomformer import resolve_attention_outputs
   cfg, lc = mha.config, mha.loom_cfg
   b, t = x.shape[:2]
   n, d, d_k, r_dim = cfg.num_query_heads, cfg.head_dim, lc.loom_d_k, lc.loom_rope_dim
@@ -1468,8 +1468,10 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
   key_scale = float(lc.loom_read_key_scale)
   stat_init = float(lc.loom_static_read_gate_init)
 
-  use_dc = getattr(lc, "loom_attention", "splash") != "splash"
-  share_xr_dc = bool(use_dc and lc.loom_dc_share_xr)
+  attn_mode = getattr(lc, "loom_attention", "splash")
+  use_dc = attn_mode != "splash"
+  use_pre_dc = attn_mode in ("pre_dc_flash", "pre_dc_ref")
+  share_xr_dc = bool(use_dc and not use_pre_dc and lc.loom_dc_share_xr)
   fuse_dc_dd = bool(share_xr_dc and lc.loom_dc_use_dd)
   fuse_ram_rom = bool(lc.loom_dme_enabled and getattr(lc, "loom_dme_fused_ram_rom", False))
 
@@ -1491,6 +1493,10 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
       )
     if lc.loom_mha_head_gate:
       proj_paths += (("W_head_gate",),)
+    if getattr(lc, "loom_ctx_head_mix", "none") != "none":
+      proj_paths += (("ctx_head_mix", "W_rg"), ("ctx_head_mix", "W_rg_bar"))
+    if use_pre_dc:
+      proj_paths += (("pre_dc", "W_rg"),)
     raw = _fused_x_projections(x, params, proj_paths, cfg.dtype, cfg.matmul_precision)
     qr, kr = raw[("W_q",)], raw[("W_k",)]
     xr = nn.gelu(raw[("W_r1",)])
@@ -1550,7 +1556,9 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
           "btm,mkc->bckt", xr_aug, weight_up,
           precision=jax.lax.Precision(cfg.matmul_precision),
       )
-    if share_xr_dc:
+    if use_pre_dc:
+      dc_args = mha.compute_dc_args(x, xr, pre_dc_gates=raw[("pre_dc", "W_rg")])
+    elif share_xr_dc:
       dd_raw = raw[("dc_proj", "dd")] if fuse_dc_dd else None
       dc_args = mha.dc_proj.unpack_raw(mha.dc_proj.W_dc(xr), dd_raw)
     elif use_dc:
@@ -1680,9 +1688,14 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
   attend_kwargs = {"dc_args": dc_args} if use_dc else {}
   context = mha.attend(q, k, v, segment_ids, window, seq_minor_default=False, **attend_kwargs)
   gate_logits = raw[("W_head_gate",)] if fused and lc.loom_mha_head_gate else None
-  o = mix_attention_outputs(mha, x, context, o_m, gate_logits=gate_logits)
-  o = nn.with_logical_constraint(o, ("activation_batch", "activation_length", "activation_heads", "activation_kv"))
-  dx = mha.W_o(o)
+  mix_gates = (
+      (raw[("ctx_head_mix", "W_rg")], raw[("ctx_head_mix", "W_rg_bar")])
+      if fused and getattr(lc, "loom_ctx_head_mix", "none") != "none" else None
+  )
+  o_wo, o_write = resolve_attention_outputs(
+      mha, x, xr, context, o_m, gate_logits=gate_logits, mix_gates=mix_gates
+  )
+  dx = mha.W_o(o_wo)
 
   if not mha.write_M:
     return dx, M_pass, None
@@ -1690,6 +1703,6 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
     xw = nn.gelu(raw[("W_w1",)])
     km_raw = mha.m_write.W_w2(xw)
     wg_logits = raw[("m_write", "W_wg")] + jnp.asarray(nn.meta.unbox(params["m_write"]["b_wg"]), cfg.dtype)
-    return dx, M_pass, (o, wg_logits, km_raw)
+    return dx, M_pass, (o_write, wg_logits, km_raw)
   xw = nn.gelu(mha.W_w1(x))
-  return dx, M_pass, mha.m_write.factors(o, x, xw)
+  return dx, M_pass, mha.m_write.factors(o_write, x, xw)

@@ -792,6 +792,7 @@ loom_d_k: 32
 loom_d_r: 256
 loom_rope_dim: 18
 rope_overwrite: False # Loom: replace trailing M-read Q/K coordinates with standard RoPE instead of appending.
+loom_ctx_head_mix: 'none' # 'none' | 'wo_only' | 'both' (dynamic I_n-anchored n->n head mix on o^ctx)
 loom_ffn_m_type: swiglu # swiglu or linear (one bias-free D-to-D projection for serial FFN_m)
 loom_serial_ffn_m: False # Feed memory FFN and write controls from the post-vector-FFN residual.
 loom_mha_head_gate: False # Token-dependent sigmoid gate on context attention output, before adding localO.
@@ -834,7 +835,7 @@ loom_clone_vo_init: True
 loom_init_std: 0.006
 loom_situ_beta1: 0.0
 loom_situ_beta2: 0.0
-loom_attention: 'splash' # 'splash' | 'dc_flash' | 'dc_ref'
+loom_attention: 'splash' # 'splash' | 'dc_flash' | 'dc_ref' | 'pre_dc_flash' | 'pre_dc_ref'
 loom_dc_num_groups: 4
 loom_dc_rank: 1
 loom_dc_qk_norm: False

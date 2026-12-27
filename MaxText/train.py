@@ -1051,7 +1051,22 @@ def rank_up_replication_filter(config):
   names = RANK_UP_KERNELS
   if config.decoder_block in ("loom", "loom_pythia"):
     names += ("W_r2", "W_w2")
-  return lambda path: len(path) > 1 and getattr(path[-2], "key", None) in names
+  ctx_mix = (config.decoder_block == "loom" and
+             getattr(config, "loom_ctx_head_mix", "none") != "none" and
+             str(getattr(config, "loom_replicate_rank_up", "auto")).lower() != "false")
+  pre_dc = (config.decoder_block == "loom" and
+            getattr(config, "loom_attention", "splash") in ("pre_dc_flash", "pre_dc_ref") and
+            str(getattr(config, "loom_replicate_rank_up", "auto")).lower() != "false")
+
+  def exempt(path):
+    if len(path) > 1 and getattr(path[-2], "key", None) in names:
+      return True
+    tail = tuple(getattr(k, "key", None) for k in path[-3:])
+    if pre_dc and tail == ("pre_dc", "W_u2", "kernel"):
+      return True
+    return ctx_mix and tail == ("ctx_head_mix", "W_u2", "kernel")
+
+  return exempt
 
 
 def setup_train_loop(config):

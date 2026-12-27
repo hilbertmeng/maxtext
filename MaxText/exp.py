@@ -23456,6 +23456,7 @@ class LoomArchitecture:
     decoder_block = 'loom'
     loom_backbone = 'llama'
     rope_overwrite = False
+    loom_ctx_head_mix = 'none'
     loom_mha_head_gate = False
     loom_pallas = True
     loom_splash = True
@@ -23463,9 +23464,6 @@ class LoomArchitecture:
     loom_read_gate_init = 0.05
     loom_static_read_gate_init = 0.99
     loom_write_gate_init = 0.1
-    loom_write_erase = 'none'
-    loom_write_erase_init = 0.05
-    loom_write_erase_max = 1.5
     loom_m_shift_init = 0.5
     loom_read_key_scale = 0.1
     loom_read_key_eps = 1e-4
@@ -24056,7 +24054,6 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearKroneckerWO4(LoomFormerMedium
 
 class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO(LoomFormerMediumRoPEOverwriteSerialFFNMLinear):
     """Dynamic I_n-anchored 16x16 cross-head mix on o^ctx feeding W_o only; m_write keeps unmixed o."""
-    # ledger only: codex/loom-kronecker-wo, /home/xd/.codex/worktrees/loom-kronecker-wo/maxtext.
     # code_commit: 95786cb; UC1a xd-v5p-16-kron4s-1226-maxtext, steps 20-99 mean .688325 step/s.
     # Completed 13,500/P0. Early lead narrowed then held vs linear parent, final five -.006971 / 1.03938x. Speed -4.1%.
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO'
@@ -24119,7 +24116,6 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOQRHeadMix(LoomFor
 
 class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixBoth(LoomFormerMediumRoPEOverwriteSerialFFNMLinear):
     """Dynamic I_n-anchored 16x16 cross-head mix on o^ctx feeding both W_o and attention m_write."""
-    # ledger only: codex/loom-kronecker-wo, /home/xd/.codex/worktrees/loom-kronecker-wo/maxtext.
     # code_commit: 95786cb; UC1a xd-v5p-16-kron4d-1226-maxtext, steps 20-99 mean .689363 step/s.
     # User stop CP9296/P0. Lead vs dense narrowed to -.005285 / 1.02795x through 9.2k.
     # Persistent deficit vs WO (+.000951 / .99514x final five), similar throughput.
@@ -24212,9 +24208,9 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWODedR128(LoomForme
 
 class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG4(LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO):
     """Single-pass Flash pre-compose (G=4, full 4x4 within-group from shared xr, no redundant dd) + CtxHeadMixWO."""
-    # ledger only: codex/loom-kronecker-wo, /home/xd/.codex/worktrees/loom-kronecker-wo/maxtext.
     # code_commit: a1f6f63; UC1a xd-v5p-16-predcg4-1227-maxtext, steps 20-99 mean 0.6188 step/s.
     # Completed 13,500/P3. Sustained benefit, final five vs WO -.006358 / 1.03453x, vs linear -.013329 / 1.07525x. Startup -10.1% vs WO.
+    # Accelerated full-remat kernel merged on refactor-bam (paired v5p-8 B_dev=16: .670 -> .700 step/s, -63.1 ms).
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG4'
     loom_attention = 'pre_dc_flash'
     loom_dc_num_groups = 4
@@ -24228,9 +24224,8 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG4(LoomForme
 
 class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG2(LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO):
     """Single-pass Flash pre-compose (G=2, full 8x8 within-group from shared xr, no redundant dd) + CtxHeadMixWO."""
-    # ledger only: codex/loom-kronecker-wo, /home/xd/.codex/worktrees/loom-kronecker-wo/maxtext.
     # code_commit: a1f6f63; UC1a xd-v5p-16-predcg2-1227-maxtext, steps 20-99 mean 0.558388 step/s.
-    # Accelerated full-remat kernel commit af50752 (paired v5p-8 B_dev=16): G4 .670 -> .700 step/s (-63.1 ms), G2 .603 -> .650 step/s (-116.9 ms).
+    # Accelerated full-remat kernel merged on refactor-bam (paired v5p-8 B_dev=16: .603 -> .650 step/s, -116.9 ms).
     # Completed 13,500/P3. Lead narrowed but persisted vs WO -.007825 / 1.04251x, vs linear -.014796, vs G4 -.001467. Startup -18.9% vs WO.
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG2'
     loom_attention = 'pre_dc_flash'

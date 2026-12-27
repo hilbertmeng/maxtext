@@ -24236,6 +24236,7 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG2(LoomForme
 class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPostAttnWrite(LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO):
     """Generate attention MWrite slot addresses and gates serially from post-attention ln_2(x + dx)."""
     # ledger only: codex/loom-kronecker-wo, /home/xd/.codex/worktrees/loom-kronecker-wo/maxtext.
+    # code_commit: fed7e6a; UE5a xd-v5p-16-ctxpost-1227-maxtext, steps 20-99 mean 0.6824 step/s.
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPostAttnWrite'
     loom_post_attn_write = True
     compare_runs = [

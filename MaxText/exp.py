@@ -24229,6 +24229,7 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG2(LoomForme
     """Single-pass Flash pre-compose (G=2, full 8x8 within-group from shared xr, no redundant dd) + CtxHeadMixWO."""
     # ledger only: codex/loom-kronecker-wo, /home/xd/.codex/worktrees/loom-kronecker-wo/maxtext.
     # code_commit: a1f6f63; UC1a xd-v5p-16-predcg2-1227-maxtext, steps 20-99 mean 0.558388 step/s.
+    # Accelerated kernel commit 5e74eee (paired v5p-8 B_dev=16): G4 .670 -> .700 step/s (-63.1 ms), G2 .603 -> .650 step/s (-116.9 ms).
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG2'
     loom_attention = 'pre_dc_flash'
     loom_dc_num_groups = 2
@@ -24239,6 +24240,33 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG2(LoomForme
         'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO',
         'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG4',
     ]
+
+
+class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOSaveSplash(LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO):
+    """Save attention (O, LSE) across remat (`full_save_splash`) on CtxHeadMixWO control."""
+    # ledger only: codex/loom-kronecker-wo, /home/xd/.codex/worktrees/loom-kronecker-wo/maxtext.
+    # code_commit: 5e74eee; paired v5p-8 B_dev=16: .742 -> .782 step/s (1326.7 -> 1259.2 ms), exact step-19 loss match.
+    model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOSaveSplash'
+    remat_policy = 'full_save_splash'
+    bam_splash_residual_name = 'bam_splash_residual'
+
+
+class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG4SaveSplash(LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG4):
+    """Save pre_dc_flash (O, LSE) across remat (`full_save_splash`) to skip backward attention recomputation."""
+    # ledger only: codex/loom-kronecker-wo, /home/xd/.codex/worktrees/loom-kronecker-wo/maxtext.
+    # code_commit: 5e74eee; paired v5p-8 B_dev=16: .756 step/s (1301.7 ms vs 1472.0 ms a1f6f63, +12.8%), exact step-19 loss match.
+    model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG4SaveSplash'
+    remat_policy = 'full_save_splash'
+    bam_splash_residual_name = 'bam_splash_residual'
+
+
+class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG2SaveSplash(LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG2):
+    """Save pre_dc_flash (O, LSE) across remat (`full_save_splash`) to skip backward attention recomputation."""
+    # ledger only: codex/loom-kronecker-wo, /home/xd/.codex/worktrees/loom-kronecker-wo/maxtext.
+    # code_commit: 5e74eee; paired v5p-8 B_dev=16: .715 step/s (1378.5 ms vs 1635.6 ms a1f6f63, +18.6%), exact step-19 loss match.
+    model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG2SaveSplash'
+    remat_policy = 'full_save_splash'
+    bam_splash_residual_name = 'bam_splash_residual'
 
 
 class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPostAttnWrite(LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO):

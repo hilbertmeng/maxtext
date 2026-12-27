@@ -61,6 +61,9 @@ class LoomConfig:
   loom_ctx_mix_d_r: int = 0  # 0 = reuse shared xr; d_u > 0 = dedicated GELU bottleneck width
   loom_serial_ffn_m: bool = False
   loom_post_attn_write: bool = False
+  loom_write_erase: str = "none"  # 'none' | 'xw' | 'x'
+  loom_write_erase_init: float = 0.05
+  loom_write_erase_max: float = 1.5
   loom_ffn_m_type: str = "swiglu"
   loom_mha_head_gate: bool = False
   loom_dme_enabled: bool = False
@@ -176,6 +179,15 @@ class LoomConfig:
       raise ValueError(f"loom_post_attn_write must be bool, got {self.loom_post_attn_write!r}")
     if self.loom_post_attn_write and self.loom_backbone != "llama":
       raise ValueError("loom_post_attn_write requires the Llama LoomFormer backbone")
+    if self.loom_write_erase not in ("none", "xw", "x"):
+      raise ValueError(f"Unknown loom_write_erase: {self.loom_write_erase!r}")
+    if self.loom_write_erase != "none":
+      if self.loom_backbone != "llama":
+        raise ValueError("loom_write_erase requires the Llama LoomFormer backbone")
+      if not (math.isfinite(self.loom_write_erase_init) and 0.0 < self.loom_write_erase_init < 2.0):
+        raise ValueError(f"loom_write_erase_init must be in (0, 2), got {self.loom_write_erase_init!r}")
+      if not (math.isfinite(self.loom_write_erase_max) and 0.0 < self.loom_write_erase_max < 2.0):
+        raise ValueError(f"loom_write_erase_max must be in (0, 2), got {self.loom_write_erase_max!r}")
     if not isinstance(self.loom_mha_head_gate, bool):
       raise ValueError(f"loom_mha_head_gate must be bool, got {self.loom_mha_head_gate!r}")
     if type(self.loom_dme_enabled) is not bool:
@@ -534,11 +546,13 @@ class MWrite(nn.Module):
   config: Any
   loom_cfg: LoomConfig
   up_lead_axis: Optional[str] = "embed"
+  enable_erase: bool = True
 
   def setup(self):
     cfg, lc = self.config, self.loom_cfg
     n, d_k, d_r = cfg.num_query_heads, lc.loom_d_k, lc.loom_d_r
     loom_init = nn.initializers.normal(lc.loom_init_std)
+    erase_mode = lc.loom_write_erase if self.enable_erase else "none"
 
     self.W_w2 = dense_proj((n, d_k), loom_init, (self.up_lead_axis, "q_heads", "kv"), cfg,
                            in_features=d_r, use_bias=True, name="W_w2")
@@ -547,20 +561,91 @@ class MWrite(nn.Module):
         "b_wg", nn.with_logical_partitioning(nn.initializers.constant(logit(lc.loom_write_gate_init)), ("q_heads",)),
         (n,), cfg.weight_dtype,
     )
+    if erase_mode == "xw":
+      self.W_eg = dense_proj(n, loom_init, (self.up_lead_axis, "q_heads"), cfg,
+                             in_features=d_r, name="W_eg")
+    elif erase_mode == "x":
+      self.W_eg = dense_proj(n, loom_init, ("embed", "q_heads"), cfg, name="W_eg")
+    if erase_mode != "none":
+      erase_bias = logit(0.5 * float(lc.loom_write_erase_init))
+      self.b_eg = self.param(
+          "b_eg", nn.with_logical_partitioning(nn.initializers.constant(erase_bias), ("q_heads",)),
+          (n,), cfg.weight_dtype,
+      )
 
-  def factors(self, o: Array, x: Array, xw: Array) -> tuple[Array, Array, Array]:
-    """Raw `(o, wg_logits, km_raw)` write factors (used directly by fused TPU Pallas `write`)."""
+  def factors(self, o: Array, x: Array, xw: Array, *, wg_raw: Optional[Array] = None,
+              eg_raw: Optional[Array] = None):
+    """Raw `(o, wg_logits, km_raw[, eg_logits])` write factors (used by fused TPU Pallas `write`)."""
+    cfg, lc = self.config, self.loom_cfg
+    erase_mode = lc.loom_write_erase if self.enable_erase else "none"
     km_raw = self.W_w2(xw)                                                    # btm,m(nk)->btnk
-    wg_logits = self.W_wg(x) + jnp.asarray(self.b_wg, self.config.dtype)      # btD,Dn->btn
-    return o, wg_logits, km_raw
+    wg_proj = self.W_wg(x) if wg_raw is None else wg_raw
+    wg_logits = wg_proj + jnp.asarray(self.b_wg, cfg.dtype)                   # btD,Dn->btn
+    if erase_mode == "none":
+      return o, wg_logits, km_raw
+    if eg_raw is not None:
+      eg_proj = eg_raw
+    elif erase_mode == "xw":
+      eg_proj = self.W_eg(xw)                                                 # btm,mn->btn
+    else:
+      eg_proj = self.W_eg(x)                                                  # btD,Dn->btn
+    eg_logits = eg_proj + jnp.asarray(self.b_eg, cfg.dtype)
+    return o, wg_logits, km_raw, eg_logits
 
   def __call__(self, o: Array, x: Array, xw: Array) -> Array:
     cfg, lc = self.config, self.loom_cfg
     write_eps = float(lc.loom_write_eps if lc.loom_write_eps is not None else cfg.normalization_layer_epsilon)
-    o, wg_logits, km_raw = self.factors(o, x, xw)
+    o, wg_logits, km_raw = self.factors(o, x, xw)[:3]
     km = rms_norm_unit(km_raw, write_eps) * jax.nn.sigmoid(wg_logits)[..., None]  # btnk,btn1->btnk
     dM = jnp.einsum("btnk,btnd->btkd", km, o)                                 # btnk,btnd->btkd
     return dM.astype(cfg.dtype)
+
+
+def apply_m_write_group(
+    M_f32: Array,
+    factors: tuple,
+    write_eps: float,
+    dt: Any,
+    *,
+    content_divisor: Optional[float] = None,
+    erase_max: Optional[float] = None,
+) -> Array:
+  """Reference FP32 single-group `(erase +) outer-product write` matching `loom_pallas.write`."""
+  if erase_max is None:
+    o, wg_logits, km_raw = factors
+    eg_logits = None
+  else:
+    o, wg_logits, km_raw, eg_logits = factors
+  a_f32 = rms_norm_unit(km_raw.astype(jnp.float32), write_eps)                # btnk
+  content_f32 = (rms_norm_unit(o.astype(jnp.float32), write_eps)
+                 if content_divisor is None else o.astype(jnp.float32) / float(content_divisor))
+  c_f32 = jax.nn.sigmoid(wg_logits.astype(jnp.float32))[..., None] * content_f32
+  dM_write = jax.lax.dot_general(
+      a_f32.astype(dt), c_f32.astype(dt), (((2,), (2,)), ((0, 1), (0, 1))),
+      preferred_element_type=jnp.float32,
+  )
+  if eg_logits is None:
+    return M_f32 + dM_write
+  d_k = M_f32.shape[-2]
+  k_unit = a_f32 * (1.0 / math.sqrt(d_k))                                     # btnk (unit L2 per head)
+  e = 2.0 * jax.nn.sigmoid(eg_logits.astype(jnp.float32))                     # btn in (0, 2)
+  gram = jax.lax.dot_general(
+      k_unit, k_unit, (((3,), (3,)), ((0, 1), (0, 1))),
+      preferred_element_type=jnp.float32,
+  )                                                                           # btnm
+  q = jnp.sum((e[..., :, None] * e[..., None, :]) * jnp.square(gram), axis=(-2, -1))
+  beta_max = float(erase_max)
+  eta = beta_max * jax.lax.rsqrt(beta_max * beta_max + q)                     # bt
+  u = jax.lax.dot_general(
+      k_unit, M_f32, (((3,), (2,)), ((0, 1), (0, 1))),
+      preferred_element_type=jnp.float32,
+  )                                                                           # btnd
+  eu = (eta[..., None] * e)[..., None] * u                                    # btnd
+  dM_erase = jax.lax.dot_general(
+      k_unit, eu, (((2,), (2,)), ((0, 1), (0, 1))),
+      preferred_element_type=jnp.float32,
+  )                                                                           # btkd
+  return M_f32 - dM_erase + dM_write
 
 
 class KroneckerOutProj(nn.Module):
@@ -762,7 +847,7 @@ class LoomEmbedWrite(nn.Module):
 
     self.W_e = dense_proj((n, d), loom_init, ("embed", "q_heads", "kv"), cfg, name="W_e")
     self.W_w1 = dense_proj(d_r, loom_init, ("embed", None), cfg, name="W_w1")
-    self.m_write = MWrite(config=cfg, loom_cfg=lc, up_lead_axis="embed", name="m_write")
+    self.m_write = MWrite(config=cfg, loom_cfg=lc, up_lead_axis="embed", enable_erase=False, name="m_write")
 
   def __call__(self, x: Array) -> Array:
     cfg, lc = self.config, self.loom_cfg
@@ -1287,13 +1372,13 @@ class LoomMHA(nn.Module):
     cfg, lc = self.config, self.loom_cfg
     if lc.loom_pallas and is_tpu_target(cfg, self.mesh) and not self.is_initializing():
       params = self.variables["params"]
+      paths = (("W_w1",), ("m_write", "W_wg")) + ((("m_write", "W_eg"),) if lc.loom_write_erase == "x" else ())
       raw = loom_pallas._fused_x_projections(
-          h_post, params, (("W_w1",), ("m_write", "W_wg")), cfg.dtype, cfg.matmul_precision
+          h_post, params, paths, cfg.dtype, cfg.matmul_precision
       )
       xw = nn.gelu(raw[("W_w1",)])
-      km_raw = self.m_write.W_w2(xw)
-      wg_logits = raw[("m_write", "W_wg")] + jnp.asarray(nn.meta.unbox(params["m_write"]["b_wg"]), cfg.dtype)
-      return o_write, wg_logits, km_raw
+      eg_raw = raw[("m_write", "W_eg")] if lc.loom_write_erase == "x" else None
+      return self.m_write.factors(o_write, h_post, xw, wg_raw=raw[("m_write", "W_wg")], eg_raw=eg_raw)
     xw = nn.gelu(self.W_w1(h_post))
     return self.m_write.factors(o_write, h_post, xw)
 
@@ -1468,12 +1553,24 @@ class LoomDecoderLayer(nn.Module):
       o_ffn = o_ffn.reshape(hm.shape[:2] + (n, d))
       xw_f = nn.gelu(self.ffn_W_w1(hm))                                       # btD,Dm->btm
 
+      erase_max = float(lc.loom_write_erase_max) if lc.loom_write_erase != "none" else None
+      ffn_write = self.ffn_m_write.factors(o_ffn, hm, xw_f)
       if lc.loom_pallas and is_tpu_target(cfg, self.mesh):
         M = loom_pallas.write(
-            M, [attn_write, self.ffn_m_write.factors(o_ffn, hm, xw_f)],
-            epsilon=write_eps, content_divisors=(None, 1.0),
+            M, [attn_write, ffn_write],
+            epsilon=write_eps, content_divisors=(None, 1.0), erase_max=erase_max,
             forward_tile=128, reverse_tile=128, vmem_mib=lc.loom_pallas_vmem_mib,
         )
+      elif erase_max is not None:
+        M_f32 = apply_m_write_group(
+            M.astype(jnp.float32), attn_write, write_eps, cfg.dtype,
+            content_divisor=None, erase_max=erase_max,
+        )
+        M_f32 = apply_m_write_group(
+            M_f32, ffn_write, write_eps, cfg.dtype,
+            content_divisor=1.0, erase_max=erase_max,
+        )
+        M = M_f32.astype(cfg.dtype)
       else:
         o_attn, wg_a_logits, km_a_raw = attn_write
         km_a = rms_norm_unit(km_a_raw, write_eps) * jax.nn.sigmoid(wg_a_logits)[..., None]  # btnk,btn1->btnk

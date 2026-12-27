@@ -23463,6 +23463,9 @@ class LoomArchitecture:
     loom_read_gate_init = 0.05
     loom_static_read_gate_init = 0.99
     loom_write_gate_init = 0.1
+    loom_write_erase = 'none'
+    loom_write_erase_init = 0.05
+    loom_write_erase_max = 1.5
     loom_m_shift_init = 0.5
     loom_read_key_scale = 0.1
     loom_read_key_eps = 1e-4
@@ -23485,6 +23488,7 @@ class LoomArchitecture:
         ('.*bias$', 0.0),
         ('.*b_rg.*', 0.0),
         ('.*b_wg$', 0.0),
+        ('.*b_eg$', 0.0),
         ('.*b_sg$', 0.0),
         ('.*c_qk$', 0.0),
         ('.*c_vo$', 0.0),
@@ -24173,6 +24177,33 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPostAttnWrite(Loo
     compare_runs = [
         'LoomFormerMediumRoPEOverwriteSerialFFNMLinear',
         'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO',
+    ]
+
+
+class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWODeltaWriteXW(LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO):
+    """Two-stage Frobenius-capped multi-head Delta subspace erase before MWrite, gated from shared xw (256->16)."""
+    # ledger only: codex/loom-kronecker-wo, /home/xd/.codex/worktrees/loom-kronecker-wo/maxtext.
+    model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWODeltaWriteXW'
+    loom_write_erase = 'xw'
+    base_mlp_dim = 3207
+    loom_last_ffn_x_dim = 3871
+    compare_runs = [
+        'LoomFormerMediumRoPEOverwriteSerialFFNMLinear',
+        'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO',
+    ]
+
+
+class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWODeltaWriteX(LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO):
+    """Two-stage Frobenius-capped multi-head Delta subspace erase before MWrite, gated directly from residual x (1200->16)."""
+    # ledger only: codex/loom-kronecker-wo, /home/xd/.codex/worktrees/loom-kronecker-wo/maxtext.
+    model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWODeltaWriteX'
+    loom_write_erase = 'x'
+    base_mlp_dim = 3199
+    loom_last_ffn_x_dim = 3864
+    compare_runs = [
+        'LoomFormerMediumRoPEOverwriteSerialFFNMLinear',
+        'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO',
+        'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWODeltaWriteXW',
     ]
 
 

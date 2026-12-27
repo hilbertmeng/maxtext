@@ -801,6 +801,9 @@ loom_ctx_mix_d_r: 0 # 0 reuses shared xr; d_u > 0 uses dedicated x -> GELU(d_u) 
 loom_ffn_m_type: swiglu # swiglu or linear (one bias-free D-to-D projection for serial FFN_m)
 loom_serial_ffn_m: False # Feed memory FFN and write controls from the post-vector-FFN residual.
 loom_post_attn_write: False # Generate attention MWrite address and gate from post-attention ln_2(x + dx).
+loom_write_erase: 'none' # 'none' | 'xw' | 'x' (multi-head Frobenius-capped Delta subspace erase before MWrite).
+loom_write_erase_init: 0.05 # Initial per-head raw erase strength e_0 in (0, 2) when loom_write_erase != 'none'.
+loom_write_erase_max: 1.5 # Smooth spectral cap beta_max in (0, 2) on per-group erase operator.
 loom_mha_head_gate: False # Token-dependent sigmoid gate on context attention output, before adding localO.
 loom_dme_enabled: False # Segment-specific read-only matrix token embeddings, separate from M.
 loom_dme_slots: 16

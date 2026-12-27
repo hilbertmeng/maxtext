@@ -83,6 +83,90 @@ class LoomKroneckerWOTest(unittest.TestCase):
       dataclasses.replace(lc, loom_post_attn_write="true").validate(16, 75, 1200)
     with self.assertRaisesRegex(ValueError, "Llama LoomFormer backbone"):
       dataclasses.replace(lc, loom_backbone="pythia", loom_post_attn_write=True).validate(16, 75, 1200)
+    self.assertEqual(lc.loom_write_erase, "none")
+    for mode in ("xw", "x"):
+      dataclasses.replace(lc, loom_write_erase=mode).validate(16, 75, 1200)
+    with self.assertRaisesRegex(ValueError, "Unknown loom_write_erase"):
+      dataclasses.replace(lc, loom_write_erase="bad").validate(16, 75, 1200)
+    with self.assertRaisesRegex(ValueError, "Llama LoomFormer backbone"):
+      dataclasses.replace(lc, loom_backbone="pythia", loom_write_erase="xw").validate(16, 75, 1200)
+    with self.assertRaisesRegex(ValueError, "loom_write_erase_init must be in"):
+      dataclasses.replace(lc, loom_write_erase="xw", loom_write_erase_init=2.0).validate(16, 75, 1200)
+    with self.assertRaisesRegex(ValueError, "loom_write_erase_max must be in"):
+      dataclasses.replace(lc, loom_write_erase="xw", loom_write_erase_max=2.0).validate(16, 75, 1200)
+
+  def test_delta_write_erase_pallas_forward_backward_and_contraction(self):
+    bsz, seq_len, vdim, kdim = 2, 256, 32, 75
+    eps, erase_max = 1e-6, 1.5
+    for n_heads, dt, rtol, atol in (
+        (16, jnp.float32, 5e-5, 5e-6),
+        (4, jnp.float32, 5e-5, 5e-6),
+        (16, jnp.bfloat16, 3e-2, 6e-2),
+    ):
+      with self.subTest(n_heads=n_heads, dtype=str(dt)):
+        keys = jax.random.split(jax.random.PRNGKey(90 + n_heads), 10)
+        m_in = (jax.random.normal(keys[0], (bsz, seq_len, vdim, kdim), jnp.float32) * 0.8).astype(dt)
+        o_a = (jax.random.normal(keys[1], (bsz, seq_len, n_heads, kdim), jnp.float32) * 0.4).astype(dt)
+        wg_a = (jax.random.normal(keys[2], (bsz, seq_len, n_heads), jnp.float32) * 1.2).astype(dt)
+        km_a = (jax.random.normal(keys[3], (bsz, seq_len, n_heads, vdim), jnp.float32) * 0.5).astype(dt)
+        eg_a = (jax.random.normal(keys[4], (bsz, seq_len, n_heads), jnp.float32) * 1.5 - 0.3).astype(dt)
+        o_f = (jax.random.normal(keys[5], (bsz, seq_len, n_heads, kdim), jnp.float32) * 0.4).astype(dt)
+        wg_f = (jax.random.normal(keys[6], (bsz, seq_len, n_heads), jnp.float32) * 1.2).astype(dt)
+        km_f = (jax.random.normal(keys[7], (bsz, seq_len, n_heads, vdim), jnp.float32) * 0.5).astype(dt)
+        eg_f = (jax.random.normal(keys[8], (bsz, seq_len, n_heads), jnp.float32) * 1.5 - 0.3).astype(dt)
+        cot = (jax.random.normal(keys[9], (bsz, seq_len, vdim, kdim), jnp.float32) * 0.5).astype(dt)
+
+        def ref_fn(m, oa, wga, kma, ega, of, wgf, kmf, egf):
+          m1 = lf.apply_m_write_group(
+              m.astype(jnp.float32), (oa, wga, kma, ega), eps, dt, content_divisor=None, erase_max=erase_max
+          )
+          m2 = lf.apply_m_write_group(
+              m1, (of, wgf, kmf, egf), eps, dt, content_divisor=1.0, erase_max=erase_max
+          )
+          return jnp.sum(m2.astype(dt).astype(jnp.float32) * cot.astype(jnp.float32)), m2.astype(dt)
+
+        def opt_fn(m, oa, wga, kma, ega, of, wgf, kmf, egf):
+          out = lp.write(
+              m, [(oa, wga, kma, ega), (of, wgf, kmf, egf)],
+              epsilon=eps, content_divisors=(None, 1.0), erase_max=erase_max,
+              forward_tile=128, reverse_tile=128, interpret=True,
+          )
+          return jnp.sum(out.astype(jnp.float32) * cot.astype(jnp.float32)), out
+
+        args = (m_in, o_a, wg_a, km_a, eg_a, o_f, wg_f, km_f, eg_f)
+        (_, ref_out), ref_grads = jax.jit(jax.value_and_grad(ref_fn, argnums=tuple(range(9)), has_aux=True))(*args)
+        (_, opt_out), opt_grads = jax.jit(jax.value_and_grad(opt_fn, argnums=tuple(range(9)), has_aux=True))(*args)
+        np.testing.assert_allclose(opt_out.astype(jnp.float32), ref_out.astype(jnp.float32), rtol=rtol, atol=atol)
+        for idx, (gr, go) in enumerate(zip(ref_grads, opt_grads)):
+          self.assertTrue(bool(jnp.all(jnp.isfinite(go))), f"arg {idx}")
+          np.testing.assert_allclose(go.astype(jnp.float32), gr.astype(jnp.float32), rtol=rtol, atol=atol, err_msg=f"arg {idx}")
+
+    # Closed erase gates must match standard additive `write` identically; 16-head collision must strictly contract.
+    m_base = jax.random.normal(jax.random.PRNGKey(201), (1, 128, vdim, kdim), jnp.float32)
+    oa = jax.random.normal(jax.random.PRNGKey(202), (1, 128, 16, kdim), jnp.float32)
+    wga = jax.random.normal(jax.random.PRNGKey(203), (1, 128, 16), jnp.float32)
+    kma = jax.random.normal(jax.random.PRNGKey(204), (1, 128, 16, vdim), jnp.float32)
+    closed_eg = jnp.full((1, 128, 16), -50.0, jnp.float32)
+    add_only = lp.write(m_base, [(oa, wga, kma), (oa, wga, kma)], epsilon=eps, content_divisors=(None, 1.0), interpret=True)
+    erase_closed = lp.write(
+        m_base, [(oa, wga, kma, closed_eg), (oa, wga, kma, closed_eg)],
+        epsilon=eps, content_divisors=(None, 1.0), erase_max=erase_max, interpret=True,
+    )
+    np.testing.assert_allclose(erase_closed, add_only, rtol=1e-6, atol=1e-6)
+
+    # Worst-case 16-head identical key collision with zero write content and huge +20 erase logits:
+    k_coll = jnp.broadcast_to(kma[:, :, :1, :], (1, 128, 16, vdim))
+    zero_wg = jnp.full((1, 128, 16), -50.0, jnp.float32)
+    max_eg = jnp.full((1, 128, 16), 20.0, jnp.float32)
+    zero_o = jnp.zeros_like(oa)
+    after_1 = lf.apply_m_write_group(m_base, (zero_o, zero_wg, k_coll, max_eg), eps, jnp.float32, erase_max=erase_max)
+    self.assertLessEqual(float(jnp.max(jnp.linalg.norm(after_1, axis=(-2, -1)) / jnp.linalg.norm(m_base, axis=(-2, -1)))), 1.0 + 1e-5)
+    k_unit = lf.rms_norm_unit(k_coll[:, :, 0, :], eps) / np.sqrt(vdim)
+    proj_before = jnp.einsum("btv,btvk->btk", k_unit, m_base)
+    proj_after = jnp.einsum("btv,btvk->btk", k_unit, after_1)
+    # 1 - eta * 32 -> 1 - 1.5 * 32 / sqrt(2.25 + 1024) approx -0.4983, strictly in (-1, 1)
+    ratio = jnp.linalg.norm(proj_after, axis=-1) / jnp.linalg.norm(proj_before, axis=-1)
+    self.assertTrue(bool(jnp.all(ratio < 0.51)))
 
   def test_single_pass_pre_dc_pallas_forward_and_backward_parity(self):
     from types import SimpleNamespace
@@ -359,10 +443,12 @@ class LoomKroneckerWOTest(unittest.TestCase):
         "LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG4": (432134212, "dense", "wo_only", "none", 0, 0, 3199, 3868),
         "LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG2": (432131476, "dense", "wo_only", "none", 0, 0, 3195, 3853),
         "LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPostAttnWrite": (432133060, "dense", "wo_only", "none", 0, 0, 3209, 3876),
+        "LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWODeltaWriteXW": (432132468, "dense", "wo_only", "none", 0, 0, 3207, 3871),
+        "LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWODeltaWriteX": (432131204, "dense", "wo_only", "none", 0, 0, 3199, 3864),
     }
     zero_wd_suffixes = {
         "scale", "bias", "w1_bias", "w2_bias",
-        "b_rg", "b_rg_bar", "b_wg", "b_sg",
+        "b_rg", "b_rg_bar", "b_wg", "b_eg", "b_sg",
         "c_qk", "c_vo", "q_norm_scale", "k_norm_scale",
     }
     with tempfile.TemporaryDirectory() as tmp:
@@ -381,6 +467,8 @@ class LoomKroneckerWOTest(unittest.TestCase):
           self.assertTrue(cfg.loom_serial_ffn_m and cfg.rope_overwrite and cfg.loom_pallas and cfg.loom_splash)
           self.assertEqual(cfg.loom_ffn_m_type, "linear")
           self.assertEqual(cfg.loom_post_attn_write, exp.endswith("PostAttnWrite"))
+          expected_erase = "xw" if exp.endswith("DeltaWriteXW") else ("x" if exp.endswith("DeltaWriteX") else "none")
+          self.assertEqual(cfg.loom_write_erase, expected_erase)
 
           model, mesh = _make_model_and_mesh(cfg)
           tok = jnp.ones((1, 128), jnp.int32)
@@ -416,11 +504,14 @@ class LoomKroneckerWOTest(unittest.TestCase):
     with tempfile.TemporaryDirectory() as tmp:
       (Path(tmp) / "loom_merge_test").mkdir()
       for exp, extra in (
+          ("LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWODeltaWriteXW", []),
+          ("LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWODeltaWriteX", []),
+          ("LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWODeltaWriteX", ["loom_post_attn_write=True"]),
           ("LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPostAttnWrite", []),
           ("LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG4", ["loom_dc_num_groups=2"]),
           ("LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWODedR64", []),
       ):
-        with self.subTest(exp=exp):
+        with self.subTest(exp=exp, extra=extra):
           common = [
               f"exp_name={exp}", "base_emb_dim=128",
               "base_num_query_heads=4", "base_num_kv_heads=4", "head_dim=32",

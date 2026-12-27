@@ -1285,10 +1285,181 @@ def _tm_write_scratch(groups, tile, vdim, kdim, flat=False):
   return [pltpu.VMEM((tile * npt, vdim), F32), pltpu.VMEM((tile * npt, kdim), F32)]
 
 
+def _tm_fill_group_erase(content, logits, address, erase_logits, a_scr, c_scr, eps, t, hp_g, divisor):
+  """Fill one write group's `[T*hp_g, V/K]` scratches and return `[T, hp_g]` erase strengths in `(0, 2)`."""
+  h_cnt = content.shape[0]
+  e_rows = []
+  for h in range(h_cnt):
+    rows = pl.ds(h, t, stride=hp_g)
+    c = _write_content(content[h], eps, divisor)
+    c_scr[rows, :] = _to_tokens(_sigmoid(logits[pl.ds(h, 1), :]) * c)
+    a_scr[rows, :] = _to_tokens(_norm(address[h], eps, 0))
+    e_rows.append(2.0 * _sigmoid(erase_logits[pl.ds(h, 1), :]))
+  for i in range(h_cnt, hp_g):
+    rows = pl.ds(i, t, stride=hp_g)
+    c_scr[rows, :] = jnp.zeros((t, c_scr.shape[1]), F32)
+    a_scr[rows, :] = jnp.zeros((t, a_scr.shape[1]), F32)
+    e_rows.append(jnp.zeros((1, t), F32))
+  return _to_tokens(jnp.concatenate(e_rows, axis=0))
+
+
+def _tm_erase_step_stats(a_g, e_g, vdim, erase_max):
+  """Return `(k_g, c_mat, ce_mat, eec_mat, eta_g)` for one chunk `[ch, hp_g, V]`."""
+  k_g = a_g * (1.0 / math.sqrt(vdim))
+  c_mat = _bdot(k_g, k_g, 2, 2)                                               # [ch, hp_g, hp_g]
+  ce_mat = _bdot(k_g, e_g * k_g, 2, 2)                                        # [ch, hp_g, hp_g]: e_j C_{ij}
+  eec_mat = e_g * ce_mat                                                      # [ch, hp_g, hp_g]: e_i e_j C_{ij}
+  q_g = jnp.sum(jnp.sum(eec_mat * c_mat, axis=2, keepdims=True), axis=1, keepdims=True)
+  beta_max = float(erase_max)
+  eta_g = beta_max * jax.lax.rsqrt(beta_max * beta_max + q_g)                 # [ch, 1, 1]
+  return k_g, c_mat, ce_mat, eec_mat, eta_g
+
+
+def _tm_write_erase_kernel(eps, n_groups, ch, divisors, erase_max, group_hp):
+  def kernel(m_ref, *refs):
+    groups = refs[:4 * n_groups]
+    refs = refs[4 * n_groups:]
+    out_ref = refs[0]
+    a_scrs = refs[1:1 + n_groups]
+    c_scrs = refs[1 + n_groups:1 + 2 * n_groups]
+    t, vdim, kdim = m_ref.shape
+    dt = m_ref.dtype
+    e_toks = [
+        _tm_fill_group_erase(*groups[4 * g:4 * g + 4], a_scrs[g], c_scrs[g], eps, t, group_hp[g], divisors[g])
+        for g in range(n_groups)
+    ]
+    for t0 in range(0, t, ch):
+      m_cur = m_ref[pl.ds(t0, ch)].astype(F32)
+      for g, hp_g in enumerate(group_hp):
+        a_g = _chunk(a_scrs[g], t0, ch, hp_g)                                 # [ch, hp_g, V] F32
+        c_g = _chunk(c_scrs[g], t0, ch, hp_g)                                 # [ch, hp_g, K] F32
+        e_g = e_toks[g][t0:t0 + ch][:, :, None]                               # [ch, hp_g, 1] F32
+        k_g, _, _, _, eta_g = _tm_erase_step_stats(a_g, e_g, vdim, erase_max)
+        u_g = _bdot(k_g, m_cur, 2, 1)                                         # [ch, hp_g, K]
+        eu_g = (eta_g * e_g) * u_g                                            # [ch, hp_g, K]
+        m_cur = m_cur - _bdot(k_g, eu_g, 1, 1) + _bdot(a_g.astype(dt), c_g.astype(dt), 1, 1)
+      out_ref[pl.ds(t0, ch)] = m_cur.astype(out_ref.dtype)
+  return kernel
+
+
+def _tm_write_erase_backward_kernel(eps, n_groups, ch, divisors, erase_max, group_hp):
+  def kernel(g_ref, m_ref, *refs):
+    groups = refs[:4 * n_groups]
+    refs = refs[4 * n_groups:]
+    dm_ref = refs[0]
+    outs = refs[1:1 + 4 * n_groups]
+    scr = refs[1 + 4 * n_groups:]
+    a_scrs = scr[:n_groups]
+    c_scrs = scr[n_groups:2 * n_groups]
+    da_scrs = scr[2 * n_groups:3 * n_groups]
+    dc_scrs = scr[3 * n_groups:4 * n_groups]
+    de_scrs = scr[4 * n_groups:5 * n_groups]
+    t, vdim, kdim = g_ref.shape
+    dt = g_ref.dtype
+    inv_sqrt_v = 1.0 / math.sqrt(vdim)
+    inv_beta_sq = 1.0 / (float(erase_max) * float(erase_max))
+    e_toks = [
+        _tm_fill_group_erase(*groups[4 * g:4 * g + 4], a_scrs[g], c_scrs[g], eps, t, group_hp[g], divisors[g])
+        for g in range(n_groups)
+    ]
+    for t0 in range(0, t, ch):
+      m_cur = m_ref[pl.ds(t0, ch)].astype(F32)
+      m_states = [m_cur]
+      a_chunks, c_chunks, e_chunks, stats = [], [], [], []
+      for g, hp_g in enumerate(group_hp):
+        a_g = _chunk(a_scrs[g], t0, ch, hp_g)
+        c_g = _chunk(c_scrs[g], t0, ch, hp_g)
+        e_g = e_toks[g][t0:t0 + ch][:, :, None]
+        st = _tm_erase_step_stats(a_g, e_g, vdim, erase_max)
+        a_chunks.append(a_g)
+        c_chunks.append(c_g)
+        e_chunks.append(e_g)
+        stats.append(st)
+        if g + 1 < n_groups:
+          k_g, _, _, _, eta_g = st
+          u_g = _bdot(k_g, m_cur, 2, 1)
+          m_cur = m_cur - _bdot(k_g, (eta_g * e_g) * u_g, 1, 1) + _bdot(a_g.astype(dt), c_g.astype(dt), 1, 1)
+          m_states.append(m_cur)
+
+      g_cur = g_ref[pl.ds(t0, ch)].astype(F32)
+      for g in range(n_groups - 1, -1, -1):
+        hp_g = group_hp[g]
+        rows = pl.ds(t0 * hp_g, ch * hp_g)
+        m_g = m_states[g]
+        a_g, c_g, e_g = a_chunks[g], c_chunks[g], e_chunks[g]
+        k_g, c_mat, ce_mat, eec_mat, eta_g = stats[g]
+
+        g_dt = g_cur.astype(dt)
+        da_write = _bdot(c_g.astype(dt), g_dt, 2, 2).astype(dt).astype(F32)
+        dc_g = _bdot(a_g.astype(dt), g_dt, 2, 1).astype(dt).astype(F32)
+
+        u_g = _bdot(k_g, m_g, 2, 1)                                           # [ch, hp_g, K]
+        v_g = _bdot(k_g, g_cur, 2, 1)                                         # [ch, hp_g, K]
+        uv_sum = jnp.sum(u_g * v_g, axis=2, keepdims=True)                    # [ch, hp_g, 1]
+        d_eta = -jnp.sum(e_g * uv_sum, axis=1, keepdims=True)                 # [ch, 1, 1]
+        c_eta = -d_eta * (eta_g * eta_g * eta_g) * inv_beta_sq                # [ch, 1, 1]
+
+        de_g = -eta_g * uv_sum + c_eta * jnp.sum(ce_mat * c_mat, axis=2, keepdims=True)
+        ev_g = e_g * v_g
+        eu_raw = e_g * u_g
+        dk_g = (
+            -eta_g * (_bdot(ev_g, m_g, 2, 2) + _bdot(eu_raw, g_cur, 2, 2))
+            + _bdot(2.0 * c_eta * eec_mat, k_g, 2, 1)
+        )
+        da_g = da_write + dk_g * inv_sqrt_v
+        da_scrs[g][rows, :] = da_g.reshape(ch * hp_g, vdim)
+        dc_scrs[g][rows, :] = dc_g.reshape(ch * hp_g, kdim)
+        de_scrs[g][rows, :] = jnp.broadcast_to(de_g, (ch, hp_g, 8)).reshape(ch * hp_g, 8)
+        g_cur = g_cur - _bdot(k_g, eta_g * ev_g, 1, 1)
+      dm_ref[pl.ds(t0, ch)] = g_cur.astype(dm_ref.dtype)
+
+    for g, hp_g in enumerate(group_hp):
+      content, logits, address, erase_logits = groups[4 * g:4 * g + 4]
+      dcontent, dlogits, daddress, derase_logits = outs[4 * g:4 * g + 4]
+      norm_back = ((lambda x, u: _norm_backward(x, u, eps, 0)) if divisors[g] is None
+                   else (lambda x, u, d=divisors[g]: u / d))
+      for h in range(content.shape[0]):
+        rows = pl.ds(h, t, stride=hp_g)
+        x = content[h]
+        dci = _from_tokens(dc_scrs[g][rows, :])
+        sg = _sigmoid(logits[pl.ds(h, 1), :])
+        written = _write_content(x, eps, divisors[g])
+        dlogits[pl.ds(h, 1), :] = (sg * (1 - sg) * jnp.sum(dci * written, axis=0, keepdims=True)
+                                   ).astype(dlogits.dtype)
+        dx = norm_back(x, sg * dci)
+        dcontent[h] = dx.astype(dcontent.dtype)
+        daddress[h] = _norm_backward(address[h], _from_tokens(da_scrs[g][rows, :]), eps, 0).astype(daddress.dtype)
+        eg = _sigmoid(erase_logits[pl.ds(h, 1), :])
+        dei = _from_tokens(de_scrs[g][rows, :])[:1, :]
+        derase_logits[pl.ds(h, 1), :] = (2.0 * eg * (1.0 - eg) * dei).astype(derase_logits.dtype)
+  return kernel
+
+
+def _tm_write_erase_scratch(group_hp, tile, vdim, kdim, backward=False):
+  a_scrs = [pltpu.VMEM((tile * hp, vdim), F32) for hp in group_hp]
+  c_scrs = [pltpu.VMEM((tile * hp, kdim), F32) for hp in group_hp]
+  if not backward:
+    return a_scrs + c_scrs
+  de_scrs = [pltpu.VMEM((tile * hp, 8), F32) for hp in group_hp]
+  return a_scrs + c_scrs + a_scrs + c_scrs + de_scrs
+
+
 def _tm_write_forward_call(m, groups, opts):
   b, t, vdim, kdim = m.shape
   tile = min(opts['tile'], t)
   mspec = _token_spec((vdim, kdim), tile)
+  erase_max = opts.get('erase_max')
+  if erase_max is not None:
+    n_groups = len(groups) // 4
+    group_hp = tuple(_pad_rows(groups[4 * g].shape[1]) for g in range(n_groups))
+    return pl.pallas_call(
+        _tm_write_erase_kernel(opts['epsilon'], n_groups, opts['chunk'], opts['content_divisors'], erase_max, group_hp),
+        grid=(b, t // tile),
+        in_specs=[mspec] + [_spec(x.shape[1:-1], tile) for x in groups],
+        out_specs=mspec, out_shape=jax.ShapeDtypeStruct(m.shape, m.dtype),
+        scratch_shapes=_tm_write_erase_scratch(group_hp, tile, vdim, kdim, False),
+        interpret=opts['interpret'], compiler_params=_params(('parallel', 'parallel'), opts['vmem_mib']),
+        name='loom_core_write_erase')(m, *groups)
   return pl.pallas_call(
       _tm_write_kernel(opts['epsilon'], len(groups) // 3, opts['chunk'], opts['content_divisors']),
       grid=(b, t // tile),
@@ -1299,10 +1470,30 @@ def _tm_write_forward_call(m, groups, opts):
       name='loom_core_write')(m, *groups)
 
 
-def _tm_write_backward_call(g, groups, opts):
+def _tm_write_backward_call(g, groups, opts, m_in=None):
   b, t, vdim, kdim = g.shape
   tile = min(opts['reverse_tile'], t)
   specs = [_spec(x.shape[1:-1], tile) for x in groups]
+  erase_max = opts.get('erase_max')
+  if erase_max is not None:
+    mspec = _token_spec((vdim, kdim), tile)
+    n_groups = len(groups) // 4
+    group_hp = tuple(_pad_rows(groups[4 * g].shape[1]) for g in range(n_groups))
+    outs = pl.pallas_call(
+        _tm_write_erase_backward_kernel(
+            opts['epsilon'], n_groups, opts['chunk'], opts['content_divisors'], erase_max, group_hp
+        ),
+        grid=(b, t // tile),
+        in_specs=[mspec, mspec] + specs,
+        out_specs=[mspec] + specs,
+        out_shape=(jax.ShapeDtypeStruct(m_in.shape, m_in.dtype),) + tuple(
+            jax.ShapeDtypeStruct(x.shape, x.dtype) for x in groups
+        ),
+        scratch_shapes=_tm_write_erase_scratch(group_hp, tile, vdim, kdim, True),
+        interpret=opts['interpret'],
+        compiler_params=_params(('parallel', 'parallel'), opts['vmem_mib']),
+        name='loom_core_write_erase_backward')(g, m_in, *groups)
+    return outs[0], tuple(outs[1:])
   outs = pl.pallas_call(
       _tm_write_backward_kernel(opts['epsilon'], len(groups) // 3, opts['chunk'], opts['content_divisors']),
       grid=(b, t // tile),
@@ -1322,26 +1513,35 @@ def _tm_write(m, opts, groups):
 
 
 def _tm_write_fwd(m, opts, groups):
-  return _tm_write_forward_call(m, groups, dict(opts)), groups
+  dopts = dict(opts)
+  res = (m, groups) if dopts.get('erase_max') is not None else groups
+  return _tm_write_forward_call(m, groups, dopts), res
 
 
 def _tm_write_bwd(opts, res, g):
-  return g, _tm_write_backward_call(g, res, dict(opts))
+  dopts = dict(opts)
+  if dopts.get('erase_max') is not None:
+    m_in, groups = res
+    return _tm_write_backward_call(g, groups, dopts, m_in=m_in)
+  return g, _tm_write_backward_call(g, res, dopts)
 
 
 _tm_write.defvjp(_tm_write_fwd, _tm_write_bwd)
 
 
 def write_tm(m, groups, *, epsilon, forward_tile=128, reverse_tile=128, vmem_mib=None, interpret=False,
-             chunk=8, content_divisors=None, **_):
-  """M [B,T,V,K] plus attention and independent memory-MLP writes."""
+             chunk=8, content_divisors=None, erase_max=None, **_):
+  """M [B,T,V,K] plus attention and independent memory-MLP writes (with optional Delta subspace erase)."""
   content_divisors = tuple(content_divisors) if content_divisors is not None else (None,) * len(groups)
   if len(content_divisors) != len(groups) or any(
       x is not None and (not isinstance(x, (int, float)) or isinstance(x, bool) or not math.isfinite(x) or x <= 0)
       for x in content_divisors):
     raise ValueError('Each write group requires None (RMS) or a positive finite fixed divisor')
+  expected_len = 3 if erase_max is None else 4
+  if any(len(grp) != expected_len for grp in groups):
+    raise ValueError(f'Each write group must have {expected_len} tensors when erase_max={erase_max!r}')
   opts = _freeze(dict(epsilon=epsilon, tile=forward_tile, reverse_tile=reverse_tile, vmem_mib=vmem_mib,
-                      interpret=interpret, chunk=chunk, content_divisors=content_divisors))
+                      interpret=interpret, chunk=chunk, content_divisors=content_divisors, erase_max=erase_max))
   flat = tuple(_minor_t(x) for grp in groups for x in grp)
   return _map_batch(lambda m, *xs: _tm_write(m, opts, xs),
                     (m,) + flat, (True,) * (1 + len(flat)), 1)
@@ -1486,7 +1686,9 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
         ("read_q", "W_rg_bar"), ("read_k", "W_rg_bar"), ("read_v", "W_rg_bar"), ("read_o", "W_rg_bar"),
         ("m_shift", "W_sg"),
     ) + (
-        (("W_w1",), ("m_write", "W_wg")) if (mha.write_M and not getattr(lc, "loom_post_attn_write", False)) else ()
+        (("W_w1",), ("m_write", "W_wg"))
+        + ((("m_write", "W_eg"),) if getattr(lc, "loom_write_erase", "none") == "x" else ())
+        if (mha.write_M and not getattr(lc, "loom_post_attn_write", False)) else ()
     ) + ((("dc_proj", "dd"),) if fuse_dc_dd else ())
     if fuse_ram_rom:
       proj_paths += (
@@ -1722,8 +1924,7 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
     return dx, M_pass, o_write
   if fused:
     xw = nn.gelu(raw[("W_w1",)])
-    km_raw = mha.m_write.W_w2(xw)
-    wg_logits = raw[("m_write", "W_wg")] + jnp.asarray(nn.meta.unbox(params["m_write"]["b_wg"]), cfg.dtype)
-    return dx, M_pass, (o_write, wg_logits, km_raw)
+    eg_raw = raw[("m_write", "W_eg")] if getattr(lc, "loom_write_erase", "none") == "x" else None
+    return dx, M_pass, mha.m_write.factors(o_write, x, xw, wg_raw=raw[("m_write", "W_wg")], eg_raw=eg_raw)
   xw = nn.gelu(mha.W_w1(x))
   return dx, M_pass, mha.m_write.factors(o_write, x, xw)

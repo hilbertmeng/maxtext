@@ -24205,6 +24205,7 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWODedR128(LoomForme
 class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG4(LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO):
     """Single-pass Flash pre-compose (G=4, full 4x4 within-group from shared xr, no redundant dd) + CtxHeadMixWO."""
     # ledger only: codex/loom-kronecker-wo, /home/xd/.codex/worktrees/loom-kronecker-wo/maxtext.
+    # code_commit: a1f6f63; UC1a xd-v5p-16-predcg4-1227-maxtext, steps 20-99 mean 0.6188 step/s.
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG4'
     loom_attention = 'pre_dc_flash'
     loom_dc_num_groups = 4
@@ -24219,6 +24220,7 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG4(LoomForme
 class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG2(LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO):
     """Single-pass Flash pre-compose (G=2, full 8x8 within-group from shared xr, no redundant dd) + CtxHeadMixWO."""
     # ledger only: codex/loom-kronecker-wo, /home/xd/.codex/worktrees/loom-kronecker-wo/maxtext.
+    # code_commit: a1f6f63; UC1a xd-v5p-16-predcg2-1227-maxtext, steps 20-99 mean 0.558388 step/s.
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG2'
     loom_attention = 'pre_dc_flash'
     loom_dc_num_groups = 2

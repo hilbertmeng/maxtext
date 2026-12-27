@@ -33,3 +33,16 @@ The expanded ranking, before reading either Delta loss trajectory, is
 G2 > XW > G4 > X > PostAttnWrite > QRHeadMix > QRScale. The other five
 arms already had early observations, so this is a prospective insertion
 into the previously locked ordering. Check all 21 pairs at completion.
+
+## Matched ranking and completion
+
+Across the final five windows shared by all seven runs (9600–10400),
+lower loss first, gaps vs WO: PreDCG2 −.008135, PreDCG4 −.006750,
+DeltaWriteX −.002573, PostAttnWrite −.000289, QRHeadMix +.000021,
+QRScale +.001782, DeltaWriteXW +.002157. Original five 10/10 pairs correct,
+expanded seven 16/21 correct. All five errors stemmed from overrating XW.
+This is an interim comparison because both QR runs and XW stopped early.
+Final gaps vs WO for completed runs at 12600–13400 were −.007825 (G2),
+−.006358 (G4), −.001330 (X), and −.000195 (PostAttnWrite).
+See /data0/xd/bam_diagnostics/loom-serial-gqa-1227/rank.py and native
+reports qstop.json, q13.json, d12.json, dstop.json, d13.json.

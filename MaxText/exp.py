@@ -24254,6 +24254,7 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWODeltaWriteXW(Loom
     # ledger only: codex/loom-kronecker-wo, /home/xd/.codex/worktrees/loom-kronecker-wo/maxtext.
     # code_commit: 0ff0a11; +139,808 params (+0.097 W_Q total across 17 write layers), 432,132,468 total (-160 vs linear parent).
     # Staged v5p-16 s13500 AOT; pre-run bet vs CtxHeadMixWO: gap -0.0045 [-0.0085, -0.0015], speed 0.675 [0.655, 0.688] step/s; prior XW > X.
+    # code_commit: 0ff0a11; UE5a xd-v5p-16-dwritew-1227-maxtext, steps 20-99 mean 0.614688 step/s.
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWODeltaWriteXW'
     loom_write_erase = 'xw'
     base_mlp_dim = 3207
@@ -24269,6 +24270,7 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWODeltaWriteX(LoomF
     # ledger only: codex/loom-kronecker-wo, /home/xd/.codex/worktrees/loom-kronecker-wo/maxtext.
     # code_commit: 0ff0a11; +653,344 params (+0.454 W_Q total across 17 write layers), 432,131,204 total (-1,424 vs linear parent).
     # Staged v5p-16 s13500 AOT; pre-run bet vs CtxHeadMixWO: gap -0.0030 [-0.0070, -0.0005], speed 0.672 [0.652, 0.685] step/s.
+    # code_commit: 0ff0a11; UE5a xd-v5p-16-dwritex-1227-maxtext, steps 20-99 mean 0.63065 step/s.
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWODeltaWriteX'
     loom_write_erase = 'x'
     base_mlp_dim = 3199

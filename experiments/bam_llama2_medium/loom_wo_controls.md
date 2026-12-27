@@ -21,3 +21,15 @@ respectively. The post-attention option uses ln_2 of the updated residual
 for write address and gate, preserving attention write content. QR controls
 use 1d964cb on codex/loom-serial-gqa in /home/xd/.codex/worktrees/loom-serial-gqa/maxtext.
 All plans use TruePile 4096 on v5p-16 with UE5a primary, UC1a backup.
+
+## Separate DeltaWrite group
+
+Both runs use 0ff0a11, codex/loom-kronecker-wo, same worktree and plan.
+XW (xd-v5p-16-dwritew-1227-maxtext) generates the erase gate from the write
+address bottleneck. X (xd-v5p-16-dwritex-1227-maxtext) uses the normalized
+residual. Group loom-delta-write-1227 has its own clock. Initial predictions
+relative to WO were −.002 and −.001 respectively, both .65 steps/s.
+The expanded ranking, before reading either Delta loss trajectory, is
+G2 > XW > G4 > X > PostAttnWrite > QRHeadMix > QRScale. The other five
+arms already had early observations, so this is a prospective insertion
+into the previously locked ordering. Check all 21 pairs at completion.

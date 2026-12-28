@@ -60,6 +60,7 @@ class LoomConfig:
   loom_ctx_mix_rank: int = 0  # 0 = full n x n; r > 0 = DC-dw-style n -> r -> n low-rank mix
   loom_ctx_mix_d_r: int = 0  # 0 = reuse shared xr; d_u > 0 = dedicated GELU bottleneck width
   loom_serial_ffn_m: bool = False
+  loom_pre_ffn_write_controls: bool = False
   loom_post_attn_write: bool = False
   loom_ffn_m_type: str = "swiglu"
   loom_mha_head_gate: bool = False
@@ -172,6 +173,10 @@ class LoomConfig:
       raise ValueError("Alternative memory FFNs require serial FFN_m")
     if self.loom_serial_ffn_m and self.loom_backbone != "llama":
       raise ValueError("Serial FFN_m requires the Llama LoomFormer backbone")
+    if type(self.loom_pre_ffn_write_controls) is not bool:
+      raise ValueError("loom_pre_ffn_write_controls must be bool")
+    if self.loom_pre_ffn_write_controls and not self.loom_serial_ffn_m:
+      raise ValueError("Pre-FFN write controls require serial FFN_m content")
     if type(self.loom_post_attn_write) is not bool:
       raise ValueError(f"loom_post_attn_write must be bool, got {self.loom_post_attn_write!r}")
     if self.loom_post_attn_write and self.loom_backbone != "llama":
@@ -1455,7 +1460,7 @@ class LoomDecoderLayer(nn.Module):
 
     x_out = x_mid + df_x
     if write_here:
-      # All three memory write factors use the same normalized residual.
+      # Content stays on the post-FFN residual for both serial variants.
       hm = nn.with_logical_constraint(
           self.ln_m(x_out), ("activation_batch", "activation_norm_length", "activation_embed")
       ) if lc.loom_serial_ffn_m else h2
@@ -1466,11 +1471,12 @@ class LoomDecoderLayer(nn.Module):
       else:
         o_ffn = self.ffn_m(hm, deterministic=deterministic)
       o_ffn = o_ffn.reshape(hm.shape[:2] + (n, d))
-      xw_f = nn.gelu(self.ffn_W_w1(hm))                                       # btD,Dm->btm
+      controls = h2 if lc.loom_pre_ffn_write_controls else hm
+      xw_f = nn.gelu(self.ffn_W_w1(controls))                                       # btD,Dm->btm
 
       if lc.loom_pallas and is_tpu_target(cfg, self.mesh):
         M = loom_pallas.write(
-            M, [attn_write, self.ffn_m_write.factors(o_ffn, hm, xw_f)],
+            M, [attn_write, self.ffn_m_write.factors(o_ffn, controls, xw_f)],
             epsilon=write_eps, content_divisors=(None, 1.0),
             forward_tile=128, reverse_tile=128, vmem_mib=lc.loom_pallas_vmem_mib,
         )
@@ -1478,7 +1484,7 @@ class LoomDecoderLayer(nn.Module):
         o_attn, wg_a_logits, km_a_raw = attn_write
         km_a = rms_norm_unit(km_a_raw, write_eps) * jax.nn.sigmoid(wg_a_logits)[..., None]  # btnk,btn1->btnk
         dM_attn = jnp.einsum("btnk,btnd->btkd", km_a, rms_norm_unit(o_attn, write_eps))     # btnk,btnd->btkd
-        dM_ffn = self.ffn_m_write(o_ffn, hm, xw_f)                                          # btnk,btnd->btkd
+        dM_ffn = self.ffn_m_write(o_ffn, controls, xw_f)                                          # btnk,btnd->btkd
         M = (M + dM_attn + dM_ffn).astype(cfg.dtype)
 
     x_out = self.dropout(x_out, deterministic=deterministic)

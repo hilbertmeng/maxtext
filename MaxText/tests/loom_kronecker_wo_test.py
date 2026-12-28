@@ -358,6 +358,7 @@ class LoomKroneckerWOTest(unittest.TestCase):
         "LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWODedR128": (432133636, "dense", "wo_only", "none", 0, 128, 3175, 3850),
         "LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG4": (432134212, "dense", "wo_only", "none", 0, 0, 3199, 3868),
         "LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG2": (432131476, "dense", "wo_only", "none", 0, 0, 3195, 3853),
+        "LoomFormerMediumRoPEOverwriteSerialFFNMLinearPreFFNWriteControls": (432132628, "dense", "none", "none", 0, 0, 3238, 3904),
         "LoomFormerMediumRoPEOverwriteSerialFFNMLinearPostAttnWrite": (432132628, "dense", "none", "none", 0, 0, 3238, 3904),
         "LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPostAttnWrite": (432133060, "dense", "wo_only", "none", 0, 0, 3209, 3876),
     }
@@ -382,6 +383,7 @@ class LoomKroneckerWOTest(unittest.TestCase):
           self.assertTrue(cfg.loom_serial_ffn_m and cfg.rope_overwrite and cfg.loom_pallas and cfg.loom_splash)
           self.assertEqual(cfg.loom_ffn_m_type, "linear")
           self.assertEqual(cfg.loom_post_attn_write, exp.endswith("PostAttnWrite"))
+          self.assertEqual(cfg.loom_pre_ffn_write_controls, exp.endswith("PreFFNWriteControls"))
 
           model, mesh = _make_model_and_mesh(cfg)
           tok = jnp.ones((1, 128), jnp.int32)
@@ -417,6 +419,7 @@ class LoomKroneckerWOTest(unittest.TestCase):
     with tempfile.TemporaryDirectory() as tmp:
       (Path(tmp) / "loom_merge_test").mkdir()
       for exp, extra in (
+          ("LoomFormerMediumRoPEOverwriteSerialFFNMLinearPreFFNWriteControls", []),
           ("LoomFormerMediumRoPEOverwriteSerialFFNMLinearPostAttnWrite", []),
           ("LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPostAttnWrite", []),
           ("LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG4", ["loom_dc_num_groups=2"]),

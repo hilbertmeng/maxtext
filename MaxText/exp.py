@@ -24266,6 +24266,7 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOSymPreDCG4(LoomFo
     # precompiled_aot (v5p-16, s13500, AOT_READY): gs://newproject-1-llm_base_models_us-central1/log/compiled_trainsteps/be3fb24/jax081-i0ae3f58-c91425eb/v5p-16/s13500/LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOSymPreDCG4.pickle
     # Pre-run bet: final5 vs PreDCG4 -.0008 [-.0025, +.0010], vs WO -.0072 [-.0090, -.0053], v5p-16 speed ~.647 [.632, .662] step/s (+4.5% vs a1f6f63).
     # UE5a xd-v5p-16-symg4-1228-maxtext, steps 20-99 mean .643113 step/s.
+    # Completed 13,500/P0. Persistent small advantage vs old G4 (-.002239), -.008596 / 1.04669x vs WO. Speed +3.9% vs old G4.
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOSymPreDCG4'
     loom_pre_dc_diag_gate = True
     base_mlp_dim = 3194
@@ -24284,6 +24285,7 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOSymPreDCG2(LoomFo
     # precompiled_aot (v5p-16, s13500, AOT_READY): gs://newproject-1-llm_base_models_us-central1/log/compiled_trainsteps/be3fb24/jax081-i0ae3f58-c91425eb/v5p-16/s13500/LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOSymPreDCG2.pickle
     # Pre-run bet: final5 vs PreDCG2 -.0010 [-.0030, +.0010], vs WO -.0088 [-.0108, -.0068], v5p-16 speed ~.602 [.588, .616] step/s (+7.8% vs a1f6f63).
     # UE5a xd-v5p-16-symg2-1228-maxtext, steps 20-99 mean .596138 step/s.
+    # Completed 13,500/P0. Early lead narrowed to -.009525 / 1.05173x vs WO, -.00170 vs old G2, -.000928 vs Sym G4. Speed +6.8% vs old G2.
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOSymPreDCG2'
     loom_pre_dc_diag_gate = True
     base_mlp_dim = 3189

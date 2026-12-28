@@ -24556,6 +24556,8 @@ class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddDecay(LoomFormerMedi
 class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddDecayDelta(LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddDecay):
     """Replace additive writes with capped, multi-head prediction-residual updates."""
     # code_commit: 7fabbf9
+    # UE5a 0.305 step/s, user stopped at CP 2366. Loss gap changed sign.
+    # At 2360: +0.0260 vs Stage-Dilated MUDD, -0.0034 vs Decay (trailing 1000).
     model_name = 'LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddDecayDelta'
     loom_m_update = 'decay_delta'
     compare_runs = ['LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddDecay',

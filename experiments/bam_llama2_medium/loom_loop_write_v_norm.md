@@ -268,3 +268,12 @@ Expected early trailing loss gap against Stage-Dilated MUDD is +0.02 to
 from the added decay. Expected throughput is about 0.30–0.32 step/s
 against the original's roughly 0.40, with the serial Delta contractions
 still present.
+
+DecayDelta closed at committed checkpoint 2,366 with its data cursor and
+regional release verified. Final common TensorBoard step 2,360 had a
+trailing loss gap of +0.0260 vs the original and -0.0034 vs Decay. The
+gap vs the original changed from -0.0145 at 1,000 to +0.0377 at 1,500,
+then narrowed. The final-window gradient medians were 0.557 for DecayDelta,
+0.322 for Decay and 0.327 for the original. The measured early gradient gap
+and loss penalty were larger than expected. The READY lease was 2h18m13s
+in us-east5-a with no preemption.

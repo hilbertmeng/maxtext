@@ -24053,6 +24053,14 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearKroneckerWO4(LoomFormerMedium
     ]
 
 
+class LoomFormerMediumRoPEOverwriteSerialFFNMLinearPreFFNWriteControls(LoomFormerMediumRoPEOverwriteSerialFFNMLinear):
+    """Use ln_2(x + dx) only for FFN_m address and gate. Keep post-FFN linear content."""
+    # ledger only: codex/loom-linear-postwrite, /home/xd/.codex/worktrees/loom-linear-postwrite/maxtext.
+    model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearPreFFNWriteControls'
+    loom_pre_ffn_write_controls = True
+    compare_runs = ['LoomFormerMediumRoPEOverwriteSerialFFNMLinear']
+
+
 class LoomFormerMediumRoPEOverwriteSerialFFNMLinearPostAttnWrite(LoomFormerMediumRoPEOverwriteSerialFFNMLinear):
     """Only attention write gates and addresses use ln_2(x + dx). No context head mixing."""
     # ledger only: codex/loom-linear-postwrite, /home/xd/.codex/worktrees/loom-linear-postwrite/maxtext.

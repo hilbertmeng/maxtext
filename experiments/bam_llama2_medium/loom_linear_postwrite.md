@@ -18,3 +18,14 @@ Prior −.0015 vs the unmixed parent, .71 steps/s.
 
 The separate historical WO pair used 95786cb and fed7e6a. Compare the two
 within-parent gaps at identical steps. The full WO pair improved .000195.
+
+## FFN_m controls from the pre-FFN residual
+
+LoomFormerMediumRoPEOverwriteSerialFFNMLinearPreFFNWriteControls is an independent child of LoomFormerMediumRoPEOverwriteSerialFFNMLinear.
+Its content stays on ln_m(x_mid + df_x) while the FFN_m gate and address
+use ln_2(x_mid). The attention writer does not change. Total parameters
+432132628, same as parent. Native and fused loss/gradient checks passed.
+A single-layer probe verified unchanged content and changes to both controls.
+Runtime aa0a791, xd-v5p-16-linfc-1228-maxtext, same branch and report group.
+Pre-run prediction +.0035 loss gap and .72 steps/s. See fcprobe.py, fcgrad.log
+and fcaot.log in the same diagnostics directory.

@@ -24446,6 +24446,13 @@ class LoomFormerMediumSerialLinearWriteVNorm(LoomFormerMedium):
     compare_runs = ['LoomFormerMedium']
 
 
+class LoomFormerMediumSerialLinearWriteVNormAttnSerial(LoomFormerMediumSerialLinearWriteVNorm):
+    """Move attention memory-write K/gate to LN2(x_mid), retaining the pre-W_o value."""
+    model_name = 'LoomFormerMediumSerialLinearWriteVNormAttnSerial'
+    loom_serial_attn_write = True
+    compare_runs = ['LoomFormerMediumSerialLinearWriteVNorm']
+
+
 class LoomFormerMediumSerialLinearWriteVNormMudd(LoomFormerMediumSerialLinearWriteVNorm):
     """Measure incremental X history routing at unchanged FFN widths."""
     model_name = 'LoomFormerMediumSerialLinearWriteVNormMudd'

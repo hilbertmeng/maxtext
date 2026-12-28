@@ -552,7 +552,7 @@ class LoomLoopTest(unittest.TestCase):
     self.check_fused_adapter([f"exp_name={PER_PASS_MUDD_EXP}", *SMALL_LOOP[1:]], "full", None)
 
   def test_serial_linear_pair(self):
-    for suffix, count in [("", 432_132_628), ("Mudd", 432_595_006)]:
+    for suffix, count in [("", 432_132_628), ("AttnSerial", 432_132_628), ("Mudd", 432_595_006)]:
       exp = "LoomFormerMediumSerialLinearWriteVNorm" + suffix
       cfg = _init_cfg(self.tmp, [f"exp_name={exp}", "per_device_batch_size=1", "max_target_length=128"])
       self.assertEqual((cfg.num_decoder_layers, cfg.loom_loop_repeats, cfg.steps), (18, 1, 13500))
@@ -568,7 +568,7 @@ class LoomLoopTest(unittest.TestCase):
       self.assertEqual(sum(p.size for p in jax.tree.leaves(params)), count)
       decoder = params["decoder"]
       self.assertNotIn("ffn_m", decoder["last_layer"])
-      if suffix:
+      if suffix == "Mudd":
         for h, name in enumerate([f"coda_layer_{i}" for i in range(17)] + ["last_layer"], 1):
           router = decoder[name]["vector_mudd"]["router"]
           self.assertEqual(router["dynamic_dense_conn1"]["kernel"].shape, (1200, 2 * h))
@@ -579,6 +579,11 @@ class LoomLoopTest(unittest.TestCase):
 
   def test_serial_linear_native_vs_fused(self):
     self.check_fused_adapter(["exp_name=LoomFormerMediumSerialLinearWriteVNorm", *SMALL_UNSHARED_MUDD[1:]], "full", None)
+
+  def test_serial_linear_attn_serial_native_vs_fused(self):
+    self.check_fused_adapter(
+        ["exp_name=LoomFormerMediumSerialLinearWriteVNormAttnSerial", *SMALL_UNSHARED_MUDD[1:]], "full", None
+    )
 
   def test_serial_linear_mudd_native_vs_fused(self):
     self.check_fused_adapter(["exp_name=LoomFormerMediumSerialLinearWriteVNormMudd", *SMALL_UNSHARED_MUDD[1:]], "full", None)

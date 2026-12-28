@@ -60,6 +60,7 @@ class LoomConfig:
   rope_overwrite: bool = False  # Replace trailing M-read Q/K coordinates instead of appending RoPE.
   loom_serial_linear: bool = False
   loom_serial_ffn_m: bool = False
+  loom_serial_attn_write: bool = False
   loom_mha_head_gate: bool = False
   loom_dme_enabled: bool = False
   loom_dme_slots: int = 16
@@ -159,6 +160,8 @@ class LoomConfig:
       raise ValueError(f"loom_rope_dim must be even, got {self.loom_rope_dim}")
     if not isinstance(self.rope_overwrite, bool):
       raise ValueError(f"rope_overwrite must be bool, got {self.rope_overwrite!r}")
+    if self.loom_serial_attn_write and self.loom_backbone != "llama":
+      raise ValueError("Serial attention memory writes require the Llama LoomFormer backbone")
     if self.loom_serial_linear and not self.loom_serial_ffn_m:
       raise ValueError("Linear memory content requires the post-FFN residual")
     if self.loom_serial_ffn_m and self.loom_backbone != "llama":
@@ -1147,8 +1150,13 @@ class LoomMHA(nn.Module):
 
     if not self.write_M:
       return dx, M_in, None
-    xw = nn.gelu(self.W_w1(x))                                                # btD,Dm->btm
-    return dx, M_in, self.m_write.factors(o, x, xw, pass_idx)
+    if lc.loom_serial_attn_write:
+      return dx, M_in, o
+    return dx, M_in, self.write_factors(o, x, pass_idx)
+
+  def write_factors(self, o: Array, x: Array, pass_idx: int):
+    xw = nn.gelu(self.W_w1(x))
+    return self.m_write.factors(o, x, xw, pass_idx)
 
 
 class LoomVectorMudd(nn.Module):
@@ -1393,6 +1401,9 @@ class LoomDecoderLayer(nn.Module):
     # 2. Dual-branch FFN (`ffn_x` -> vector stream `x`; `ffn_m` -> matrix stream `M`, Paper Eq. 9)
     h2 = self.ln_2(x_mid, pass_idx) if self.untie_norms else self.ln_2(x_mid)
     h2 = nn.with_logical_constraint(h2, ("activation_batch", "activation_norm_length", "activation_embed"))
+    if write_here and lc.loom_serial_attn_write:
+      # M's attention write keeps the pre-W_o value and addresses it from LN2(x_mid).
+      attn_write = self.loom_mha.write_factors(attn_write, h2, pass_idx)
     if self.rotate_ffn_x:
       df_x = self.ffn_x(h2, pass_idx, deterministic=deterministic)
     elif self.num_passes > 1 and lc.loom_loop_ffn_x_block_shifts:

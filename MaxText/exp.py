@@ -24057,6 +24057,7 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearPreFFNWriteControls(LoomForme
     """Use ln_2(x + dx) only for FFN_m address and gate. Keep post-FFN linear content."""
     # ledger only: codex/loom-linear-postwrite, /home/xd/.codex/worktrees/loom-linear-postwrite/maxtext.
     # code_commit: aa0a791; UE5a xd-v5p-16-linfc-1228-maxtext, steps 20-99 mean .7182 step/s.
+    # Completed 13,500/P0. Early lead reversed by 1k, persistent deficit after 3k. Final five +.003392 / .98085x vs unmixed linear parent. Speed flat.
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearPreFFNWriteControls'
     loom_pre_ffn_write_controls = True
     compare_runs = ['LoomFormerMediumRoPEOverwriteSerialFFNMLinear']
@@ -24066,6 +24067,7 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearPostAttnWrite(LoomFormerMediu
     """Only attention write gates and addresses use ln_2(x + dx). No context head mixing."""
     # ledger only: codex/loom-linear-postwrite, /home/xd/.codex/worktrees/loom-linear-postwrite/maxtext.
     # code_commit: aa93aca; UE5a xd-v5p-16-linpost-1228-maxtext, steps 20-99 mean .717713 step/s.
+    # Completed 13,500/P1. Small lead after 2k, final five -.002171 / 1.01228x vs unmixed linear parent. Speed flat.
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearPostAttnWrite'
     loom_post_attn_write = True
     compare_runs = ['LoomFormerMediumRoPEOverwriteSerialFFNMLinear']

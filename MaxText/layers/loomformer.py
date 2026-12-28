@@ -60,6 +60,7 @@ class LoomConfig:
   rope_overwrite: bool = False  # Replace trailing M-read Q/K coordinates instead of appending RoPE.
   loom_serial_linear: bool = False
   loom_serial_ffn_m: bool = False
+  loom_ffn_write_pre_source: str = "none"
   loom_mha_head_gate: bool = False
   loom_dme_enabled: bool = False
   loom_dme_slots: int = 16
@@ -159,6 +160,10 @@ class LoomConfig:
       raise ValueError(f"loom_rope_dim must be even, got {self.loom_rope_dim}")
     if not isinstance(self.rope_overwrite, bool):
       raise ValueError(f"rope_overwrite must be bool, got {self.rope_overwrite!r}")
+    if self.loom_ffn_write_pre_source not in ("none", "key", "value"):
+      raise ValueError("FFN memory-write pre-source must be none, key, or value")
+    if self.loom_ffn_write_pre_source != "none" and not self.loom_serial_ffn_m:
+      raise ValueError("Split FFN memory-write sources require serial FFN_m")
     if self.loom_serial_linear and not self.loom_serial_ffn_m:
       raise ValueError("Linear memory content requires the post-FFN residual")
     if self.loom_serial_ffn_m and self.loom_backbone != "llama":
@@ -1405,15 +1410,24 @@ class LoomDecoderLayer(nn.Module):
 
     x_out = x_mid + df_x
     if write_here:
-      # All three memory write factors use the same normalized residual.
       hm = nn.with_logical_constraint(
           self.ln_m(x_out), ("activation_batch", "activation_norm_length", "activation_embed")
       ) if lc.loom_serial_ffn_m else h2
+      hm_key, hm_value = hm, hm
+      if lc.loom_ffn_write_pre_source != "none":
+        hm_pre = nn.with_logical_constraint(
+            self.ln_m(x_mid), ("activation_batch", "activation_norm_length", "activation_embed")
+        )
+        # Only redirect the selected factor. MWrite still forms its gate from hm.
+        if lc.loom_ffn_write_pre_source == "key":
+          hm_key = hm_pre
+        else:
+          hm_value = hm_pre
       n, d = cfg.num_query_heads, cfg.head_dim
       write_eps = float(lc.loom_write_eps if lc.loom_write_eps is not None else cfg.normalization_layer_epsilon)
-      content = self.ffn_m(hm) if lc.loom_serial_linear else self.ffn_m(hm, deterministic=deterministic)
+      content = self.ffn_m(hm_value) if lc.loom_serial_linear else self.ffn_m(hm_value, deterministic=deterministic)
       o_ffn = content.reshape(hm.shape[:2] + (n, d))
-      xw_f = nn.gelu(self.ffn_W_w1(hm))                                       # btD,Dm->btm
+      xw_f = nn.gelu(self.ffn_W_w1(hm_key))                                   # btD,Dm->btm
 
       if lc.loom_pallas and is_tpu_target(cfg, self.mesh):
         ffn_divisor = None if lc.loom_ffn_write_v_norm else 1.0

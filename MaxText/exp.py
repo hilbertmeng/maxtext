@@ -24446,6 +24446,20 @@ class LoomFormerMediumSerialLinearWriteVNorm(LoomFormerMedium):
     compare_runs = ['LoomFormerMedium']
 
 
+class LoomFormerMediumSerialLinearWriteVNormFfnVSerial(LoomFormerMediumSerialLinearWriteVNorm):
+    """Keep FFN memory V and gate serial, and move the key to the pre-FFN residual."""
+    model_name = 'LoomFormerMediumSerialLinearWriteVNormFfnVSerial'
+    loom_ffn_write_pre_source = 'key'
+    compare_runs = ['LoomFormerMediumSerialLinearWriteVNorm']
+
+
+class LoomFormerMediumSerialLinearWriteVNormFfnKSerial(LoomFormerMediumSerialLinearWriteVNorm):
+    """Keep FFN memory K and gate serial, and move the value to the pre-FFN residual."""
+    model_name = 'LoomFormerMediumSerialLinearWriteVNormFfnKSerial'
+    loom_ffn_write_pre_source = 'value'
+    compare_runs = ['LoomFormerMediumSerialLinearWriteVNorm']
+
+
 class LoomFormerMediumSerialLinearWriteVNormMudd(LoomFormerMediumSerialLinearWriteVNorm):
     """Measure incremental X history routing at unchanged FFN widths."""
     model_name = 'LoomFormerMediumSerialLinearWriteVNormMudd'

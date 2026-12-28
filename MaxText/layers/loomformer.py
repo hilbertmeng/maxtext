@@ -773,7 +773,9 @@ class LoomSharedXrDCProj(nn.Module):
 
 
 class ContextHeadMix(nn.Module):
-  """`I_n`-anchored dynamic `n -> n` cross-head mixer on horizontal attention `context` (`o^ctx`)."""
+  """Dynamic `n -> n` cross-head mixer on horizontal attention `context` (`o^ctx`):
+  `g_bar * ctx + (g / sqrt(n)) * RMSNorm(U) @ ctx`, with `g_bar = sigmoid` (`opening=0.9`).
+  """
 
   config: Any
   loom_cfg: LoomConfig
@@ -786,7 +788,6 @@ class ContextHeadMix(nn.Module):
     loom_init = nn.initializers.normal(lc.loom_init_std)
     zeros_init = nn.initializers.zeros
     read_open = float(lc.loom_read_gate_init)
-    stat_bias = math.log(lc.loom_static_read_gate_init / (1.1 - lc.loom_static_read_gate_init))
 
     self.W_u2 = dense_proj(
         (n, n), loom_init, (self.up_lead_axis, "q_heads", None), cfg,
@@ -799,15 +800,15 @@ class ContextHeadMix(nn.Module):
     )
     self.W_rg_bar = dense_proj(n, zeros_init, ("embed", "q_heads"), cfg, quant=self.quant, name="W_rg_bar")
     self.b_rg_bar = self.param(
-        "b_rg_bar", nn.with_logical_partitioning(nn.initializers.constant(stat_bias), ("q_heads",)),
+        "b_rg_bar", nn.with_logical_partitioning(nn.initializers.constant(logit(0.9)), ("q_heads",)),
         (n,), cfg.weight_dtype,
     )
 
   def __call__(self, context: Array, x: Array, xr: Array, *, gate_logits=None) -> Array:
     cfg, lc = self.config, self.loom_cfg
+    n = cfg.num_query_heads
     read_eps = float(lc.loom_read_key_eps)
-    key_scale = float(lc.loom_read_key_scale)
-    stat_init = float(lc.loom_static_read_gate_init)
+    off_scale = n ** -0.5
     prec = jax.lax.Precision(cfg.matmul_precision)
 
     u_raw = self.W_u2(xr)                                                       # btm,m(ji)->btji
@@ -818,8 +819,8 @@ class ContextHeadMix(nn.Module):
     dyn_logits = dyn_raw + jnp.asarray(self.b_rg, cfg.dtype)
     stat_logits = stat_raw + jnp.asarray(self.b_rg_bar, cfg.dtype)
     g = jax.nn.sigmoid(dyn_logits)[..., None]                                   # btj1
-    g_bar = ((1.1 / stat_init) * jax.nn.sigmoid(stat_logits))[..., None]        # btj1
-    u_dyn = (key_scale * g * rms_norm_unit(u_raw, read_eps)).astype(context.dtype)  # btji
+    g_bar = jax.nn.sigmoid(stat_logits)[..., None]                              # btj1
+    u_dyn = (off_scale * g * rms_norm_unit(u_raw, read_eps)).astype(context.dtype)  # btji
     mixed = jnp.einsum("btji,btid->btjd", u_dyn, context, precision=prec)
     return (context * g_bar.astype(context.dtype) + mixed).astype(context.dtype)
 

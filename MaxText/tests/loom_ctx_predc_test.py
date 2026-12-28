@@ -64,15 +64,25 @@ class LoomCtxPreDCTest(unittest.TestCase):
       with mesh, nn_partitioning.axis_rules(cfg.logical_axis_rules):
         v_init = mixer.init(jax.random.PRNGKey(5), ctx, x, xr)
         params = max_utils.unbox_logicallypartioned(v_init["params"])
+        np.testing.assert_allclose(params["W_rg"]["kernel"], 0.0)
+        np.testing.assert_allclose(params["W_rg_bar"]["kernel"], 0.0)
+        np.testing.assert_allclose(jax.nn.sigmoid(params["b_rg"]), lc.loom_read_gate_init, rtol=1e-6, atol=1e-6)
+        np.testing.assert_allclose(jax.nn.sigmoid(params["b_rg_bar"]), 0.9, rtol=1e-6, atol=1e-6)
+        u_raw0 = jnp.einsum("btm,mji->btji", xr, params["W_u2"]["kernel"]) + params["W_u2"]["bias"]
+        step0 = mixer.apply({"params": params}, ctx, x, xr)
+        expected0 = 0.9 * ctx + jnp.einsum(
+            "btji,btid->btjd", (4 ** -0.5) * lc.loom_read_gate_init * lf.rms_norm_unit(u_raw0, lc.loom_read_key_eps), ctx
+        )
+        np.testing.assert_allclose(step0, expected0, rtol=1e-5, atol=1e-6)
+
         params["W_rg"]["kernel"] = jax.random.normal(jax.random.PRNGKey(6), (64, 4), jnp.float32) * 0.1
         params["W_rg_bar"]["kernel"] = jax.random.normal(jax.random.PRNGKey(7), (64, 4), jnp.float32) * 0.1
         mixed = mixer.apply({"params": params}, ctx, x, xr)
 
         u_raw = jnp.einsum("btm,mji->btji", xr, params["W_u2"]["kernel"]) + params["W_u2"]["bias"]
         g = jax.nn.sigmoid(x @ params["W_rg"]["kernel"] + params["b_rg"])[..., None]
-        g_bar = ((1.1 / lc.loom_static_read_gate_init) * jax.nn.sigmoid(
-            x @ params["W_rg_bar"]["kernel"] + params["b_rg_bar"]))[..., None]
-        u_mat = lc.loom_read_key_scale * g * lf.rms_norm_unit(u_raw, lc.loom_read_key_eps) + g_bar * jnp.eye(4)
+        g_bar = jax.nn.sigmoid(x @ params["W_rg_bar"]["kernel"] + params["b_rg_bar"])[..., None]
+        u_mat = (4 ** -0.5) * g * lf.rms_norm_unit(u_raw, lc.loom_read_key_eps) + g_bar * jnp.eye(4)
         expected = jnp.einsum("btji,btid->btjd", u_mat, ctx)
         np.testing.assert_allclose(mixed, expected, rtol=1e-5, atol=1e-6)
 

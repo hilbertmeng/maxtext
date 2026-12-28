@@ -1474,6 +1474,7 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
   fuse_ram_rom = bool(lc.loom_dme_enabled and getattr(lc, "loom_dme_fused_ram_rom", False))
 
   fused = not mha.is_initializing()
+  fused_write = mha.write_M and getattr(lc, "loom_m_update", "add") == "add"
   read_passes = getattr(mha, "read_passes", 1)
   dc_args = None
   rom_arg = None
@@ -1493,7 +1494,7 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
         ("read_q", "W_rg"), ("read_k", "W_rg"), ("read_v", "W_rg"), ("read_o", "W_rg"),
         ("read_q", "W_rg_bar"), ("read_k", "W_rg_bar"), ("read_v", "W_rg_bar"), ("read_o", "W_rg_bar"),
         ("m_shift", "W_sg"),
-    ) + ((("W_w1",), ("m_write", "W_wg")) if mha.write_M else ()) + ((("dc_proj", "dd"),) if fuse_dc_dd else ())
+    ) + ((("W_w1",), ("m_write", "W_wg")) if fused_write else ()) + ((("dc_proj", "dd"),) if fuse_dc_dd else ())
     if fuse_ram_rom:
       proj_paths += (
           ("dme_read_q", "W_rg"), ("dme_read_k", "W_rg"), ("dme_read_v", "W_rg"), ("dme_read_o", "W_rg"),
@@ -1693,6 +1694,8 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
 
   if not mha.write_M:
     return dx, M_pass, None
+  if not fused_write:
+    return dx, M_pass, o
   if fused:
     xw = nn.gelu(raw[("W_w1",)])
     km_raw = mha.m_write.project(xw, pass_idx)

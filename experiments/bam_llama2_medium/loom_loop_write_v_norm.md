@@ -206,3 +206,42 @@ WriteVNorm. Checkpoint 3,019 and its matching input cursor were verified.
 The TPU and queue were absent in both zones after a single 2h13m58s
 us-east5-a READY lease with zero preemptions. The plot and receipt are in
 `training_reports/loomformer_write_v_norm_a2_20261221`.
+
+## Stage-dilated MUDD with recurrent matrix writes
+
+The two Medium runs derive from the stage-dilated training runtime
+`f52745d` and use the same TruePile4096, 524,288 tokens per step, 15,600
+updates and LR schedule. Both use sequential attention and FFN matrix
+writes, controlled by the normalized vector residual after the respective
+update. The memory FFN retains the parent's SwiGLU projections. The
+attention read and both vector residual updates retain their existing
+structure. Middle-layer down/up address projections, write gates and
+decay projections each have a pass axis.
+
+Both arms start at 95.26% retention from zero decay kernels and +3
+biases. The Decay arm retains the original RMS write-key scaling. The
+DecayDelta arm uses L2 keys, starts its two write gates at logit −2, and
+retrieves the retained state's projection on each key before predicting
+its residual. A common divisor from the largest absolute row-sum bound
+keeps the summed eraser positive semidefinite with spectral norm at most
+one in exact arithmetic, including coincident heads. The matrix writes
+use JAX batched dots. The Pallas matrix-read path remains in use.
+
+The 12,981,312 new parameters are offset by 12,981,600 vector FFN
+parameters. Regular and last FFN widths are 2,087 and 3,484. Each arm
+therefore has 430,827,598 parameters, 288 below the parent. Comparing the
+two arms measures switching to Delta and its write-gate initialization.
+The parent comparison also includes post-residual routing, pass-specific
+write projections, and width repayment.
+
+Before launch, expect Decay to sit near +0.002 trailing loss against
+Dilated MUDD and Delta near +0.005, with either sign plausible at this
+scale. Expected throughput is about 0.36 and 0.32 step/s, respectively,
+versus 0.40 for the parent. These estimates depend on TPU lowering of the
+serial memory dots. Use the parent directly and compare both variants on
+matched steps, with a focused review of early gradient norms.
+
+The implementation is on `mqy/loom-dilated-mudd-1225` in
+`.auto-agent/worktrees/loom-dilated-mudd-1225`. The audit against
+`origin/refactor-bam` at `34844f5d` found model-specific defaults and no
+applicable training, optimizer, AOT, checkpoint or summary-writer fixes.

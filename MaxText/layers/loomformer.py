@@ -59,6 +59,7 @@ class LoomConfig:
   loom_rope_dim: int = 18
   rope_overwrite: bool = False  # Replace trailing M-read Q/K coordinates instead of appending RoPE.
   loom_serial_ffn_m: bool = False
+  loom_m_update: str = "add"
   loom_mha_head_gate: bool = False
   loom_dme_enabled: bool = False
   loom_dme_slots: int = 16
@@ -167,6 +168,12 @@ class LoomConfig:
       raise ValueError(f"loom_rope_dim must be even, got {self.loom_rope_dim}")
     if not isinstance(self.rope_overwrite, bool):
       raise ValueError(f"rope_overwrite must be bool, got {self.rope_overwrite!r}")
+    if self.loom_m_update not in ("add", "decay", "decay_delta"):
+      raise ValueError("loom_m_update must be add, decay, or decay_delta")
+    if self.loom_m_update != "add" and not (
+        self.loom_vector_mudd_dilated and self.loom_loop_untie_write and self.loom_ffn_write_v_norm
+    ):
+      raise ValueError("Recurrent memory writes require stage-dilated MUDD with per-pass WriteVNorm")
     if self.loom_serial_ffn_m and self.loom_backbone != "llama":
       raise ValueError("Serial FFN_m requires the Llama LoomFormer backbone")
     if not isinstance(self.loom_mha_head_gate, bool):
@@ -621,6 +628,64 @@ class MWrite(nn.Module):
     return dM.astype(cfg.dtype)
 
 
+def loom_recurrent_memory_update(memory, content, raw_address, gate_logits, decay_logits, eps, delta):
+  """One parallel multi-head write against the decayed memory."""
+  address = rms_norm_unit(raw_address.astype(jnp.float32), eps)
+  values = rms_norm_unit(content.astype(jnp.float32), eps)
+  beta = jax.nn.sigmoid(gate_logits.astype(jnp.float32))
+  retained = jax.nn.sigmoid(decay_logits.astype(jnp.float32))[..., None] * memory.astype(jnp.float32)
+  if delta:
+    address = address * (raw_address.shape[-1] ** -0.5)
+    magnitude = jnp.abs(address)
+    # Bound the spectral norm of K.T @ diag(beta) @ K by its absolute row sums.
+    # A single divisor per token keeps the eraser symmetric and PSD.
+    head_load = beta * jnp.sum(magnitude, axis=-1)
+    row_bound = jnp.sum(head_load[..., None] * magnitude, axis=-2)
+    beta = beta / jnp.maximum(1.0, jnp.max(row_bound, axis=-1, keepdims=True))
+    values = values - jnp.einsum("...hv,...vd->...hd", address, retained, precision=lax.Precision.HIGHEST)
+  update = jnp.einsum("...hv,...hd->...vd", beta[..., None] * address, values,
+                      precision=lax.Precision.HIGHEST)
+  return (retained + update).astype(memory.dtype)
+
+
+class LoomRecurrentWrite(nn.Module):
+  """Post-residual, per-pass writer for the two new M update rules."""
+
+  config: Any
+  loom_cfg: LoomConfig
+  up_lead_axis: Optional[str]
+  num_passes: int
+
+  @nn.compact
+  def __call__(self, memory, control, content, pass_idx):
+    cfg, lc = self.config, self.loom_cfg
+    d, rank, heads, slots = cfg.emb_dim, lc.loom_d_r, cfg.num_query_heads, lc.loom_d_k
+    delta = lc.loom_m_update == "decay_delta"
+    init = nn.initializers.normal(lc.loom_init_std)
+    eps = float(lc.loom_write_eps if lc.loom_write_eps is not None else cfg.normalization_layer_epsilon)
+
+    def parameter(name, initializer, axes, shape):
+      return select_pass(pass_param(self, name, initializer, axes, shape, self.num_passes),
+                         self.num_passes, pass_idx)
+
+    w_down = parameter("W_w1", init, ("embed", None), (d, rank))
+    w_gate = parameter("W_wg", init, ("embed", "q_heads"), (d, heads))
+    w_decay = parameter("W_decay", nn.initializers.zeros, ("embed", "kv"), (d, slots))
+    b_gate = parameter("b_wg", nn.initializers.constant(-2.0 if delta else logit(lc.loom_write_gate_init)),
+                       ("q_heads",), (heads,))
+    b_decay = parameter("decay_bias", nn.initializers.constant(3.0), ("kv",), (slots,))
+    kernels = jnp.concatenate((w_down, w_gate, w_decay), axis=-1).astype(cfg.dtype)
+    projections = jnp.matmul(control, kernels, precision=lax.Precision(cfg.matmul_precision))
+    low, gate, decay = jnp.split(projections, (rank, rank + heads), axis=-1)
+    rank_up = rank_up_projection(cfg, lc, self.up_lead_axis, init, self.num_passes, "W_w2")
+    hidden = nn.gelu(low)
+    raw_address = rank_up(hidden, pass_idx) if self.num_passes > 1 else rank_up(hidden)
+    return loom_recurrent_memory_update(
+        memory, content, raw_address, gate.astype(jnp.float32) + b_gate,
+        decay.astype(jnp.float32) + b_decay, eps, delta,
+    )
+
+
 class LoomEmbedWrite(nn.Module):
   """Initializes `M` `[b, t, k, d]` from token embeddings `x` via `MWrite` (Paper Eq. 10)."""
 
@@ -952,7 +1017,7 @@ class LoomMHA(nn.Module):
             name="q_dyn_w_proj",
         )
 
-    if self.write_M:
+    if self.write_M and lc.loom_m_update == "add":
       self.W_w1 = dense_proj(d_r, loom_init, ("embed", None), cfg, name="W_w1")
       write_passes = self.num_passes if lc.loom_loop_untie_write else 1
       self.m_write = MWrite(config=cfg, loom_cfg=lc, up_lead_axis=up_lead, num_passes=write_passes, name="m_write")
@@ -1146,6 +1211,8 @@ class LoomMHA(nn.Module):
 
     if not self.write_M:
       return dx, M_in, None
+    if lc.loom_m_update != "add":
+      return dx, M_in, o
     xw = nn.gelu(self.W_w1(x))                                                # btD,Dm->btm
     return dx, M_in, self.m_write.factors(o, x, xw, pass_idx)
 
@@ -1322,7 +1389,7 @@ class LoomDecoderLayer(nn.Module):
     if write_here:
       n, d_r = cfg.num_query_heads, lc.loom_d_r
       up_lead = None if replicate_rank_up(lc, n, cfg.num_decoder_layers, self.mesh, d_r) else "embed"
-      if lc.loom_serial_ffn_m:
+      if lc.loom_serial_ffn_m and lc.loom_m_update == "add":
         self.ln_m = rms_norm_layer(cfg, "ln_m")
       self.ffn_m = linears.MlpBlock(
           config=cfg,
@@ -1336,11 +1403,15 @@ class LoomDecoderLayer(nn.Module):
           quant=self.quant,
           name="ffn_m",
       )
-      self.ffn_W_w1 = dense_proj(d_r, loom_init, ("embed", None), cfg, quant=self.quant, name="ffn_W_w1")
       write_passes = self.num_passes if lc.loom_loop_untie_write else 1
-      self.ffn_m_write = MWrite(
-          config=cfg, loom_cfg=lc, up_lead_axis=up_lead, num_passes=write_passes, name="ffn_m_write",
-      )
+      if lc.loom_m_update == "add":
+        self.ffn_W_w1 = dense_proj(d_r, loom_init, ("embed", None), cfg, quant=self.quant, name="ffn_W_w1")
+        self.ffn_m_write = MWrite(
+            config=cfg, loom_cfg=lc, up_lead_axis=up_lead, num_passes=write_passes, name="ffn_m_write",
+        )
+      else:
+        self.attn_m_write = LoomRecurrentWrite(cfg, lc, up_lead, write_passes, name="attn_m_write")
+        self.ffn_m_write = LoomRecurrentWrite(cfg, lc, up_lead, write_passes, name="ffn_m_write")
 
     self.dropout = nn.Dropout(rate=cfg.dropout_rate, broadcast_dims=(-2,))
     if isinstance(self.history_slots, tuple):
@@ -1407,15 +1478,23 @@ class LoomDecoderLayer(nn.Module):
     x_out = x_mid + df_x
     if write_here:
       # All three memory write factors use the same normalized residual.
-      hm = nn.with_logical_constraint(
-          self.ln_m(x_out), ("activation_batch", "activation_norm_length", "activation_embed")
-      ) if lc.loom_serial_ffn_m else h2
       n, d = cfg.num_query_heads, cfg.head_dim
       write_eps = float(lc.loom_write_eps if lc.loom_write_eps is not None else cfg.normalization_layer_epsilon)
+      if lc.loom_m_update != "add":
+        eps = float(cfg.normalization_layer_epsilon)
+        hm = rms_norm_unit(x_out, eps)
+        M = self.attn_m_write(M, rms_norm_unit(x_mid, eps), attn_write, pass_idx)
+      else:
+        hm = nn.with_logical_constraint(
+            self.ln_m(x_out), ("activation_batch", "activation_norm_length", "activation_embed")
+        ) if lc.loom_serial_ffn_m else h2
       o_ffn = self.ffn_m(hm, deterministic=deterministic).reshape(hm.shape[:2] + (n, d))  # bt(nd)->btnd
-      xw_f = nn.gelu(self.ffn_W_w1(hm))                                       # btD,Dm->btm
+      if lc.loom_m_update == "add":
+        xw_f = nn.gelu(self.ffn_W_w1(hm))                                     # btD,Dm->btm
 
-      if lc.loom_pallas and is_tpu_target(cfg, self.mesh):
+      if lc.loom_m_update != "add":
+        M = self.ffn_m_write(M, hm, o_ffn, pass_idx)
+      elif lc.loom_pallas and is_tpu_target(cfg, self.mesh):
         ffn_divisor = None if lc.loom_ffn_write_v_norm else 1.0
         M = loom_pallas.write(
             M, [attn_write, self.ffn_m_write.factors(o_ffn, hm, xw_f, pass_idx)],

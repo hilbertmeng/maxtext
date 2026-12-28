@@ -1,0 +1,20 @@
+# Post-attention write controls without context head mixing
+
+LoomFormerMediumRoPEOverwriteSerialFFNMLinearPostAttnWrite directly inherits LoomFormerMediumRoPEOverwriteSerialFFNMLinear.
+The only architecture flag changed is loom_post_attn_write=True. Both run
+serial linear FFN_m, 3238/3904 FFN_x, overwrite and no context mixer.
+Use ln_2(x + dx) to generate attention memory addresses and write gates.
+The content remains normalized context + local O (normalized after addition).
+The fixed embedding divisor, FFN_m writer and 16/16 heads remain unchanged.
+
+Runtime aa93aca in codex/loom-linear-postwrite at /home/xd/.codex/worktrees/loom-linear-postwrite/maxtext, derived
+from fed7e6a for the exact historical PostAttnWrite path. Main 87a212f2
+has no new applicable training, optimizer, summary writer or checkpoint fixes.
+The guard differences cover unrelated low-rank projections. Sealed config,
+formal parameter/WD and native vs fused gradients passed (432132628 params).
+xd-v5p-16-linpost-1228-maxtext, UE5a primary / UC1a backup, TruePile 4096,
+13500 steps, group loom-linear-post-1228. Artifacts: /data0/xd/bam_diagnostics/loom-sym-pre-1228/post*.
+Prior −.0015 vs the unmixed parent, .71 steps/s.
+
+The separate historical WO pair used 95786cb and fed7e6a. Compare the two
+within-parent gaps at identical steps. The full WO pair improved .000195.

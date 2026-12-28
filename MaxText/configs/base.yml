@@ -836,6 +836,7 @@ loom_init_std: 0.006
 loom_situ_beta1: 0.0
 loom_situ_beta2: 0.0
 loom_attention: 'splash' # 'splash' | 'dc_flash' | 'dc_ref' | 'pre_dc_flash' | 'pre_dc_ref'
+loom_pre_dc_diag_gate: False # Symmetric HeadCompose: gate PreDC diagonal by sigmoid@0.9 and unify g init to loom_read_gate_init.
 loom_dc_num_groups: 4
 loom_dc_rank: 1
 loom_dc_qk_norm: False

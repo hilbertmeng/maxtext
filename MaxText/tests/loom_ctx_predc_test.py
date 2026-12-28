@@ -162,6 +162,8 @@ class LoomCtxPreDCTest(unittest.TestCase):
         "LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixBoth": (432133060, "both", "splash", 4, 3209, 3876),
         "LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG4": (432134212, "wo_only", "pre_dc_flash", 4, 3199, 3868),
         "LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG2": (432131476, "wo_only", "pre_dc_flash", 2, 3195, 3853),
+        "LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOSymPreDCG4": (432130900, "wo_only", "pre_dc_flash", 4, 3194, 3856),
+        "LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOSymPreDCG2": (432131764, "wo_only", "pre_dc_flash", 2, 3189, 3859),
     }
     zero_wd_suffixes = {
         "scale", "bias", "w1_bias", "w2_bias",
@@ -218,6 +220,7 @@ class LoomCtxPreDCTest(unittest.TestCase):
           ("LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO", []),
           ("LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG4", ["loom_dc_num_groups=2"]),
           ("LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG2", ["loom_dc_num_groups=2"]),
+          ("LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOSymPreDCG2", ["loom_dc_num_groups=2"]),
       ):
         with self.subTest(exp=exp):
           common = [

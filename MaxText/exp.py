@@ -23457,6 +23457,7 @@ class LoomArchitecture:
     loom_backbone = 'llama'
     rope_overwrite = False
     loom_ctx_head_mix = 'none'
+    loom_pre_dc_diag_gate = False
     loom_mha_head_gate = False
     loom_pallas = True
     loom_splash = True
@@ -24236,6 +24237,33 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG2(LoomForme
     compare_runs = [
         'LoomFormerMediumRoPEOverwriteSerialFFNMLinear',
         'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO',
+        'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG4',
+    ]
+
+
+class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOSymPreDCG4(LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG4):
+    """Symmetric HeadCompose (G=4 pre + G=1 WO post): both use g_bar*I + (g/sqrt(H))*RMSNorm(U) with sigmoid@.9 and g@.05."""
+    model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOSymPreDCG4'
+    loom_pre_dc_diag_gate = True
+    base_mlp_dim = 3194
+    loom_last_ffn_x_dim = 3856
+    compare_runs = [
+        'LoomFormerMediumRoPEOverwriteSerialFFNMLinear',
+        'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO',
+        'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG4',
+    ]
+
+
+class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOSymPreDCG2(LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG2):
+    """Symmetric HeadCompose (G=2 pre + G=1 WO post): both use g_bar*I + (g/sqrt(H))*RMSNorm(U) with sigmoid@.9 and g@.05."""
+    model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOSymPreDCG2'
+    loom_pre_dc_diag_gate = True
+    base_mlp_dim = 3189
+    loom_last_ffn_x_dim = 3859
+    compare_runs = [
+        'LoomFormerMediumRoPEOverwriteSerialFFNMLinear',
+        'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO',
+        'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG2',
         'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG4',
     ]
 

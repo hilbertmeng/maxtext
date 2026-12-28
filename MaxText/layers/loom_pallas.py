@@ -1497,6 +1497,8 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
       proj_paths += (("ctx_head_mix", "W_rg"), ("ctx_head_mix", "W_rg_bar"))
     if use_pre_dc:
       proj_paths += (("pre_dc", "W_rg"),)
+      if getattr(lc, "loom_pre_dc_diag_gate", False):
+        proj_paths += (("pre_dc", "W_rg_bar"),)
     raw = _fused_x_projections(x, params, proj_paths, cfg.dtype, cfg.matmul_precision)
     qr, kr = raw[("W_q",)], raw[("W_k",)]
     xr = nn.gelu(raw[("W_r1",)])
@@ -1557,7 +1559,12 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
           precision=jax.lax.Precision(cfg.matmul_precision),
       )
     if use_pre_dc:
-      dc_args = mha.compute_dc_args(x, xr, pre_dc_gates=raw[("pre_dc", "W_rg")])
+      pre_gates = (
+          (raw[("pre_dc", "W_rg")], raw[("pre_dc", "W_rg_bar")])
+          if getattr(lc, "loom_pre_dc_diag_gate", False)
+          else raw[("pre_dc", "W_rg")]
+      )
+      dc_args = mha.compute_dc_args(x, xr, pre_dc_gates=pre_gates)
     elif share_xr_dc:
       dd_raw = raw[("dc_proj", "dd")] if fuse_dc_dd else None
       dc_args = mha.dc_proj.unpack_raw(mha.dc_proj.W_dc(xr), dd_raw)

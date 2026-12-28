@@ -96,8 +96,9 @@ class LoomConfig:
   loom_init_std: float = 0.006
   loom_situ_beta1: float = 0.0
   loom_situ_beta2: float = 0.0
-  # Optional DCMHA horizontal composition (`'splash'` | `'dc_flash'` | `'dc_ref'`)
+  # Optional DCMHA horizontal composition (`'splash'` | `'dc_flash'` | `'dc_ref'` | `'pre_dc_flash'` | `'pre_dc_ref'`)
   loom_attention: str = "splash"
+  loom_pre_dc_diag_gate: bool = False
   loom_dc_num_groups: int = 4
   loom_dc_rank: int = 1
   loom_dc_qk_norm: bool = False
@@ -132,6 +133,8 @@ class LoomConfig:
       raise ValueError(f"loom_rope_dim must be even, got {self.loom_rope_dim}")
     if not isinstance(self.rope_overwrite, bool):
       raise ValueError(f"rope_overwrite must be bool, got {self.rope_overwrite!r}")
+    if not isinstance(self.loom_pre_dc_diag_gate, bool):
+      raise ValueError(f"loom_pre_dc_diag_gate must be bool, got {self.loom_pre_dc_diag_gate!r}")
     if self.loom_ctx_head_mix not in ("none", "wo_only", "both"):
       raise ValueError(f"Unknown loom_ctx_head_mix: {self.loom_ctx_head_mix!r}")
     if self.loom_ctx_head_mix != "none":
@@ -826,10 +829,11 @@ class ContextHeadMix(nn.Module):
 
 
 class LoomPreDCProj(nn.Module):
-  """Projects `I_M`-anchored full `M x M` within-group pre-compose weights `w_pre [B, T, G, M, M]` from shared `xr`.
+  """Projects within-group pre-compose weights `w_pre [B, T, G, M, M]` from shared `xr`.
 
-  Omits a separate diagonal `dd` (`W_rg_bar`): `MRead_Q` already gates the NoPE query subspace, and
-  full `M x M` `u_dyn` includes its own diagonal entry `1 + u_dyn[h, h] in (0, 2)`.
+  When `loom_pre_dc_diag_gate=False`, uses `I_M + (g / sqrt(M)) * RMSNorm(U)` (`g_init=0.02`).
+  When `loom_pre_dc_diag_gate=True` (symmetric `HeadCompose` matching `ContextHeadMix`), uses
+  `g_bar * I_M + (g / sqrt(M)) * RMSNorm(U)` with `g_bar = sigmoid` (`opening=0.9`) and `g` (`opening=loom_read_gate_init`).
   """
 
   config: Any
@@ -843,6 +847,7 @@ class LoomPreDCProj(nn.Module):
     M = n // G
     loom_init = nn.initializers.normal(lc.loom_init_std)
     zeros_init = nn.initializers.zeros
+    dyn_open = float(lc.loom_read_gate_init) if lc.loom_pre_dc_diag_gate else 0.02
 
     self.W_u2 = dense_proj(
         (G, M, M), loom_init, (self.up_lead_axis, None, None, None), cfg,
@@ -850,9 +855,15 @@ class LoomPreDCProj(nn.Module):
     )
     self.W_rg = dense_proj((G, M), zeros_init, ("embed", None, None), cfg, name="W_rg")
     self.b_rg = self.param(
-        "b_rg", nn.with_logical_partitioning(nn.initializers.constant(logit(0.02)), (None, None)),
+        "b_rg", nn.with_logical_partitioning(nn.initializers.constant(logit(dyn_open)), (None, None)),
         (G, M), cfg.weight_dtype,
     )
+    if lc.loom_pre_dc_diag_gate:
+      self.W_rg_bar = dense_proj((G, M), zeros_init, ("embed", None, None), cfg, name="W_rg_bar")
+      self.b_rg_bar = self.param(
+          "b_rg_bar", nn.with_logical_partitioning(nn.initializers.constant(logit(0.9)), (None, None)),
+          (G, M), cfg.weight_dtype,
+      )
 
   def __call__(self, x: Array, xr: Array, *, gate_logits=None) -> Array:
     cfg, lc = self.config, self.loom_cfg
@@ -862,11 +873,17 @@ class LoomPreDCProj(nn.Module):
     off_scale = M ** -0.5
 
     u_raw = self.W_u2(xr)                                                       # btm,m(ghm)->btghm
-    dyn_raw = self.W_rg(x) if gate_logits is None else gate_logits              # btD,D(gh)->btgh
+    if lc.loom_pre_dc_diag_gate:
+      dyn_raw, stat_raw = (self.W_rg(x), self.W_rg_bar(x)) if gate_logits is None else gate_logits
+      stat_logits = (stat_raw + jnp.asarray(self.b_rg_bar, cfg.dtype)).astype(jnp.float32)
+      diag = jax.nn.sigmoid(stat_logits)[..., None] * jnp.eye(M, dtype=jnp.float32)[None, None, None]
+    else:
+      dyn_raw = self.W_rg(x) if gate_logits is None else gate_logits            # btD,D(gh)->btgh
+      diag = jnp.eye(M, dtype=jnp.float32)[None, None, None]
     dyn_logits = (dyn_raw + jnp.asarray(self.b_rg, cfg.dtype)).astype(jnp.float32)
     g = jax.nn.sigmoid(dyn_logits)[..., None]                                   # btgh1
     u_dyn = off_scale * g * rms_norm_unit(u_raw, read_eps).astype(jnp.float32)  # btghm
-    return u_dyn + jnp.eye(M, dtype=jnp.float32)[None, None, None]
+    return diag + u_dyn
 
 
 class LoomMHA(nn.Module):

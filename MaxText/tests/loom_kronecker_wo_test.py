@@ -358,6 +358,7 @@ class LoomKroneckerWOTest(unittest.TestCase):
         "LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWODedR128": (432133636, "dense", "wo_only", "none", 0, 128, 3175, 3850),
         "LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG4": (432134212, "dense", "wo_only", "none", 0, 0, 3199, 3868),
         "LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG2": (432131476, "dense", "wo_only", "none", 0, 0, 3195, 3853),
+        "LoomFormerMediumRoPEOverwriteSerialFFNMLinearPostAttnWrite": (432132628, "dense", "none", "none", 0, 0, 3238, 3904),
         "LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPostAttnWrite": (432133060, "dense", "wo_only", "none", 0, 0, 3209, 3876),
     }
     zero_wd_suffixes = {
@@ -416,6 +417,7 @@ class LoomKroneckerWOTest(unittest.TestCase):
     with tempfile.TemporaryDirectory() as tmp:
       (Path(tmp) / "loom_merge_test").mkdir()
       for exp, extra in (
+          ("LoomFormerMediumRoPEOverwriteSerialFFNMLinearPostAttnWrite", []),
           ("LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPostAttnWrite", []),
           ("LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG4", ["loom_dc_num_groups=2"]),
           ("LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWODedR64", []),

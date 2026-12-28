@@ -24046,6 +24046,13 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearKroneckerWO4(LoomFormerMedium
     ]
 
 
+class LoomFormerMediumRoPEOverwriteSerialFFNMLinearPostAttnWrite(LoomFormerMediumRoPEOverwriteSerialFFNMLinear):
+    """Only attention write gates and addresses use ln_2(x + dx). No context head mixing."""
+    model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearPostAttnWrite'
+    loom_post_attn_write = True
+    compare_runs = ['LoomFormerMediumRoPEOverwriteSerialFFNMLinear']
+
+
 class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO(LoomFormerMediumRoPEOverwriteSerialFFNMLinear):
     """Dynamic I_n-anchored 16x16 cross-head mix on o^ctx feeding W_o only; m_write keeps unmixed o."""
     # ledger only: codex/loom-kronecker-wo, /home/xd/.codex/worktrees/loom-kronecker-wo/maxtext.

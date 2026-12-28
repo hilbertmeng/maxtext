@@ -24247,6 +24247,7 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOSymPreDCG4(LoomFo
     # code_commit: be3fb24; 432,130,900 params (-1,728 vs linear; +2.001 W_Q vs linear, +0.240 W_Q vs PreDCG4).
     # precompiled_aot (v5p-16, s13500, AOT_READY): gs://newproject-1-llm_base_models_us-central1/log/compiled_trainsteps/be3fb24/jax081-i0ae3f58-c91425eb/v5p-16/s13500/LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOSymPreDCG4.pickle
     # Pre-run bet: final5 vs PreDCG4 -.0008 [-.0025, +.0010], vs WO -.0072 [-.0090, -.0053], v5p-16 speed ~.647 [.632, .662] step/s (+4.5% vs a1f6f63).
+    # UE5a xd-v5p-16-symg4-1228-maxtext, steps 20-99 mean .643113 step/s.
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOSymPreDCG4'
     loom_pre_dc_diag_gate = True
     base_mlp_dim = 3194
@@ -24264,6 +24265,7 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOSymPreDCG2(LoomFo
     # code_commit: be3fb24; 432,131,764 params (-864 vs linear; +2.194 W_Q vs linear, +0.240 W_Q vs PreDCG2).
     # precompiled_aot (v5p-16, s13500, AOT_READY): gs://newproject-1-llm_base_models_us-central1/log/compiled_trainsteps/be3fb24/jax081-i0ae3f58-c91425eb/v5p-16/s13500/LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOSymPreDCG2.pickle
     # Pre-run bet: final5 vs PreDCG2 -.0010 [-.0030, +.0010], vs WO -.0088 [-.0108, -.0068], v5p-16 speed ~.602 [.588, .616] step/s (+7.8% vs a1f6f63).
+    # UE5a xd-v5p-16-symg2-1228-maxtext, steps 20-99 mean .596138 step/s.
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOSymPreDCG2'
     loom_pre_dc_diag_gate = True
     base_mlp_dim = 3189

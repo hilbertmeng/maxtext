@@ -24056,6 +24056,7 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearKroneckerWO4(LoomFormerMedium
 class LoomFormerMediumRoPEOverwriteSerialFFNMLinearPreFFNWriteControls(LoomFormerMediumRoPEOverwriteSerialFFNMLinear):
     """Use ln_2(x + dx) only for FFN_m address and gate. Keep post-FFN linear content."""
     # ledger only: codex/loom-linear-postwrite, /home/xd/.codex/worktrees/loom-linear-postwrite/maxtext.
+    # code_commit: aa0a791; UE5a xd-v5p-16-linfc-1228-maxtext, steps 20-99 mean .7182 step/s.
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearPreFFNWriteControls'
     loom_pre_ffn_write_controls = True
     compare_runs = ['LoomFormerMediumRoPEOverwriteSerialFFNMLinear']

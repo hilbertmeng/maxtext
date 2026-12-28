@@ -245,3 +245,8 @@ The implementation is on `mqy/loom-dilated-mudd-1225` in
 `.auto-agent/worktrees/loom-dilated-mudd-1225`. The audit against
 `origin/refactor-bam` at `34844f5d` found model-specific defaults and no
 applicable training, optimizer, AOT, checkpoint or summary-writer fixes.
+
+Both runs started on us-east5-a from `7fabbf9`. Each TPU's two workers
+loaded its target AOT and agreed on finite losses through the startup
+check. Measured early throughput was 0.332 step/s for Decay and 0.305
+step/s for DecayDelta.

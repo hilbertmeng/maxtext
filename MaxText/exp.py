@@ -24056,6 +24056,7 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearKroneckerWO4(LoomFormerMedium
 class LoomFormerMediumRoPEOverwriteSerialFFNMLinearPostAttnWrite(LoomFormerMediumRoPEOverwriteSerialFFNMLinear):
     """Only attention write gates and addresses use ln_2(x + dx). No context head mixing."""
     # ledger only: codex/loom-linear-postwrite, /home/xd/.codex/worktrees/loom-linear-postwrite/maxtext.
+    # code_commit: aa93aca; UE5a xd-v5p-16-linpost-1228-maxtext, steps 20-99 mean .717713 step/s.
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearPostAttnWrite'
     loom_post_attn_write = True
     compare_runs = ['LoomFormerMediumRoPEOverwriteSerialFFNMLinear']

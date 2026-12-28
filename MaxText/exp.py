@@ -24566,6 +24566,7 @@ class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddDecayDelta(LoomForme
 
 class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddDelta(LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddDecayDelta):
     """Use the same gated residual write with the old memory left at unit retention."""
+    # code_commit: 3f06345
     model_name = 'LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddDelta'
     loom_m_update = 'delta'
     compare_runs = ['LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMudd',

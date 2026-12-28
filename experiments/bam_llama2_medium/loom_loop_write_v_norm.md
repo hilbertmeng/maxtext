@@ -277,3 +277,8 @@ then narrowed. The final-window gradient medians were 0.557 for DecayDelta,
 0.322 for Decay and 0.327 for the original. The measured early gradient gap
 and loss penalty were larger than expected. The READY lease was 2h18m13s
 in us-east5-a with no preemption.
+
+Delta-only started in us-east5-a on `3f06345`. Both workers loaded the
+compiled executable and agreed on finite losses through step 82. Early
+throughput was about 0.322 step/s, roughly 6% above DecayDelta's startup
+throughput.

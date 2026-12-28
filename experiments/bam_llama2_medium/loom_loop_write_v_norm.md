@@ -250,3 +250,21 @@ Both runs started on us-east5-a from `7fabbf9`. Each TPU's two workers
 loaded its target AOT and agreed on finite losses through the startup
 check. Measured early throughput was 0.332 step/s for Decay and 0.305
 step/s for DecayDelta.
+
+### Gated Delta without dynamic decay
+
+The follow-up in bam #4735 removes the decay projection and bias entirely.
+Both writes use the current matrix at unit retention, then apply the same
+gated prediction residual with the same eraser cap and gate-logit
+initialization as DecayDelta. To isolate removing decay, vector FFN widths,
+post-residual write inputs and per-pass parameters stay at the DecayDelta
+settings. This removes 2,536,512 decay parameters, for 428,291,086 total,
+0.59% below the original Stage-Dilated MUDD. Train from scratch on the same
+15,600-step TruePile4096 plan. The direct comparisons are Stage-Dilated
+MUDD, DecayDelta through its final overlap, and Decay.
+
+Expected early trailing loss gap against Stage-Dilated MUDD is +0.02 to
++0.04. This arm tests whether loss or the larger Delta gradient norms come
+from the added decay. Expected throughput is about 0.30–0.32 step/s
+against the original's roughly 0.40, with the serial Delta contractions
+still present.

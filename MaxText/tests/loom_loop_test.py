@@ -569,12 +569,15 @@ class LoomLoopTest(unittest.TestCase):
     expected = retained.at[..., 0, :].set(0)
     np.testing.assert_allclose(update(memory, values, key, gates, decay, 1e-6, True),
                                expected, atol=3e-6)
+    np.testing.assert_allclose(update(memory, values, key, gates, None, 1e-6, True),
+                               memory.at[..., 0, :].set(0), atol=3e-6)
     grad = jax.grad(lambda g: update(memory, values, key, gates, g, 1e-6, True).sum())(decay)
     self.assertTrue(np.isfinite(grad).all())
     self.assertGreater(float(grad[..., 1].item()), 0)
 
   def test_recurrent_mudd_budget_and_pass_shapes(self):
-    for exp in (DILATED_MUDD_EXP + "Decay", DILATED_MUDD_EXP + "DecayDelta"):
+    for variant, count in (("Decay", 430_827_598), ("DecayDelta", 430_827_598), ("Delta", 428_291_086)):
+      exp = DILATED_MUDD_EXP + variant
       with self.subTest(exp=exp):
         cfg = _init_cfg(self.tmp, [f"exp_name={exp}", "per_device_batch_size=1",
                                   "max_target_length=128", "loom_pallas=False"])
@@ -585,20 +588,27 @@ class LoomLoopTest(unittest.TestCase):
               jax.random.PRNGKey(0),
           )
         params = max_utils.unbox_logicallypartioned(shapes["params"])
-        self.assertEqual(sum(leaf.size for leaf in jax.tree.leaves(params)), 430_827_598)
+        self.assertEqual(sum(leaf.size for leaf in jax.tree.leaves(params)), count)
         layer = params["decoder"]["middle_layer_0"]
         wd = train.get_wd_tree(cfg, params)["decoder"]["middle_layer_0"]
         for name in ("attn_m_write", "ffn_m_write"):
-          self.assertEqual(layer[name]["W_decay"].shape, (3, 1200, 32))
+          if variant == "Delta":
+            self.assertNotIn("W_decay", layer[name])
+            self.assertNotIn("decay_bias", layer[name])
+          else:
+            self.assertEqual(layer[name]["W_decay"].shape, (3, 1200, 32))
+            self.assertEqual(wd[name]["decay_bias"], 0.)
           self.assertEqual(layer[name]["W_w1"].shape, (3, 1200, 256))
           self.assertEqual(layer[name]["W_wg"].shape, (3, 1200, 16))
-          self.assertEqual(wd[name]["decay_bias"], 0.)
 
   def test_recurrent_mudd_decay_fused_forward_and_gradients(self):
     self.check_fused_adapter([f"exp_name={DILATED_MUDD_EXP}Decay", *SMALL_LOOP[1:]], "full", None)
 
   def test_recurrent_mudd_delta_fused_forward_and_gradients(self):
     self.check_fused_adapter([f"exp_name={DILATED_MUDD_EXP}DecayDelta", *SMALL_LOOP[1:]], "full", None)
+
+  def test_recurrent_mudd_delta_only_fused_forward_and_gradients(self):
+    self.check_fused_adapter([f"exp_name={DILATED_MUDD_EXP}Delta", *SMALL_LOOP[1:]], "full", None)
 
   def test_dilated_mudd_parameter_budget_and_slots(self):
     cfg = _init_cfg(self.tmp, [

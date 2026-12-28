@@ -24562,6 +24562,15 @@ class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddDecayDelta(LoomForme
                     'LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMudd']
 
 
+class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddDelta(LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddDecayDelta):
+    """Use the same gated residual write with the old memory left at unit retention."""
+    model_name = 'LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddDelta'
+    loom_m_update = 'delta'
+    compare_runs = ['LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMudd',
+                    'LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddDecayDelta',
+                    'LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddDecay']
+
+
 class LoomFormerMediumDME16G6(LoomFormerMedium):
     """Segment ROM:6 x [50432,16,75], independent q/k/v/o ports, shared xr.
 

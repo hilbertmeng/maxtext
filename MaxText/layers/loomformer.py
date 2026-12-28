@@ -168,8 +168,8 @@ class LoomConfig:
       raise ValueError(f"loom_rope_dim must be even, got {self.loom_rope_dim}")
     if not isinstance(self.rope_overwrite, bool):
       raise ValueError(f"rope_overwrite must be bool, got {self.rope_overwrite!r}")
-    if self.loom_m_update not in ("add", "decay", "decay_delta"):
-      raise ValueError("loom_m_update must be add, decay, or decay_delta")
+    if self.loom_m_update not in ("add", "decay", "decay_delta", "delta"):
+      raise ValueError("loom_m_update must be add, decay, decay_delta, or delta")
     if self.loom_m_update != "add" and not (
         self.loom_vector_mudd_dilated and self.loom_loop_untie_write and self.loom_ffn_write_v_norm
     ):
@@ -629,11 +629,13 @@ class MWrite(nn.Module):
 
 
 def loom_recurrent_memory_update(memory, content, raw_address, gate_logits, decay_logits, eps, delta):
-  """One parallel multi-head write against the decayed memory."""
+  """One parallel multi-head write, with optional slot decay before the write."""
   address = rms_norm_unit(raw_address.astype(jnp.float32), eps)
   values = rms_norm_unit(content.astype(jnp.float32), eps)
   beta = jax.nn.sigmoid(gate_logits.astype(jnp.float32))
-  retained = jax.nn.sigmoid(decay_logits.astype(jnp.float32))[..., None] * memory.astype(jnp.float32)
+  retained = memory.astype(jnp.float32)
+  if decay_logits is not None:
+    retained = jax.nn.sigmoid(decay_logits.astype(jnp.float32))[..., None] * retained
   if delta:
     address = address * (raw_address.shape[-1] ** -0.5)
     magnitude = jnp.abs(address)
@@ -649,7 +651,7 @@ def loom_recurrent_memory_update(memory, content, raw_address, gate_logits, deca
 
 
 class LoomRecurrentWrite(nn.Module):
-  """Post-residual, per-pass writer for the two new M update rules."""
+  """Post-residual, per-pass memory writer."""
 
   config: Any
   loom_cfg: LoomConfig
@@ -660,7 +662,8 @@ class LoomRecurrentWrite(nn.Module):
   def __call__(self, memory, control, content, pass_idx):
     cfg, lc = self.config, self.loom_cfg
     d, rank, heads, slots = cfg.emb_dim, lc.loom_d_r, cfg.num_query_heads, lc.loom_d_k
-    delta = lc.loom_m_update == "decay_delta"
+    delta = lc.loom_m_update in ("delta", "decay_delta")
+    use_decay = lc.loom_m_update != "delta"
     init = nn.initializers.normal(lc.loom_init_std)
     eps = float(lc.loom_write_eps if lc.loom_write_eps is not None else cfg.normalization_layer_epsilon)
 
@@ -670,19 +673,24 @@ class LoomRecurrentWrite(nn.Module):
 
     w_down = parameter("W_w1", init, ("embed", None), (d, rank))
     w_gate = parameter("W_wg", init, ("embed", "q_heads"), (d, heads))
-    w_decay = parameter("W_decay", nn.initializers.zeros, ("embed", "kv"), (d, slots))
+    if use_decay:
+      w_decay = parameter("W_decay", nn.initializers.zeros, ("embed", "kv"), (d, slots))
     b_gate = parameter("b_wg", nn.initializers.constant(-2.0 if delta else logit(lc.loom_write_gate_init)),
                        ("q_heads",), (heads,))
-    b_decay = parameter("decay_bias", nn.initializers.constant(3.0), ("kv",), (slots,))
-    kernels = jnp.concatenate((w_down, w_gate, w_decay), axis=-1).astype(cfg.dtype)
+    if use_decay:
+      b_decay = parameter("decay_bias", nn.initializers.constant(3.0), ("kv",), (slots,))
+    kernels = (w_down, w_gate, w_decay) if use_decay else (w_down, w_gate)
+    kernels = jnp.concatenate(kernels, axis=-1).astype(cfg.dtype)
     projections = jnp.matmul(control, kernels, precision=lax.Precision(cfg.matmul_precision))
-    low, gate, decay = jnp.split(projections, (rank, rank + heads), axis=-1)
+    low = projections[..., :rank]
+    gate = projections[..., rank:rank + heads]
+    decay_logits = projections[..., rank + heads:].astype(jnp.float32) + b_decay if use_decay else None
     rank_up = rank_up_projection(cfg, lc, self.up_lead_axis, init, self.num_passes, "W_w2")
     hidden = nn.gelu(low)
     raw_address = rank_up(hidden, pass_idx) if self.num_passes > 1 else rank_up(hidden)
     return loom_recurrent_memory_update(
         memory, content, raw_address, gate.astype(jnp.float32) + b_gate,
-        decay.astype(jnp.float32) + b_decay, eps, delta,
+        decay_logits, eps, delta,
     )
 
 

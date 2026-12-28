@@ -1095,6 +1095,9 @@ active leases are censored, and manual migration releases are not preemptions.
 | `LoomFormerMediumRoPEOverwriteSerialFFNM` | v5p-16 (`xd-v5p-16-sffnm-1220-maxtext`) | `us-central1-a` | 2026-12-20 16:59:20 | 2026-12-20 21:04:03 | run_stop | completed 13,500 |
 | `LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddDecayDelta` | v5p-16 (`xd-v5p-16-loom-dilated-delta-1228-maxtext`) | `us-central1-a` | 2026-12-28 06:32:43 | 2026-12-28 07:37:02 | queued-only assignment, no READY lease | UE5a backup served training |
 | `LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddDecayDelta` | v5p-16 (`xd-v5p-16-loom-dilated-delta-1228-maxtext`) | `us-east5-a` | 2026-12-28 07:37:02 | 2026-12-28 09:55:19 | user stop at committed CP 2,366 with cursor verified | UC1a resources absent, P0 |
+| `LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddDecay` | v5p-16 (`xd-v5p-16-loom-dilated-decay-1228-maxtext`) | `us-central1-a` | 2026-12-28 06:31:04 | 2026-12-28 07:37:30 | queued-only assignment, no READY lease | UE5a backup served training |
+| `LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddDecay` | v5p-16 (`xd-v5p-16-loom-dilated-decay-1228-maxtext`) | `us-east5-a` | 2026-12-28 07:37:30 | 2026-12-28 13:08:39 | user stop at committed CP 6,313 with cursor verified | both regions released, P0 |
+| `LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddDelta` | v5p-16 (`xd-v5p-16-loom-dilated-delta-only-1228-maxtext`) | `us-east5-a` | 2026-12-28 10:08:30 | 2026-12-28 13:08:42 | user stop at committed CP 2,784 with cursor verified | UC1a queued only, both regions released, P0 |
 
 ## READY leases
 
@@ -3169,6 +3172,8 @@ active leases are censored, and manual migration releases are not preemptions.
 | `LoomFormerMediumRoPEOverwriteSerialFFNM` | 3 | `us-east5-a` | 2026-12-20 15:44:42 | 2026-12-20 16:42:29 | 57m47s | preempted |
 | `LoomFormerMediumRoPEOverwriteSerialFFNM` | 4 | `us-central1-a` | 2026-12-20 16:59:23 | 2026-12-20 21:04:03 | 4h04m40s | completed 13,500, teardown verified |
 | `LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddDecayDelta` | 1 | `us-east5-a` | 2026-12-28 07:37:06 | 2026-12-28 09:55:19 | 2h18m13s | user stop, teardown verified |
+| `LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddDecay` | 1 | `us-east5-a` | 2026-12-28 07:37:33 | 2026-12-28 13:08:39 | 5h31m06s | user stop, teardown verified |
+| `LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddDelta` | 1 | `us-east5-a` | 2026-12-28 10:35:28 | 2026-12-28 13:08:42 | 2h33m14s | user stop, teardown verified |
 | `LoomGranite31D10B` | 1 | `us-east5-a` | 2026-12-20 15:04:22 | 2026-12-20 15:30:00 | 0:25:38 | preempted, shared regional event |
 | `LoomGranite31D10B` | 2 | `us-east5-a` | 2026-12-20 15:44:44 | 2026-12-20 16:30:06 | 0:45:22 | user pause, released |
 | `LoomGranite31B10B` | 1 | `us-east5-a` | 2026-12-20 15:03:59 | 2026-12-20 15:30:06 | 0:26:07 | preempted, shared regional event |

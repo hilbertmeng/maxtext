@@ -282,3 +282,24 @@ Delta-only started in us-east5-a on `3f06345`. Both workers loaded the
 compiled executable and agreed on finite losses through step 82. Early
 throughput was about 0.322 step/s, roughly 6% above DecayDelta's startup
 throughput.
+
+### Final closeout after bam #4783
+
+Decay stopped at committed checkpoint 6,313 and Delta-only at 2,784.
+The checkpoint cursors and TPU and queue release in both zones were
+verified. Raw TensorBoard files include the final observed scalar steps.
+Both runs trained in us-east5-a with no preemption. The complete READY
+leases lasted 5h31m06s for Decay and 2h33m14s for Delta-only.
+
+Decay's trailing 1,000-step loss gap against the original narrowed from
++0.03130 at 2,000 to +0.02423 at 4,000 and +0.02063 at its last scalar
+step, 6,310. Its final gradient norm median was 0.239 vs 0.258 for the
+original. Its loss penalty was larger and speed lower than the early
+estimates. Delta-only's early advantage had largely disappeared by step
+2,000, then its loss tracked the original through its last scalar step,
+2,780. Its final loss gap was -0.00059 against the original and -0.02789
+against Decay. At step 2,360 it was -0.02669 against DecayDelta over the
+last shared window. The final gradient norm median was 0.525 vs 0.304 for
+the original. Delta-only ran near the upper end of the throughput estimate
+and had a smaller loss penalty than expected. The early stop bounds these
+comparisons to the observed training windows.

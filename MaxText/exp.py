@@ -24545,6 +24545,7 @@ class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMudd(LoomFormerMediumP5M
 class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddDecay(LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMudd):
     """Apply learned per-slot retention before both post-residual memory writes."""
     # code_commit: 7fabbf9
+    # UE5a ~0.332 step/s. User stopped at CP 6,313. Gap vs original narrowed to +0.0206 at 6,310.
     model_name = 'LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddDecay'
     loom_m_update = 'decay'
     # Repay 12,981,312 new write parameters with 12,981,600 FFN parameters.
@@ -24567,6 +24568,8 @@ class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddDecayDelta(LoomForme
 class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddDelta(LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddDecayDelta):
     """Use the same gated residual write with the old memory left at unit retention."""
     # code_commit: 3f06345
+    # UE5a ~0.320 step/s. User stopped at CP 2,784. Loss matched original from 2,000 through 2,780.
+    # At 2,780: -0.0006 vs original, -0.0279 vs Decay. At 2,360: -0.0267 vs DecayDelta.
     model_name = 'LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddDelta'
     loom_m_update = 'delta'
     compare_runs = ['LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMudd',

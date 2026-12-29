@@ -1152,6 +1152,8 @@ active leases are censored, and manual migration releases are not preemptions.
 | `LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOSymPreDCG4` | v5p-16 (`xd-v5p-16-symg4-1228-maxtext`) | `us-east5-a` | 2026-12-28 10:25:14 | 2026-12-28 17:05:41 | run_stop | UE5a primary, UC1a backup |
 | `LoomFormerMediumRoPEOverwriteSerialFFNMLinearPostAttnWrite` | v5p-16 (`xd-v5p-16-linpost-1228-maxtext`) | `us-east5-a` | 2026-12-28 12:36:20 | 2026-12-28 18:51:06 | run_stop | UE5a primary, UC1a backup |
 | `LoomFormerMediumRoPEOverwriteSerialFFNMLinearPreFFNWriteControls` | v5p-16 (`xd-v5p-16-linfc-1228-maxtext`) | `us-east5-a` | 2026-12-28 13:46:34 | 2026-12-28 19:49:26 | run_stop | UE5a primary, UC1a backup |
+| `MHAMediumPropSplashFP32CETruePile` | v5p-16 (`xd-v5p-16-mhach-1229-maxtext`) | `us-east5-a` | 2026-12-29 00:27:56 | 2026-12-29 05:29:38 | resource_switch | UE5a primary, UC1a backup |
+| `MHAMediumPropSplashFP32CETruePile` | v5p-16 (`xd-v5p-16-mhach-1229-maxtext`) | `us-central1-a` | 2026-12-29 05:29:38 | 2026-12-29 06:58:24 | run_stop | UE5a primary, UC1a backup |
 
 ## READY leases
 
@@ -2706,6 +2708,10 @@ active leases are censored, and manual migration releases are not preemptions.
 | `LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOSymPreDCG2` | 1 | `us-east5-a` | 2026-12-28 11:01:44 | 2026-12-28 17:30:56 | 6:29:12 | completed, released |
 | `LoomFormerMediumRoPEOverwriteSerialFFNMLinearPostAttnWrite` | 2 | `us-east5-a` | 2026-12-28 15:42:19 | 2026-12-28 18:51:06 | 3:08:47 | completed, released |
 | `LoomFormerMediumRoPEOverwriteSerialFFNMLinearPreFFNWriteControls` | 1 | `us-east5-a` | 2026-12-28 14:23:56 | 2026-12-28 19:49:26 | 5:25:30 | completed, released |
+| `MHAMediumPropSplashFP32CETruePile` | 1 | `us-east5-a` | 2026-12-29 00:34:03 | 2026-12-29 01:57:30 | 1:23:27 | preempted |
+| `MHAMediumPropSplashFP32CETruePile` | 2 | `us-east5-a` | 2026-12-29 02:11:18 | 2026-12-29 02:14:47 | 0:03:29 | preempted |
+| `MHAMediumPropSplashFP32CETruePile` | 3 | `us-east5-a` | 2026-12-29 02:30:49 | 2026-12-29 04:32:18 | 2:01:29 | preempted |
+| `MHAMediumPropSplashFP32CETruePile` | 4 | `us-central1-a` | 2026-12-29 05:29:42 | 2026-12-29 06:58:24 | 1:28:42 | completed, released |
 | `Llama2XLPropTruePileMHA` | 1 | `us-east5-a` | 2026-09-28 09:44:22 | by 2026-09-29 00:16:16 | ≤14h31m54s | paused for distinct-data extension; TPU/queue verified absent, no preemption |
 
 | `BamPythia2p8BSotaIndependentR768PallasShortTrainMemoryMLPRatio2to1AllR640SeparateVOKeys` | 1 | `us-east5-a` | 2026-10-25 14:23:32 | 2026-10-26 09:26:09 | 19h02m37s | common-horizon pause21554; P0; CP committed, all workers stopped, guard release plus independent node/queue absence checks, TB synced |

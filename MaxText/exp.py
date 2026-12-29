@@ -10539,6 +10539,7 @@ class MHAMediumPropSplashFP32CETruePile(MHAMediumPropHeadGateTruePile):
     """
     # code_commit: a76d237
     # xd-v5p-16-mhach-1229-maxtext, us-east5-a, startup .8027 step/s (20-99).
+    # Completed 13,500/P3. Final five 2.428419 (+.005600 vs historical BF16 CE C256), matched control for Sym.
     model_name = 'MHAMediumPropSplashFP32CETruePile'
     mha_head_gate = False
     base_mlp_dim = 3200

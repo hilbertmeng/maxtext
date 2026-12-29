@@ -24438,6 +24438,28 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearWriteNorm(LoomFormerMediumRoP
     compare_runs = ['LoomFormerMediumRoPEOverwriteSerialFFNM', 'LoomFormerMediumRoPEOverwriteSerialFFNMLinear']
 
 
+class LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm(LoomFormerMediumRoPEOverwriteSerialFFNMLinear):
+    """Per-head RMSNorm for both projected embedding and serial linear FFN_m write values."""
+    # ledger only: codex/loom-serial-width, /home/xd/.codex/worktrees/loom-serial-width/maxtext.
+    # code_commit: 27092a1
+    # UC1a xd-v5p-16-swnorm-1229-maxtext, steps 20-99 mean .71664 step/s.
+    model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm'
+    loom_embed_write_divisor = None
+    loom_ffn_m_write_content_norm = True
+    compare_runs = ['LoomFormerMediumRoPEOverwriteSerialFFNMLinear', 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearWriteNorm']
+
+
+class LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedNorm(LoomFormerMediumRoPEOverwriteSerialFFNMLinear):
+    """Per-head embedding RMSNorm with raw serial linear FFN_m write values."""
+    # ledger only: codex/loom-serial-width, /home/xd/.codex/worktrees/loom-serial-width/maxtext.
+    # code_commit: 1f6aca5
+    # UC1a xd-v5p-16-swemb-1229-maxtext, steps 20-99 mean .71859 step/s.
+    model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedNorm'
+    loom_embed_write_divisor = None
+    loom_ffn_m_write_content_norm = False
+    compare_runs = ['LoomFormerMediumRoPEOverwriteSerialFFNMLinear', 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm']
+
+
 class LoomFormerMediumRoPEOverwriteSerialFFNMLinearGELUWriteNorm(LoomFormerMediumRoPEOverwriteSerialFFNMLinearGELU):
     # ledger only: codex/loom-serial-width, /home/xd/.codex/worktrees/loom-serial-width/maxtext.
     # code_commit: ec213d6; UC1a xd-v5p-16-swgn-1222-maxtext, steps 20-99 mean 0.71055 step/s.

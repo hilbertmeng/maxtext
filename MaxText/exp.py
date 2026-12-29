@@ -10544,6 +10544,34 @@ class MHAMediumPropSplashFP32CETruePile(MHAMediumPropHeadGateTruePile):
     compare_runs = ['BamMHAMediumPropC256TruePile']
 
 
+class _MHASymComposeR128(MHAMediumPropSplashFP32CETruePile):
+    loom_d_r = 128
+    loom_dc_num_groups = 2
+    loom_pre_dc_diag_gate = True
+    wd_mults = MHAMediumPropSplashFP32CETruePile.wd_mults + [('.*b_rg.*', 0.0)]
+    compare_runs = ['MHAMediumPropSplashFP32CETruePile']
+
+
+class MHAMediumPropSymWOR128TruePile(_MHASymComposeR128):
+    model_name = 'MHAMediumPropSymWOR128TruePile'
+    loom_ctx_head_mix = 'wo_only'
+    base_mlp_dim = 3137
+
+
+class MHAMediumPropSymPreDCG2R128TruePile(_MHASymComposeR128):
+    model_name = 'MHAMediumPropSymPreDCG2R128TruePile'
+    loom_attention = 'pre_dc_flash'
+    base_mlp_dim = 3142
+
+
+class MHAMediumPropSymWOPreDCG2R128TruePile(_MHASymComposeR128):
+    model_name = 'MHAMediumPropSymWOPreDCG2R128TruePile'
+    loom_ctx_head_mix = 'wo_only'
+    loom_attention = 'pre_dc_flash'
+    base_mlp_dim = 3122
+    compare_runs = ['MHAMediumPropSplashFP32CETruePile', 'MHAMediumPropSymWOR128TruePile', 'MHAMediumPropSymPreDCG2R128TruePile']
+
+
 class MuddLlama2MediumPropTruePile(Mudd, BamMHAMediumPropC256TruePile):
     """MediumProp TruePile4096 Mudd, matched RoPE74/C256 MHA backbone."""
     # Ledger only: codex/mudd-xlprop-truepile, /data0/xd/mudd-xlprop-truepile.

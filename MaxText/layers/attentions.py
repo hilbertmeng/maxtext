@@ -1529,7 +1529,27 @@ class Attention(nn.Module):
       value = value * v_gate[...,None] # BSND, BSN1->BSND
 
     print(f'query: {query.shape} key: {key.shape} value: {value.shape}')
-    out = self.attention_op(query, key, value, decoder_segment_ids, model_mode, inputs_q, inputs_kv, eos_sum=eos_sum)
+    # Standard MHA keeps its own Q/K/V geometry and inclusive causal mask.
+    # The two optional mixers share one bottleneck on the attention input.
+    pre = getattr(cfg, "loom_attention", "splash") == "pre_dc_flash"
+    post = getattr(cfg, "loom_ctx_head_mix", "none") == "wo_only"
+    if pre or post:
+      from layers import loomformer
+      if model_mode != common_types.MODEL_MODE_TRAIN or self.num_query_heads != self.num_kv_heads:
+        raise ValueError("MHA head composition requires full-sequence MHA training")
+      lc = loomformer.LoomConfig.from_config(cfg)
+      xr = nn.gelu(loomformer.dense_proj(
+          lc.loom_d_r, nn.initializers.normal(lc.loom_init_std), ("embed", None), cfg, name="W_r1")(inputs_q))
+    if pre:
+      from layers import dc_pallas
+      w_pre = loomformer.LoomPreDCProj(config=cfg, loom_cfg=lc, name="pre_dc")(inputs_q, xr)
+      out = dc_pallas.pre_dc_flash_attention(
+          query, key, value, w_pre, decoder_segment_ids=decoder_segment_ids,
+          config=cfg, mesh=self.mesh, strictly_causal=False)
+    else:
+      out = self.attention_op(query, key, value, decoder_segment_ids, model_mode, inputs_q, inputs_kv, eos_sum=eos_sum)
+    if post:
+      out = loomformer.ContextHeadMix(config=cfg, loom_cfg=lc, name="ctx_head_mix")(out, inputs_q, xr)
 
     out = self.gate_mha_output(inputs_q, out)
     out = nn.with_logical_constraint(out, self.out_axis_names)

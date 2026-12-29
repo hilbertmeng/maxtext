@@ -24473,6 +24473,7 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWrite
     # ledger only: codex/loom-serial-width, /home/xd/.codex/worktrees/loom-serial-width/maxtext.
     # code_commit: a37a88a
     # UE5a xd-v5p-16-swpost-1229-maxtext, steps 20-99 mean .71544 step/s.
+    # Completed 13,500/P0. Early lead faded, final five +.000558 / .99683x vs dual RMSNorm without PostAttnWrite.
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWrite'
     loom_post_attn_write = True
     compare_runs = ['LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm', 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearPostAttnWrite']
@@ -24483,6 +24484,7 @@ class LoomFormerMediumSerialFFNMLinearEmbedAndFFNMNorm(LoomFormerMediumRoPEOverw
     # ledger only: codex/loom-serial-width, /home/xd/.codex/worktrees/loom-serial-width/maxtext.
     # code_commit: 96bfcb8
     # UE5a xd-v5p-16-swfn-1229-maxtext, steps 20-99 mean .707775 step/s.
+    # Stopped at CP4259/P0. All 4258 shared loss samples matched LoomFormerMediumSerialLinearWriteVNorm, reused for full comparisons.
     model_name = 'LoomFormerMediumSerialFFNMLinearEmbedAndFFNMNorm'
     rope_overwrite = False
     compare_runs = ['LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm', 'LoomFormerMediumSerialLinearWriteVNorm']

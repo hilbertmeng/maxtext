@@ -1178,6 +1178,8 @@ active leases are censored, and manual migration releases are not preemptions.
 | `LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedNorm` | v5p-16 (`xd-v5p-16-swemb-1229-maxtext`) | `us-central1-a` | 2026-12-29 09:26:11 | 2026-12-29 09:35:49 | resource_switch | UE5a primary, UC1a backup, EW4b temporary from Dec 29 08:08 UTC |
 | `LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedNorm` | v5p-16 (`xd-v5p-16-swemb-1229-maxtext`) | `europe-west4-b` | 2026-12-29 09:35:49 | 2026-12-29 11:10:36 | resource_switch | UE5a primary, UC1a backup, EW4b temporary from Dec 29 08:08 UTC |
 | `LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedNorm` | v5p-16 (`xd-v5p-16-swemb-1229-maxtext`) | `us-east5-a` | 2026-12-29 11:10:36 | 2026-12-29 14:23:15 | run_stop | UE5a primary, UC1a backup, EW4b temporary from Dec 29 08:08 UTC |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWrite` | v5p-16 (`xd-v5p-16-swpost-1229-maxtext`) | `us-east5-a` | 2026-12-29 10:19:24 | 2026-12-29 16:19:28 | run_stop | UE5a primary, UC1a backup |
+| `LoomFormerMediumSerialFFNMLinearEmbedAndFFNMNorm` | v5p-16 (`xd-v5p-16-swfn-1229-maxtext`) | `us-east5-a` | 2026-12-29 14:00:31 | 2026-12-29 15:49:38 | run_stop | UE5a primary, UC1a backup |
 
 ## READY leases
 
@@ -2757,6 +2759,8 @@ active leases are censored, and manual migration releases are not preemptions.
 | `MHAMediumPropSymPreDCG2R128TruePile` | 6 | `us-central1-a` | 2026-12-29 10:44:18 | 2026-12-29 11:43:55 | 0:59:37 | completed, released |
 | `LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm` | 2 | `us-central1-a` | 2026-12-29 08:51:21 | 2026-12-29 11:55:12 | 3:03:51 | completed, released |
 | `LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedNorm` | 5 | `us-east5-a` | 2026-12-29 11:10:40 | 2026-12-29 14:23:15 | 3:12:35 | completed, released |
+| `LoomFormerMediumSerialFFNMLinearEmbedAndFFNMNorm` | 1 | `us-east5-a` | 2026-12-29 14:04:49 | 2026-12-29 15:49:38 | 1:44:49 | user stop, released |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWrite` | 1 | `us-east5-a` | 2026-12-29 10:54:12 | 2026-12-29 16:19:28 | 5:25:16 | completed, released |
 | `Llama2XLPropTruePileMHA` | 1 | `us-east5-a` | 2026-09-28 09:44:22 | by 2026-09-29 00:16:16 | ≤14h31m54s | paused for distinct-data extension; TPU/queue verified absent, no preemption |
 
 | `BamPythia2p8BSotaIndependentR768PallasShortTrainMemoryMLPRatio2to1AllR640SeparateVOKeys` | 1 | `us-east5-a` | 2026-10-25 14:23:32 | 2026-10-26 09:26:09 | 19h02m37s | common-horizon pause21554; P0; CP committed, all workers stopped, guard release plus independent node/queue absence checks, TB synced |

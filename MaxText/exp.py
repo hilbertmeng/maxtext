@@ -24495,6 +24495,7 @@ class LoomFormerMediumSerialFFNMLinearEmbedAndFFNMNormPostAttnWrite(LoomFormerMe
     # ledger only: codex/loom-serial-width, /home/xd/.codex/worktrees/loom-serial-width/maxtext.
     # code_commit: 96bfcb8
     # UE5a xd-v5p-16-swfp-1229-maxtext, steps 20-99 mean .708200 step/s.
+    # Completed 13,500/P4. Final five 2.242965, -.004159 vs replicated full NoPE control and -.003785 vs overwrite dual RMSNorm.
     model_name = 'LoomFormerMediumSerialFFNMLinearEmbedAndFFNMNormPostAttnWrite'
     loom_post_attn_write = True
     compare_runs = ['LoomFormerMediumSerialFFNMLinearEmbedAndFFNMNorm', 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWrite']

@@ -24007,6 +24007,20 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWrite
     compare_runs = ['LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm', 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearPostAttnWrite']
 
 
+class LoomFormerMediumSerialFFNMLinearEmbedAndFFNMNorm(LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm):
+    """Full 75 NoPE + 18 RoPE with per-head embedding and linear FFN_m value normalization."""
+    model_name = 'LoomFormerMediumSerialFFNMLinearEmbedAndFFNMNorm'
+    rope_overwrite = False
+    compare_runs = ['LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm', 'LoomFormerMediumSerialLinearWriteVNorm']
+
+
+class LoomFormerMediumSerialFFNMLinearEmbedAndFFNMNormPostAttnWrite(LoomFormerMediumSerialFFNMLinearEmbedAndFFNMNorm):
+    """Full NoPE dual RMSNorm with post-attention write controls."""
+    model_name = 'LoomFormerMediumSerialFFNMLinearEmbedAndFFNMNormPostAttnWrite'
+    loom_post_attn_write = True
+    compare_runs = ['LoomFormerMediumSerialFFNMLinearEmbedAndFFNMNorm', 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWrite']
+
+
 class LoomFormerMediumRoPEOverwriteSerialFFNMLinearGELUWriteNorm(LoomFormerMediumRoPEOverwriteSerialFFNMLinearGELU):
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearGELUWriteNorm'
     loom_ffn_m_write_content_norm = True

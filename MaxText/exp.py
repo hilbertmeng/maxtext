@@ -24461,6 +24461,16 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedNorm(LoomFormerMediumRoP
     compare_runs = ['LoomFormerMediumRoPEOverwriteSerialFFNMLinear', 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm']
 
 
+class LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWrite(LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm):
+    """Use ln_2(x + dx) for attention write keys and gates with both value norms enabled."""
+    # ledger only: codex/loom-serial-width, /home/xd/.codex/worktrees/loom-serial-width/maxtext.
+    # code_commit: a37a88a
+    # UE5a xd-v5p-16-swpost-1229-maxtext, steps 20-99 mean .71544 step/s.
+    model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWrite'
+    loom_post_attn_write = True
+    compare_runs = ['LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm', 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearPostAttnWrite']
+
+
 class LoomFormerMediumRoPEOverwriteSerialFFNMLinearGELUWriteNorm(LoomFormerMediumRoPEOverwriteSerialFFNMLinearGELU):
     # ledger only: codex/loom-serial-width, /home/xd/.codex/worktrees/loom-serial-width/maxtext.
     # code_commit: ec213d6; UC1a xd-v5p-16-swgn-1222-maxtext, steps 20-99 mean 0.71055 step/s.

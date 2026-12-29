@@ -25,6 +25,7 @@ import train
 
 LOOP_EXP = "LoomFormerMediumP5M8x3C5"
 WRITE_V_NORM_EXP = "LoomFormerMediumP5M8x3C5WriteVNorm"
+XL_SERIAL_LINEAR_EXP = "LoomFormerXLRoPEOverwriteSerialLinearEmbedNorm"
 PARCAE_EXP = "LoomFormerMediumP5M8x3C5WriteVNormParcae"
 A2_EXP = "LoomFormerMediumP5M8x3C5WriteVNormA2"
 MUDD_EXP = "LoomFormerMediumP5M8x3C5WriteVNormMudd"
@@ -326,6 +327,33 @@ class LoomLoopTest(unittest.TestCase):
 
   def test_write_value_normalization_fused_forward_and_gradients(self):
     self.check_fused_adapter([f"exp_name={WRITE_V_NORM_EXP}", *SMALL_LOOP[1:]], "full", None)
+
+  def test_xl_serial_linear_parameter_shape(self):
+    cfg = _init_cfg(self.tmp, [f"exp_name={XL_SERIAL_LINEAR_EXP}", "per_device_batch_size=1", "max_target_length=128"])
+    self.assertTrue(cfg.loom_serial_ffn_m and cfg.loom_serial_linear and cfg.rope_overwrite)
+    self.assertIsNone(cfg.loom_embed_write_divisor)
+    self.assertFalse(cfg.loom_ffn_write_v_norm)
+    self.assertEqual((cfg.mlp_dim, cfg.loom_last_ffn_x_dim, cfg.steps), (4048, 6277, 50000))
+    model, mesh = _make_model_and_mesh(cfg)
+    with mesh, nn_partitioning.axis_rules(cfg.logical_axis_rules):
+      tree = jax.eval_shape(
+          lambda key: model.init({"params": key}, *model_args(make_batch()), enable_dropout=False),
+          jax.random.PRNGKey(0),
+      )
+    params = max_utils.unbox_logicallypartioned(tree["params"])
+    decoder = params["decoder"]
+    linear = decoder["layers"]["ffn_m"]
+    self.assertEqual(set(linear), {"kernel"})
+    self.assertEqual(linear["kernel"].size, 27 * 1920 ** 2)
+    self.assertNotIn("ffn_m", decoder["last_layer"])
+    self.assertEqual(sum(leaf.size for leaf in jax.tree.leaves(params)), 1_247_846_596)
+
+  def test_xl_serial_linear_fused_forward_and_gradients(self):
+    overrides = [
+        f"exp_name={XL_SERIAL_LINEAR_EXP}",
+        *(value for value in SMALL_LOOP[1:] if not value.startswith("loom_loop_")),
+    ]
+    self.check_fused_adapter(overrides, "full", 1.0)
 
   def test_parcae_fused_forward_and_gradients(self):
     self.check_fused_adapter([f"exp_name={PARCAE_EXP}", *SMALL_LOOP[1:]], "full", None)

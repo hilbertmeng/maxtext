@@ -25083,6 +25083,13 @@ class LoomFormerXLRoPEOverwriteSerialFFNMEmbedNorm(LoomFormerXL):
                     'BamXLPropV5FastKernelFullRemat']
 
 
+class LoomFormerXLRoPEOverwriteSerialLinearEmbedNorm(LoomFormerXLRoPEOverwriteSerialFFNMEmbedNorm):
+    """Use a bias-free linear value projection on the post-FFN residual."""
+    model_name = 'LoomFormerXLRoPEOverwriteSerialLinearEmbedNorm'
+    loom_serial_linear = True
+    compare_runs = ['LoomFormerXLRoPEOverwriteSerialFFNMEmbedNorm', 'BamXLPropV5SwiGLUWriteVNorm']
+
+
 class LoomFormerXLSiTU(LoomFormerXL):
     """LoomFormer-XL with SiTU bounded gated FFN (beta1=4.0, beta2=7.0; 1,432,396,996 params)."""
     model_name = 'LoomFormerXLSiTU'

@@ -241,3 +241,35 @@ Both former Original Loop spike windows stayed below 0.274 in sampled
 raw gradient norm for both arms. No nonfinite values were observed in
 the recorded gradient samples. The comparisons and plots are in
 `training_reports/loomformer_write_v_norm_plain_loop_untied_gates_20261222`.
+## Plain Loop rank-down and rank-up sharing
+
+Bam #4842 authorizes three fixed-width runs in the shared rank-up worktree
+on `mqy/loom-plain-shared-rank-up-1223`. The Plain Loop control trained at
+`a9a909f1`. Keep vector FFN widths 2,312 and 3,708, the Plain Loop NoPE/RoPE
+geometry, and the 15,600-step TruePile4096 schedule with 524,288 tokens per
+step. All three use independent gates, biases, static read keys and readout
+scales across passes. Identical initial slices are used for untied rank-down
+kernels. The existing 423,098,852-parameter SharedRankUp run supplies the
+fourth cell, with both rank-down and rank-up kernels shared.
+
+| Run | Rank-down shared | Rank-up shared | Total parameters | Non-embedding delta vs Plain Loop |
+| --- | --- | --- | ---: | ---: |
+| LoomDWSep | No | No | 450,427,364 | +18,432,000 |
+| LoomDW1shared | Yes | No | 435,681,764 | +3,686,400 |
+| LoomDW2shared | No | Yes | 437,844,452 | +5,849,088 |
+
+Expected trailing gap at the end is around -0.002 for DWSep, 0.000 for
+DW1shared and +0.004 for DW2shared. The existing both-shared run finished
+with a roughly +0.0073 gap on the trailing 1,000-step window. These bounds
+are directional because fixed inner widths leave different parameter counts.
+Expect approximately 0.39–0.40 step/s for all three on v5p-16, since
+the same per-token matrix multiplications run in each pass. Look for
+sharding or pass-index regressions if throughput or initial loss diverges.
+
+The current main audit at `34844f5d` found no later train, checkpoint,
+optimizer, summary-writer or compiler fixes to port. The main-only base
+defaults concern serial memory FFNs and segment ROM, outside this comparison.
+Use us-east5-a primary and us-central1-a backup. The latest comparable Loom
+leases acquired east5-a first and ran continuously through manual closeout.
+Training TPU IDs use `loom-dwsep-1229`, `loom-dw1shared-1229` and
+`loom-dw2shared-1229`.

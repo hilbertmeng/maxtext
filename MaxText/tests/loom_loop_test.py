@@ -26,9 +26,12 @@ import train
 
 LOOP_EXP = "LoomFormerMediumP5M8x3C5"
 WRITE_V_NORM_EXP = "LoomFormerMediumP5M8x3C5WriteVNorm"
+PLAIN_LOOP_EXP = "LoomFormerMediumP5M8x3C5WriteVNormPlainLoop"
 UNTIED_GATES_EXP = "LoomFormerMediumP5M8x3C5WriteVNormPlainLoopUntiedGates"
 SHARED_RANK_UP_EXP = "LoomFormerMediumP5M8x3C5WriteVNormPlainLoopSharedRankUp"
 GATE_KERNEL_NAMES = ("W_rg", "W_rg_bar", "W_sg", "W_wg")
+RANK_DOWN_KERNEL_NAMES = ("W_r1", "W_w1", "ffn_W_w1")
+DW_BUDGETS = (("LoomDWSep", 450_427_364), ("LoomDW1shared", 435_681_764), ("LoomDW2shared", 437_844_452))
 PARCAE_EXP = "LoomFormerMediumP5M8x3C5WriteVNormParcae"
 A2_EXP = "LoomFormerMediumP5M8x3C5WriteVNormA2"
 MUDD_EXP = "LoomFormerMediumP5M8x3C5WriteVNormMudd"
@@ -77,14 +80,16 @@ class LoomLoopTest(unittest.TestCase):
     for exp, total in (("LoomFormerMedium2X", 432_112_228), (LOOP_EXP, 432_113_060),
                        (WRITE_V_NORM_EXP, 432_113_060), (A2_EXP, 432_113_060), (MUDD_EXP, 432_114_716),
                        (ROTATE_EXP, 432_113_060), (SWAP_EXP, 432_113_060), (PARCAE_EXP, 432_112_708),
-                       (UNTIED_GATES_EXP, 431_995_364), (SHARED_RANK_UP_EXP, 423_098_852)):
+                       (PLAIN_LOOP_EXP, 431_995_364), (UNTIED_GATES_EXP, 431_995_364), (SHARED_RANK_UP_EXP, 423_098_852),
+                       *DW_BUDGETS):
       with self.subTest(exp=exp):
         cfg = _init_cfg(self.tmp, [
             f"exp_name={exp}", "per_device_batch_size=1", "max_target_length=128", "loom_pallas=False",
         ])
         self.assertEqual(cfg.loom_ffn_write_v_norm,
                          exp in (WRITE_V_NORM_EXP, A2_EXP, MUDD_EXP, ROTATE_EXP, SWAP_EXP, PARCAE_EXP,
-                                 UNTIED_GATES_EXP, SHARED_RANK_UP_EXP))
+                                 PLAIN_LOOP_EXP, UNTIED_GATES_EXP, SHARED_RANK_UP_EXP,
+                                 *(name for name, _ in DW_BUDGETS)))
         if cfg.loom_ffn_write_v_norm:
           self.assertIsNone(cfg.loom_embed_write_divisor)
         model, mesh = _make_model_and_mesh(cfg)
@@ -125,10 +130,11 @@ class LoomLoopTest(unittest.TestCase):
           self.assertEqual(mid["ffn_x"]["wi_0"]["kernel"].shape, (1200, 8, 2312))
           self.assertEqual(mid["ffn_x"]["wi_1"]["kernel"].shape, (1200, 8, 2312))
           self.assertEqual(mid["ffn_x"]["wo"]["kernel"].shape, (2312, 8, 1200))
-        self.assertEqual(mid["loom_mha"]["W_r1"]["kernel"].shape, (1200, 8, 256))
-        self.assertEqual(mid["loom_mha"]["W_w1"]["kernel"].shape, (1200, 8, 256))
-        self.assertEqual(mid["ffn_W_w1"]["kernel"].shape, (1200, 8, 256))
-        rank_shape = (256, 8, 16, 32) if exp == SHARED_RANK_UP_EXP else (3, 8, 256, 16, 32)
+        down_shape = (3, 8, 1200, 256) if cfg.loom_loop_untie_rank_down_kernels else (1200, 8, 256)
+        down_kernels = (mid["loom_mha"]["W_r1"], mid["loom_mha"]["W_w1"], mid["ffn_W_w1"])
+        for projection in down_kernels:
+          self.assertEqual(projection["kernel"].shape, down_shape)
+        rank_shape = (256, 8, 16, 32) if cfg.loom_loop_share_rank_up_kernels else (3, 8, 256, 16, 32)
         for arm in ("q", "k", "v", "o"):
           reader = mid["loom_mha"][f"read_{arm}"]
           self.assertEqual(reader["W_r2"]["kernel"].shape, rank_shape)
@@ -148,7 +154,7 @@ class LoomLoopTest(unittest.TestCase):
           self.assertEqual(writer["b_wg"].shape, (3, 8, 16))
         boxed = shapes["params"]["decoder"]["middle_layers"]["ffn_m_write"]["W_w2"]["kernel"]
         self.assertEqual(boxed.names[1], "layers")
-        if exp != SHARED_RANK_UP_EXP:
+        if not cfg.loom_loop_share_rank_up_kernels:
           self.assertIsNone(boxed.names[0])
         if cfg.loom_loop_untie_gate_kernels:
           boxed_mid = flatten_dict(shapes["params"]["decoder"]["middle_layers"])
@@ -358,6 +364,15 @@ class LoomLoopTest(unittest.TestCase):
   def test_shared_rank_up_fused_forward_and_gradients(self):
     self.check_fused_adapter([f"exp_name={SHARED_RANK_UP_EXP}", *SMALL_LOOP[1:]], "full", None)
 
+  def test_dwsep_fused_forward_and_gradients(self):
+    self.check_fused_adapter(["exp_name=LoomDWSep", *SMALL_LOOP[1:]], "full", None)
+
+  def test_dw1shared_fused_forward_and_gradients(self):
+    self.check_fused_adapter(["exp_name=LoomDW1shared", *SMALL_LOOP[1:]], "full", None)
+
+  def test_dw2shared_fused_forward_and_gradients(self):
+    self.check_fused_adapter(["exp_name=LoomDW2shared", *SMALL_LOOP[1:]], "full", None)
+
   def test_parcae_fused_forward_and_gradients(self):
     self.check_fused_adapter([f"exp_name={PARCAE_EXP}", *SMALL_LOOP[1:]], "full", None)
 
@@ -520,8 +535,10 @@ class LoomLoopTest(unittest.TestCase):
       params = unfreeze(params)
       for path, leaf in flatten_dict(params["decoder"]["middle_layers"]).items():
         is_gate_kernel = path[-1] == "kernel" and path[-2] in GATE_KERNEL_NAMES
+        is_down_kernel = (cfg.loom_loop_untie_rank_down_kernels and path[-1] == "kernel"
+                          and path[-2] in RANK_DOWN_KERNEL_NAMES)
         is_rank_bias = path[-1] == "bias" and path[-2] in ("W_r2", "W_w2")
-        if not (is_gate_kernel or is_rank_bias):
+        if not (is_gate_kernel or is_down_kernel or is_rank_bias):
           continue
         current = params["decoder"]["middle_layers"]
         for item in path[:-1]:
@@ -555,9 +572,11 @@ class LoomLoopTest(unittest.TestCase):
     # and check each middle rank-up pass separately.
     for path, ref in ref_grads.items():
       per_pass_gates = cfg.loom_loop_untie_gate_kernels and path[-1] == "kernel" and path[-2] in GATE_KERNEL_NAMES
+      per_pass_rank_down = (cfg.loom_loop_untie_rank_down_kernels and path[-1] == "kernel"
+                            and path[-2] in RANK_DOWN_KERNEL_NAMES)
       per_pass_rank_up = (path[-2] in ("W_r2", "W_w2")
                           and (path[-1] == "bias" or not cfg.loom_loop_share_rank_up_kernels))
-      slices = 3 if path[1] == "middle_layers" and (per_pass_rank_up or per_pass_gates) else 1
+      slices = 3 if path[1] == "middle_layers" and (per_pass_rank_up or per_pass_rank_down or per_pass_gates) else 1
       ref = np.asarray(ref).reshape(slices, -1)
       actual = np.asarray(grads[path]).reshape(slices, -1)
       error = np.linalg.norm(actual - ref, axis=1)

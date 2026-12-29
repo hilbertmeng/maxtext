@@ -24474,6 +24474,28 @@ class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopSharedRankUp(LoomFormerMediumP5
                     'LoomFormerMediumP5M8x3C5WriteVNormPlainLoopUntiedGates']
 
 
+class LoomDWSep(LoomFormerMediumP5M8x3C5WriteVNormPlainLoop):
+    """Untie all middle memory addressing and gate kernels across passes."""
+    model_name = 'LoomDWSep'
+    loom_loop_untie_gate_kernels = True
+    loom_loop_untie_rank_down_kernels = True
+    compare_runs = ['LoomFormerMediumP5M8x3C5WriteVNormPlainLoop']
+
+
+class LoomDW1shared(LoomDWSep):
+    """Share the three rank-down kernels while keeping per-pass rank-up kernels."""
+    model_name = 'LoomDW1shared'
+    loom_loop_untie_rank_down_kernels = False
+    compare_runs = ['LoomFormerMediumP5M8x3C5WriteVNormPlainLoop', 'LoomDWSep']
+
+
+class LoomDW2shared(LoomDWSep):
+    """Share the six rank-up kernels while retaining their per-pass biases."""
+    model_name = 'LoomDW2shared'
+    loom_loop_share_rank_up_kernels = True
+    compare_runs = ['LoomFormerMediumP5M8x3C5WriteVNormPlainLoop', 'LoomDWSep']
+
+
 class LoomFormerMediumP5M8x3C5WriteVNormParcae(LoomFormerMediumP5M8x3C5WriteVNorm):
     """Replace loop boundary gates with Parcae prelude norm, ZOH/Euler injection, and coda readout."""
     # code_commit: 62aba3c; v5p-16 UE5a, 0.400 step/s at step 19.

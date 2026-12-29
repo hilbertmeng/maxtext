@@ -86,6 +86,7 @@ class LoomConfig:
   loom_loop_untie_read: bool = False
   loom_loop_untie_write: bool = False
   loom_loop_untie_gate_kernels: bool = False
+  loom_loop_untie_rank_down_kernels: bool = False
   loom_loop_share_rank_up_kernels: bool = False
   loom_loop_rotate_ffn_x: bool = False
   loom_loop_ffn_x_rotate_third: bool = True
@@ -162,7 +163,7 @@ class LoomConfig:
         raise ValueError(f"{name} must be an integer >= {minimum}, got {val!r}")
     for name in ("loom_loop_untie_read", "loom_loop_untie_write", "loom_loop_boundary_gate",
                  "loom_loop_rotate_ffn_x", "loom_loop_ffn_x_rotate_third", "loom_loop_untie_gate_kernels",
-                 "loom_loop_share_rank_up_kernels"):
+                 "loom_loop_share_rank_up_kernels", "loom_loop_untie_rank_down_kernels"):
       if not isinstance(getattr(self, name), bool):
         raise ValueError(f"{name} must be bool")
     if self.loom_loop_untie_gate_kernels and not (
@@ -173,6 +174,10 @@ class LoomConfig:
         self.loom_loop_repeats > 1 and self.loom_loop_untie_read and self.loom_loop_untie_write
     ):
       raise ValueError("Shared rank-up kernels require repeated layers with per-pass read and write biases")
+    if self.loom_loop_untie_rank_down_kernels and not (
+        self.loom_loop_repeats > 1 and self.loom_loop_untie_read and self.loom_loop_untie_write
+    ):
+      raise ValueError("Per-pass rank-down kernels require repeated layers and untied reads and writes")
     if self.loom_loop_rotate_ffn_x and self.loom_loop_repeats != 3:
       raise ValueError("Loom vector FFN rotation requires exactly three loop passes")
     shifts = self.loom_loop_ffn_x_block_shifts
@@ -286,12 +291,12 @@ def select_pass(value, num_passes, pass_idx):
   return value[pass_idx] if num_passes > 1 else value
 
 
-class LoomPassGateProjection(nn.Module):
-  """Store independent per-pass gate matrices with identical initial values."""
+class LoomPassLinear(nn.Module):
+  """Store independent per-pass matrices with identical initial values."""
 
   config: Any
   features: int
-  axes: tuple[str, str]
+  axes: tuple[Optional[str], Optional[str]]
   kernel_init: Any
   num_passes: int
 
@@ -307,14 +312,21 @@ class LoomPassGateProjection(nn.Module):
                       precision=lax.Precision(self.config.matmul_precision))
 
 
+def pass_linear_projection(cfg, num_passes, features, init, axes, name, *, quant=None):
+  if num_passes > 1:
+    if quant is not None:
+      raise ValueError("Per-pass Loom linear projections require unquantized kernels")
+    return LoomPassLinear(cfg, features, axes, init, num_passes, name=name)
+  return dense_proj(features, init, axes, cfg, quant=quant, name=name)
+
+
 def gate_projection(cfg, lc, num_passes, features, init, axes, name):
-  if lc.loom_loop_untie_gate_kernels and num_passes > 1:
-    return LoomPassGateProjection(cfg, features, axes, init, num_passes, name=name)
-  return dense_proj(features, init, axes, cfg, name=name)
+  passes = num_passes if lc.loom_loop_untie_gate_kernels else 1
+  return pass_linear_projection(cfg, passes, features, init, axes, name)
 
 
-def apply_gate_projection(projection, x, pass_idx):
-  return projection(x, pass_idx) if isinstance(projection, LoomPassGateProjection) else projection(x)
+def apply_pass_projection(projection, x, pass_idx):
+  return projection(x, pass_idx) if isinstance(projection, LoomPassLinear) else projection(x)
 
 
 class LoomPassRankUp(nn.Module):
@@ -483,7 +495,7 @@ class MShift(nn.Module):
 
   def logits(self, x: Array, pass_idx: int = 0) -> Array:
     bias = select_pass(self.b_sg, self.num_passes, pass_idx)
-    return apply_gate_projection(self.W_sg, x, pass_idx).astype(jnp.float32) + bias.astype(jnp.float32)
+    return apply_pass_projection(self.W_sg, x, pass_idx).astype(jnp.float32) + bias.astype(jnp.float32)
 
   def __call__(self, M: Array, x: Array, segment_ids=None, positions=None, pass_idx: int = 0) -> Array:
     M_prev = jnp.concatenate((M[:, :1], M[:, :-1]), axis=1)
@@ -528,9 +540,9 @@ class MRead(nn.Module):
     cfg, lc = self.config, self.loom_cfg
     stat_init = float(lc.loom_static_read_gate_init)
     qm_raw = self.W_r2(xr, pass_idx) if self.num_passes > 1 else self.W_r2(xr)
-    dyn_logits = apply_gate_projection(self.W_rg, x, pass_idx)
+    dyn_logits = apply_pass_projection(self.W_rg, x, pass_idx)
     dyn_logits += jnp.asarray(select_pass(self.b_rg, self.num_passes, pass_idx), cfg.dtype)
-    stat_logits = apply_gate_projection(self.W_rg_bar, x, pass_idx)
+    stat_logits = apply_pass_projection(self.W_rg_bar, x, pass_idx)
     stat_logits += jnp.asarray(select_pass(self.b_rg_bar, self.num_passes, pass_idx), cfg.dtype)
     stat_gate = (1.1 / stat_init) * jax.nn.sigmoid(stat_logits)
     return qm_raw, dyn_logits, stat_gate
@@ -576,7 +588,7 @@ class MWrite(nn.Module):
   def factors(self, o: Array, x: Array, xw: Array, pass_idx: int = 0) -> tuple[Array, Array, Array]:
     """Raw `(o, wg_logits, km_raw)` write factors (used directly by fused TPU Pallas `write`)."""
     km_raw = self.project(xw, pass_idx)
-    wg_logits = apply_gate_projection(self.W_wg, x, pass_idx) + self.gate_bias(pass_idx)
+    wg_logits = apply_pass_projection(self.W_wg, x, pass_idx) + self.gate_bias(pass_idx)
     return o, wg_logits, km_raw
 
   def __call__(self, o: Array, x: Array, xw: Array, pass_idx: int = 0) -> Array:
@@ -692,8 +704,9 @@ class LoomMHA(nn.Module):
     up_lead = None if replicate_rank_up(lc, n, cfg.num_decoder_layers, self.mesh, d_r) else "embed"
 
     self.read_passes = self.num_passes if lc.loom_loop_untie_read else 1
+    self.rank_down_passes = self.num_passes if lc.loom_loop_untie_rank_down_kernels else 1
     self.m_shift = MShift(config=cfg, loom_cfg=lc, num_passes=self.read_passes, name="m_shift")
-    self.W_r1 = dense_proj(d_r, loom_init, ("embed", None), cfg, name="W_r1")
+    self.W_r1 = pass_linear_projection(cfg, self.rank_down_passes, d_r, loom_init, ("embed", None), "W_r1")
 
     parent = self
     def vo_clone_init(_key, shape, dtype):
@@ -753,7 +766,7 @@ class LoomMHA(nn.Module):
         )
 
     if self.write_M:
-      self.W_w1 = dense_proj(d_r, loom_init, ("embed", None), cfg, name="W_w1")
+      self.W_w1 = pass_linear_projection(cfg, self.rank_down_passes, d_r, loom_init, ("embed", None), "W_w1")
       write_passes = self.num_passes if lc.loom_loop_untie_write else 1
       self.m_write = MWrite(config=cfg, loom_cfg=lc, up_lead_axis=up_lead, num_passes=write_passes, name="m_write")
 
@@ -805,7 +818,7 @@ class LoomMHA(nn.Module):
     # 1. Vertical reads from shifted & normalized matrix memory M (Paper Eqs. 5, 7)
     eps = float(cfg.normalization_layer_epsilon)
     M_tilde = m_norm(self.m_shift(M_in, x, segment_ids, positions, pass_idx), eps)
-    xr = nn.gelu(self.W_r1(x))                                                # btD,Dm->btm
+    xr = nn.gelu(apply_pass_projection(self.W_r1, x, pass_idx))                # btD,Dm->btm
     c_qk = select_pass(self.c_qk, self.read_passes, pass_idx)[0]
     c_vo = select_pass(self.c_vo, self.read_passes, pass_idx)[0]
     q_tilde = self.read_q(M_tilde, x, xr, c_qk, pass_idx)
@@ -845,7 +858,7 @@ class LoomMHA(nn.Module):
 
     if not self.write_M:
       return dx, M_in, None
-    xw = nn.gelu(self.W_w1(x))                                                # btD,Dm->btm
+    xw = nn.gelu(apply_pass_projection(self.W_w1, x, pass_idx))                # btD,Dm->btm
     return dx, M_in, self.m_write.factors(o, x, xw, pass_idx)
 
 
@@ -1027,7 +1040,10 @@ class LoomDecoderLayer(nn.Module):
           quant=self.quant,
           name="ffn_m",
       )
-      self.ffn_W_w1 = dense_proj(d_r, loom_init, ("embed", None), cfg, quant=self.quant, name="ffn_W_w1")
+      rank_down_passes = self.num_passes if lc.loom_loop_untie_rank_down_kernels else 1
+      self.ffn_W_w1 = pass_linear_projection(
+          cfg, rank_down_passes, d_r, loom_init, ("embed", None), "ffn_W_w1", quant=self.quant,
+      )
       write_passes = self.num_passes if lc.loom_loop_untie_write else 1
       self.ffn_m_write = MWrite(
           config=cfg, loom_cfg=lc, up_lead_axis=up_lead, num_passes=write_passes, name="ffn_m_write",
@@ -1075,7 +1091,7 @@ class LoomDecoderLayer(nn.Module):
       n, d = cfg.num_query_heads, cfg.head_dim
       write_eps = float(lc.loom_write_eps if lc.loom_write_eps is not None else cfg.normalization_layer_epsilon)
       o_ffn = self.ffn_m(h2, deterministic=deterministic).reshape(h2.shape[:2] + (n, d))  # bt(nd)->btnd
-      xw_f = nn.gelu(self.ffn_W_w1(h2))                                       # btD,Dm->btm
+      xw_f = nn.gelu(apply_pass_projection(self.ffn_W_w1, h2, pass_idx))      # btD,Dm->btm
 
       if lc.loom_pallas and is_tpu_target(cfg, self.mesh):
         ffn_divisor = None if lc.loom_ffn_write_v_norm else 1.0

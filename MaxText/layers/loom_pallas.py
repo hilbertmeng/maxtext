@@ -1318,7 +1318,7 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
                 use_qk_norm: bool, logit_scale_dim: int, valid_shift_mask, pass_idx: int = 0):
   """Fused TPU Pallas execution path for `LoomMHA` and `LoomPythiaMHA`."""
   from flax import linen as nn
-  from layers.loomformer import mix_attention_outputs, select_pass
+  from layers.loomformer import apply_pass_projection, mix_attention_outputs, select_pass
   cfg, lc = mha.config, mha.loom_cfg
   b, t = x.shape[:2]
   n, d, d_k, r_dim = cfg.num_query_heads, cfg.head_dim, lc.loom_d_k, lc.loom_rope_dim
@@ -1351,6 +1351,10 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
     if lc.loom_mha_head_gate:
       proj_paths += (("W_head_gate",),)
     pass_paths = set()
+    if getattr(mha, "rank_down_passes", 1) > 1:
+      pass_paths.add(("W_r1",))
+      if mha.write_M:
+        pass_paths.add(("W_w1",))
     if getattr(lc, "loom_loop_untie_gate_kernels", False):
       if read_passes > 1:
         pass_paths.update(path for path in proj_paths if path[-1] in ("W_rg", "W_rg_bar", "W_sg"))
@@ -1392,7 +1396,7 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
     shift_logits = raw[("m_shift", "W_sg")].astype(F32) + jnp.asarray(read_param(params, ("m_shift", "b_sg")), F32)
   else:
     qr, kr = mha.W_q(x), mha.W_k(x)
-    xr = nn.gelu(mha.W_r1(x))
+    xr = nn.gelu(apply_pass_projection(mha.W_r1, x, pass_idx))
     # Initialize `read_o` before `read_v` so `loom_clone_vo_init` can clone `read_o/W_r2`
     o_key, o_dyn, o_stat = mha.read_o.raw_ports(x, xr, pass_idx)
     v_key, v_dyn, v_stat = mha.read_v.raw_ports(x, xr, pass_idx)
@@ -1496,5 +1500,5 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
     km_raw = mha.m_write.project(xw, pass_idx)
     wg_logits = raw[("m_write", "W_wg")] + mha.m_write.gate_bias(pass_idx)
     return dx, M_pass, (o, wg_logits, km_raw)
-  xw = nn.gelu(mha.W_w1(x))
+  xw = nn.gelu(apply_pass_projection(mha.W_w1, x, pass_idx))
   return dx, M_pass, mha.m_write.factors(o, x, xw, pass_idx)

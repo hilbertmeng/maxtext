@@ -287,8 +287,9 @@ token's normalized matrix directly in every stage. It removes the MShift
 projection and biases from the Llama Loom parameter tree. The TPU path uses
 the unshifted Pallas kernel with matrix normalization. Keep the Plain Loop
 FFN widths, the `a9a909f1` control, and the 15,600-step TruePile4096 budget
-at 524,288 tokens per step. The removal saves 692,800 parameters, leaving
-431,302,564 total and 310,265,764 excluding the token embeddings and LM head.
+at 524,288 tokens per step. The removal saves 692,288 parameters across 18
+projection kernels and 34 bias vectors, leaving 431,303,076 total and
+310,266,276 excluding the token embeddings and LM head.
 The first comparison uses matched 2,000 steps and a trailing 1,000-step window.
 
 We expect a positive loss gap if the direct transfer from the previous

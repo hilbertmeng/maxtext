@@ -82,7 +82,7 @@ class LoomLoopTest(unittest.TestCase):
                        (WRITE_V_NORM_EXP, 432_113_060), (A2_EXP, 432_113_060), (MUDD_EXP, 432_114_716),
                        (ROTATE_EXP, 432_113_060), (SWAP_EXP, 432_113_060), (PARCAE_EXP, 432_112_708),
                        (PLAIN_LOOP_EXP, 431_995_364), (UNTIED_GATES_EXP, 431_995_364), (SHARED_RANK_UP_EXP, 423_098_852),
-                       (NO_MSHIFT_EXP, 431_302_564), *DW_BUDGETS):
+                       (NO_MSHIFT_EXP, 431_303_076), *DW_BUDGETS):
       with self.subTest(exp=exp):
         cfg = _init_cfg(self.tmp, [
             f"exp_name={exp}", "per_device_batch_size=1", "max_target_length=128", "loom_pallas=False",

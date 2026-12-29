@@ -24000,6 +24000,13 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm(LoomFormerMe
     compare_runs = ['LoomFormerMediumRoPEOverwriteSerialFFNMLinear', 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearWriteNorm']
 
 
+class LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWrite(LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm):
+    """Use ln_2(x + dx) for attention write keys and gates with both value norms enabled."""
+    model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWrite'
+    loom_post_attn_write = True
+    compare_runs = ['LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm', 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearPostAttnWrite']
+
+
 class LoomFormerMediumRoPEOverwriteSerialFFNMLinearGELUWriteNorm(LoomFormerMediumRoPEOverwriteSerialFFNMLinearGELU):
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearGELUWriteNorm'
     loom_ffn_m_write_content_norm = True

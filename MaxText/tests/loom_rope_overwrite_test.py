@@ -72,6 +72,11 @@ class RoPEOverwriteTest(unittest.TestCase):
       with self.subTest(suffix=suffix):
         self._check_serial('LoomFormerMediumRoPEOverwriteSerialFFNM' + suffix)
 
+  def test_serial_linear_embedding_norm(self):
+    for suffix in ('LinearEmbedNorm', 'LinearEmbedAndFFNMNorm', 'LinearEmbedAndFFNMNormPostAttnWrite'):
+      with self.subTest(suffix=suffix):
+        self._check_serial('LoomFormerMediumRoPEOverwriteSerialFFNM' + suffix)
+
   def test_serial_normalized_projection(self):
     for suffix in ('LinearWriteNorm', 'LinearGELUWriteNorm'):
       with self.subTest(suffix=suffix):
@@ -93,8 +98,9 @@ class RoPEOverwriteTest(unittest.TestCase):
       self.assertEqual(cfg.loom_context_local_o, exp.endswith('ContextLocalO'))
       self.assertEqual(cfg.loom_ffn_m_delta_content, 'DeltaContent' in exp)
       self.assertEqual(cfg.loom_ffn_m_raw_delta, exp.endswith('NoInputNorm'))
-      self.assertEqual(cfg.loom_ffn_m_write_content_norm, exp.endswith('WriteNorm'))
-      self.assertEqual(cfg.loom_embed_write_divisor, 0.0016052833)
+      self.assertEqual(cfg.loom_ffn_m_write_content_norm, exp.endswith('WriteNorm') or 'EmbedAndFFNMNorm' in exp)
+      self.assertEqual(cfg.loom_embed_write_divisor, None if 'LinearEmbed' in exp else 0.0016052833)
+      self.assertEqual(cfg.loom_post_attn_write, exp.endswith('PostAttnWrite'))
       self.assertTrue(cfg.loom_serial_ffn_m and cfg.rope_overwrite and cfg.loom_pallas and cfg.loom_splash)
       model, mesh = _make_model_and_mesh(cfg)
       tok = jnp.ones((1, 128), jnp.int32)

@@ -23498,7 +23498,7 @@ class LoomArchitecture:
     loom_backbone = 'llama'
     rope_overwrite = False
     loom_ctx_head_mix = 'none'
-    loom_pre_dc_diag_gate = False
+    loom_pre_dc_diag_gate = True
     loom_mha_head_gate = False
     loom_pallas = True
     loom_splash = True
@@ -24270,12 +24270,13 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWODedR128(LoomForme
 
 
 class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG4(LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO):
-    """Single-pass Flash pre-compose (G=4, full 4x4 within-group from shared xr, no redundant dd) + CtxHeadMixWO."""
+    """Historical asymmetric PreDC (G=4, fixed I_4 + (g/sqrt(4))*RMSNorm(U), g@.02) + CtxHeadMixWO."""
     # code_commit: a1f6f63; UC1a xd-v5p-16-predcg4-1227-maxtext, steps 20-99 mean 0.6188 step/s.
     # Completed 13,500/P3. Sustained benefit, final five vs WO -.006358 / 1.03453x, vs linear -.013329 / 1.07525x. Startup -10.1% vs WO.
     # Accelerated full-remat kernel merged on refactor-bam (paired v5p-8 B_dev=16: .670 -> .700 step/s, -63.1 ms).
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG4'
     loom_attention = 'pre_dc_flash'
+    loom_pre_dc_diag_gate = False
     loom_dc_num_groups = 4
     base_mlp_dim = 3199
     loom_last_ffn_x_dim = 3868
@@ -24286,12 +24287,13 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG4(LoomForme
 
 
 class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG2(LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO):
-    """Single-pass Flash pre-compose (G=2, full 8x8 within-group from shared xr, no redundant dd) + CtxHeadMixWO."""
+    """Historical asymmetric PreDC (G=2, fixed I_8 + (g/sqrt(8))*RMSNorm(U), g@.02) + CtxHeadMixWO."""
     # code_commit: a1f6f63; UC1a xd-v5p-16-predcg2-1227-maxtext, steps 20-99 mean 0.558388 step/s.
     # Accelerated full-remat kernel merged on refactor-bam (paired v5p-8 B_dev=16: .603 -> .650 step/s, -116.9 ms).
     # Completed 13,500/P3. Lead narrowed but persisted vs WO -.007825 / 1.04251x, vs linear -.014796, vs G4 -.001467. Startup -18.9% vs WO.
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG2'
     loom_attention = 'pre_dc_flash'
+    loom_pre_dc_diag_gate = False
     loom_dc_num_groups = 2
     base_mlp_dim = 3195
     loom_last_ffn_x_dim = 3853
@@ -24302,16 +24304,16 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG2(LoomForme
     ]
 
 
-class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOSymPreDCG4(LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG4):
+class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOSymPreDCG4(LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO):
     """Symmetric HeadCompose (G=4 pre + G=1 WO post): both use g_bar*I + (g/sqrt(H))*RMSNorm(U) with sigmoid@.9 and g@.05."""
-    # runtime branch: codex/loom-sym-compose, /home/xd/.codex/worktrees/loom-sym-compose/maxtext; source be3fb24b7eed6bb4fffa88c3db7ad651b1bdbf27.
     # code_commit: be3fb24; 432,130,900 params (-1,728 vs linear; +2.001 W_Q vs linear, +0.240 W_Q vs PreDCG4).
     # precompiled_aot (v5p-16, s13500, AOT_READY): gs://newproject-1-llm_base_models_us-central1/log/compiled_trainsteps/be3fb24/jax081-i0ae3f58-c91425eb/v5p-16/s13500/LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOSymPreDCG4.pickle
     # Pre-run bet: final5 vs PreDCG4 -.0008 [-.0025, +.0010], vs WO -.0072 [-.0090, -.0053], v5p-16 speed ~.647 [.632, .662] step/s (+4.5% vs a1f6f63).
     # UE5a xd-v5p-16-symg4-1228-maxtext, steps 20-99 mean .643113 step/s.
     # Completed 13,500/P0. Persistent small advantage vs old G4 (-.002239), -.008596 / 1.04669x vs WO. Speed +3.9% vs old G4.
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOSymPreDCG4'
-    loom_pre_dc_diag_gate = True
+    loom_attention = 'pre_dc_flash'
+    loom_dc_num_groups = 4
     base_mlp_dim = 3194
     loom_last_ffn_x_dim = 3856
     compare_runs = [
@@ -24321,16 +24323,16 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOSymPreDCG4(LoomFo
     ]
 
 
-class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOSymPreDCG2(LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG2):
+class LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOSymPreDCG2(LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO):
     """Symmetric HeadCompose (G=2 pre + G=1 WO post): both use g_bar*I + (g/sqrt(H))*RMSNorm(U) with sigmoid@.9 and g@.05."""
-    # runtime branch: codex/loom-sym-compose, /home/xd/.codex/worktrees/loom-sym-compose/maxtext; source be3fb24b7eed6bb4fffa88c3db7ad651b1bdbf27.
     # code_commit: be3fb24; 432,131,764 params (-864 vs linear; +2.194 W_Q vs linear, +0.240 W_Q vs PreDCG2).
     # precompiled_aot (v5p-16, s13500, AOT_READY): gs://newproject-1-llm_base_models_us-central1/log/compiled_trainsteps/be3fb24/jax081-i0ae3f58-c91425eb/v5p-16/s13500/LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOSymPreDCG2.pickle
     # Pre-run bet: final5 vs PreDCG2 -.0010 [-.0030, +.0010], vs WO -.0088 [-.0108, -.0068], v5p-16 speed ~.602 [.588, .616] step/s (+7.8% vs a1f6f63).
     # UE5a xd-v5p-16-symg2-1228-maxtext, steps 20-99 mean .596138 step/s.
     # Completed 13,500/P0. Early lead narrowed to -.009525 / 1.05173x vs WO, -.00170 vs old G2, -.000928 vs Sym G4. Speed +6.8% vs old G2.
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOSymPreDCG2'
-    loom_pre_dc_diag_gate = True
+    loom_attention = 'pre_dc_flash'
+    loom_dc_num_groups = 2
     base_mlp_dim = 3189
     loom_last_ffn_x_dim = 3859
     compare_runs = [

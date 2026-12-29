@@ -27,6 +27,7 @@ class LoomCtxPreDCTest(unittest.TestCase):
     lc = lf.LoomConfig()
     self.assertEqual(lc.loom_ctx_head_mix, "none")
     self.assertEqual(lc.loom_attention, "splash")
+    self.assertTrue(lc.loom_pre_dc_diag_gate)
     lc.validate(16, 75, 1200)
 
     for mix_mode in ("wo_only", "both"):
@@ -60,8 +61,20 @@ class LoomCtxPreDCTest(unittest.TestCase):
       xr = jax.nn.gelu(jax.random.normal(jax.random.PRNGKey(4), (2, 5, 32), jnp.float32))
 
       lc = lf.LoomConfig.from_config(cfg)
-      mixer = lf.ContextHeadMix(config=cfg, loom_cfg=lc, up_lead_axis=None)
+      mixer = lf.HeadCompose(config=cfg, loom_cfg=lc, num_groups=1, diag_gate=True, up_lead_axis=None)
+      pre_mixer = lf.HeadCompose(config=cfg, loom_cfg=lc, num_groups=2, diag_gate=True, up_lead_axis=None)
       with mesh, nn_partitioning.axis_rules(cfg.logical_axis_rules):
+        v_pre = pre_mixer.init(jax.random.PRNGKey(15), x, xr, method=pre_mixer.weights)
+        p_pre = max_utils.unbox_logicallypartioned(v_pre["params"])
+        np.testing.assert_allclose(jax.nn.sigmoid(p_pre["b_rg"]), lc.loom_read_gate_init, rtol=1e-6, atol=1e-6)
+        np.testing.assert_allclose(jax.nn.sigmoid(p_pre["b_rg_bar"]), 0.9, rtol=1e-6, atol=1e-6)
+        w_pre0 = pre_mixer.apply({"params": p_pre}, x, xr, method=pre_mixer.weights)
+        u_pre_raw0 = jnp.einsum("btm,mghk->btghk", xr, p_pre["W_u2"]["kernel"]) + p_pre["W_u2"]["bias"]
+        expected_pre0 = 0.9 * jnp.eye(2, dtype=jnp.float32) + (
+            (2 ** -0.5) * lc.loom_read_gate_init * lf.rms_norm_unit(u_pre_raw0, lc.loom_read_key_eps)
+        )
+        np.testing.assert_allclose(w_pre0, expected_pre0, rtol=1e-5, atol=1e-6)
+
         v_init = mixer.init(jax.random.PRNGKey(5), ctx, x, xr)
         params = max_utils.unbox_logicallypartioned(v_init["params"])
         np.testing.assert_allclose(params["W_rg"]["kernel"], 0.0)
@@ -157,13 +170,13 @@ class LoomCtxPreDCTest(unittest.TestCase):
 
   def test_formal_medium_budgets_and_wd_mults(self):
     expected = {
-        "LoomFormerMediumRoPEOverwriteSerialFFNMLinear": (432132628, "none", "splash", 4, 3238, 3904),
-        "LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO": (432133060, "wo_only", "splash", 4, 3209, 3876),
-        "LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixBoth": (432133060, "both", "splash", 4, 3209, 3876),
-        "LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG4": (432134212, "wo_only", "pre_dc_flash", 4, 3199, 3868),
-        "LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG2": (432131476, "wo_only", "pre_dc_flash", 2, 3195, 3853),
-        "LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOSymPreDCG4": (432130900, "wo_only", "pre_dc_flash", 4, 3194, 3856),
-        "LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOSymPreDCG2": (432131764, "wo_only", "pre_dc_flash", 2, 3189, 3859),
+        "LoomFormerMediumRoPEOverwriteSerialFFNMLinear": (432132628, "none", "splash", True, 4, 3238, 3904),
+        "LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO": (432133060, "wo_only", "splash", True, 4, 3209, 3876),
+        "LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixBoth": (432133060, "both", "splash", True, 4, 3209, 3876),
+        "LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG4": (432134212, "wo_only", "pre_dc_flash", False, 4, 3199, 3868),
+        "LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG2": (432131476, "wo_only", "pre_dc_flash", False, 2, 3195, 3853),
+        "LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOSymPreDCG4": (432130900, "wo_only", "pre_dc_flash", True, 4, 3194, 3856),
+        "LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOSymPreDCG2": (432131764, "wo_only", "pre_dc_flash", True, 2, 3189, 3859),
     }
     zero_wd_suffixes = {
         "scale", "bias", "w1_bias", "w2_bias",
@@ -172,11 +185,12 @@ class LoomCtxPreDCTest(unittest.TestCase):
     }
     with tempfile.TemporaryDirectory() as tmp:
       (Path(tmp) / "loom_merge_test").mkdir()
-      for exp, (target_params, mix_mode, attn_mode, dc_groups, mlp_body, mlp_last) in expected.items():
+      for exp, (target_params, mix_mode, attn_mode, diag_gate, dc_groups, mlp_body, mlp_last) in expected.items():
         with self.subTest(exp=exp):
           cfg = _init_cfg(tmp, [f"exp_name={exp}", "per_device_batch_size=1", "max_target_length=128"])
           self.assertEqual(cfg.loom_ctx_head_mix, mix_mode)
           self.assertEqual(cfg.loom_attention, attn_mode)
+          self.assertEqual(cfg.loom_pre_dc_diag_gate, diag_gate)
           self.assertEqual(cfg.loom_dc_num_groups, dc_groups)
           self.assertEqual(cfg.mlp_dim, mlp_body)
           self.assertEqual(cfg.loom_last_ffn_x_dim, mlp_last)
@@ -219,7 +233,7 @@ class LoomCtxPreDCTest(unittest.TestCase):
       for exp, extra in (
           ("LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO", []),
           ("LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG4", ["loom_dc_num_groups=2"]),
-          ("LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG2", ["loom_dc_num_groups=2"]),
+          ("LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOSymPreDCG4", ["loom_dc_num_groups=2"]),
           ("LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOSymPreDCG2", ["loom_dc_num_groups=2"]),
       ):
         with self.subTest(exp=exp):

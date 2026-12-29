@@ -1497,7 +1497,7 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
       proj_paths += (("ctx_head_mix", "W_rg"), ("ctx_head_mix", "W_rg_bar"))
     if use_pre_dc:
       proj_paths += (("pre_dc", "W_rg"),)
-      if getattr(lc, "loom_pre_dc_diag_gate", False):
+      if getattr(lc, "loom_pre_dc_diag_gate", True):
         proj_paths += (("pre_dc", "W_rg_bar"),)
     raw = _fused_x_projections(x, params, proj_paths, cfg.dtype, cfg.matmul_precision)
     qr, kr = raw[("W_q",)], raw[("W_k",)]
@@ -1561,7 +1561,7 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
     if use_pre_dc:
       pre_gates = (
           (raw[("pre_dc", "W_rg")], raw[("pre_dc", "W_rg_bar")])
-          if getattr(lc, "loom_pre_dc_diag_gate", False)
+          if getattr(lc, "loom_pre_dc_diag_gate", True)
           else raw[("pre_dc", "W_rg")]
       )
       dc_args = mha.compute_dc_args(x, xr, pre_dc_gates=pre_gates)

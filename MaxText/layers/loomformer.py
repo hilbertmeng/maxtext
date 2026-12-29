@@ -98,7 +98,7 @@ class LoomConfig:
   loom_situ_beta2: float = 0.0
   # Optional DCMHA horizontal composition (`'splash'` | `'dc_flash'` | `'dc_ref'` | `'pre_dc_flash'` | `'pre_dc_ref'`)
   loom_attention: str = "splash"
-  loom_pre_dc_diag_gate: bool = False
+  loom_pre_dc_diag_gate: bool = True
   loom_dc_num_groups: int = 4
   loom_dc_rank: int = 1
   loom_dc_qk_norm: bool = False
@@ -775,115 +775,87 @@ class LoomSharedXrDCProj(nn.Module):
     return self.unpack_raw(raw_w, dd_raw)
 
 
-class ContextHeadMix(nn.Module):
-  """Dynamic `n -> n` cross-head mixer on horizontal attention `context` (`o^ctx`):
-  `g_bar * ctx + (g / sqrt(n)) * RMSNorm(U) @ ctx`, with `g_bar = sigmoid` (`opening=0.9`).
+class HeadCompose(nn.Module):
+  """Unified grouped `M -> M` cross-head composition (`G = 1` post-compose on `context` or `G > 1` pre-compose):
+  `U = g_bar * I_M + (g / sqrt(M)) * RMSNorm(U_raw)`, with `g_bar = sigmoid` (`opening=0.9`) and `g` (`opening=loom_read_gate_init`).
   """
 
   config: Any
   loom_cfg: LoomConfig
+  num_groups: int = 1
+  diag_gate: bool = True
   up_lead_axis: Optional[str] = "embed"
   quant: Any = None
 
   def setup(self):
     cfg, lc = self.config, self.loom_cfg
     n, d_r = cfg.num_query_heads, lc.loom_d_r
-    loom_init = nn.initializers.normal(lc.loom_init_std)
-    zeros_init = nn.initializers.zeros
-    read_open = float(lc.loom_read_gate_init)
-
-    self.W_u2 = dense_proj(
-        (n, n), loom_init, (self.up_lead_axis, "q_heads", None), cfg,
-        in_features=d_r, use_bias=True, quant=self.quant, name="W_u2",
-    )
-    self.W_rg = dense_proj(n, zeros_init, ("embed", "q_heads"), cfg, quant=self.quant, name="W_rg")
-    self.b_rg = self.param(
-        "b_rg", nn.with_logical_partitioning(nn.initializers.constant(logit(read_open)), ("q_heads",)),
-        (n,), cfg.weight_dtype,
-    )
-    self.W_rg_bar = dense_proj(n, zeros_init, ("embed", "q_heads"), cfg, quant=self.quant, name="W_rg_bar")
-    self.b_rg_bar = self.param(
-        "b_rg_bar", nn.with_logical_partitioning(nn.initializers.constant(logit(0.9)), ("q_heads",)),
-        (n,), cfg.weight_dtype,
-    )
-
-  def __call__(self, context: Array, x: Array, xr: Array, *, gate_logits=None) -> Array:
-    cfg, lc = self.config, self.loom_cfg
-    n = cfg.num_query_heads
-    read_eps = float(lc.loom_read_key_eps)
-    off_scale = n ** -0.5
-    prec = jax.lax.Precision(cfg.matmul_precision)
-
-    u_raw = self.W_u2(xr)                                                       # btm,m(ji)->btji
-    if gate_logits is None:
-      dyn_raw, stat_raw = self.W_rg(x), self.W_rg_bar(x)                        # btD,Dj->btj
-    else:
-      dyn_raw, stat_raw = gate_logits
-    dyn_logits = dyn_raw + jnp.asarray(self.b_rg, cfg.dtype)
-    stat_logits = stat_raw + jnp.asarray(self.b_rg_bar, cfg.dtype)
-    g = jax.nn.sigmoid(dyn_logits)[..., None]                                   # btj1
-    g_bar = jax.nn.sigmoid(stat_logits)[..., None]                              # btj1
-    u_dyn = (off_scale * g * rms_norm_unit(u_raw, read_eps)).astype(context.dtype)  # btji
-    mixed = jnp.einsum("btji,btid->btjd", u_dyn, context, precision=prec)
-    return (context * g_bar.astype(context.dtype) + mixed).astype(context.dtype)
-
-
-class LoomPreDCProj(nn.Module):
-  """Projects within-group pre-compose weights `w_pre [B, T, G, M, M]` from shared `xr`.
-
-  When `loom_pre_dc_diag_gate=False`, uses `I_M + (g / sqrt(M)) * RMSNorm(U)` (`g_init=0.02`).
-  When `loom_pre_dc_diag_gate=True` (symmetric `HeadCompose` matching `ContextHeadMix`), uses
-  `g_bar * I_M + (g / sqrt(M)) * RMSNorm(U)` with `g_bar = sigmoid` (`opening=0.9`) and `g` (`opening=loom_read_gate_init`).
-  """
-
-  config: Any
-  loom_cfg: LoomConfig
-  up_lead_axis: Optional[str] = "embed"
-
-  def setup(self):
-    cfg, lc = self.config, self.loom_cfg
-    n, d_r = cfg.num_query_heads, lc.loom_d_r
-    G = lc.loom_dc_num_groups
+    G = self.num_groups
     M = n // G
     loom_init = nn.initializers.normal(lc.loom_init_std)
     zeros_init = nn.initializers.zeros
-    dyn_open = float(lc.loom_read_gate_init) if lc.loom_pre_dc_diag_gate else 0.02
+    dyn_open = float(lc.loom_read_gate_init) if self.diag_gate else 0.02
+
+    u_feat = (n, n) if G == 1 else (G, M, M)
+    u_axes = (self.up_lead_axis, "q_heads", None) if G == 1 else (self.up_lead_axis, None, None, None)
+    g_feat = n if G == 1 else (G, M)
+    g_shape = (n,) if G == 1 else (G, M)
+    g_axes = ("embed", "q_heads") if G == 1 else ("embed", None, None)
+    b_axes = ("q_heads",) if G == 1 else (None, None)
 
     self.W_u2 = dense_proj(
-        (G, M, M), loom_init, (self.up_lead_axis, None, None, None), cfg,
-        in_features=d_r, use_bias=True, name="W_u2",
+        u_feat, loom_init, u_axes, cfg,
+        in_features=d_r, use_bias=True, quant=self.quant, name="W_u2",
     )
-    self.W_rg = dense_proj((G, M), zeros_init, ("embed", None, None), cfg, name="W_rg")
+    self.W_rg = dense_proj(g_feat, zeros_init, g_axes, cfg, quant=self.quant, name="W_rg")
     self.b_rg = self.param(
-        "b_rg", nn.with_logical_partitioning(nn.initializers.constant(logit(dyn_open)), (None, None)),
-        (G, M), cfg.weight_dtype,
+        "b_rg", nn.with_logical_partitioning(nn.initializers.constant(logit(dyn_open)), b_axes),
+        g_shape, cfg.weight_dtype,
     )
-    if lc.loom_pre_dc_diag_gate:
-      self.W_rg_bar = dense_proj((G, M), zeros_init, ("embed", None, None), cfg, name="W_rg_bar")
+    if self.diag_gate:
+      self.W_rg_bar = dense_proj(g_feat, zeros_init, g_axes, cfg, quant=self.quant, name="W_rg_bar")
       self.b_rg_bar = self.param(
-          "b_rg_bar", nn.with_logical_partitioning(nn.initializers.constant(logit(0.9)), (None, None)),
-          (G, M), cfg.weight_dtype,
+          "b_rg_bar", nn.with_logical_partitioning(nn.initializers.constant(logit(0.9)), b_axes),
+          g_shape, cfg.weight_dtype,
       )
 
-  def __call__(self, x: Array, xr: Array, *, gate_logits=None) -> Array:
+  def _factors(self, x: Array, xr: Array, *, gate_logits=None, dtype=None):
     cfg, lc = self.config, self.loom_cfg
-    G = lc.loom_dc_num_groups
-    M = cfg.num_query_heads // G
+    dt = cfg.dtype if dtype is None else dtype
+    M = cfg.num_query_heads // self.num_groups
     read_eps = float(lc.loom_read_key_eps)
     off_scale = M ** -0.5
 
-    u_raw = self.W_u2(xr)                                                       # btm,m(ghm)->btghm
-    if lc.loom_pre_dc_diag_gate:
+    u_raw = self.W_u2(xr)
+    if self.diag_gate:
       dyn_raw, stat_raw = (self.W_rg(x), self.W_rg_bar(x)) if gate_logits is None else gate_logits
-      stat_logits = (stat_raw + jnp.asarray(self.b_rg_bar, cfg.dtype)).astype(jnp.float32)
-      diag = jax.nn.sigmoid(stat_logits)[..., None] * jnp.eye(M, dtype=jnp.float32)[None, None, None]
+      stat_logits = (stat_raw + jnp.asarray(self.b_rg_bar, cfg.dtype)).astype(dt)
+      g_bar = jax.nn.sigmoid(stat_logits)[..., None]
     else:
-      dyn_raw = self.W_rg(x) if gate_logits is None else gate_logits            # btD,D(gh)->btgh
-      diag = jnp.eye(M, dtype=jnp.float32)[None, None, None]
-    dyn_logits = (dyn_raw + jnp.asarray(self.b_rg, cfg.dtype)).astype(jnp.float32)
-    g = jax.nn.sigmoid(dyn_logits)[..., None]                                   # btgh1
-    u_dyn = off_scale * g * rms_norm_unit(u_raw, read_eps).astype(jnp.float32)  # btghm
-    return diag + u_dyn
+      dyn_raw = self.W_rg(x) if gate_logits is None else gate_logits
+      g_bar = None
+    dyn_logits = (dyn_raw + jnp.asarray(self.b_rg, cfg.dtype)).astype(dt)
+    g = jax.nn.sigmoid(dyn_logits)[..., None]
+    u_dyn = off_scale * g * rms_norm_unit(u_raw, read_eps).astype(dt)
+    return g_bar, u_dyn
+
+  def weights(self, x: Array, xr: Array, *, gate_logits=None) -> Array:
+    """Return FP32 composition matrix `[B, T, G, M, M]` (or `[B, T, N, N]` when `G == 1`)."""
+    M = self.config.num_query_heads // self.num_groups
+    g_bar, u_dyn = self._factors(x, xr, gate_logits=gate_logits, dtype=jnp.float32)
+    eye = jnp.eye(M, dtype=jnp.float32)
+    return (eye if g_bar is None else g_bar * eye) + u_dyn
+
+  def __call__(self, context: Array, x: Array, xr: Array, *, gate_logits=None) -> Array:
+    """Apply `G = 1` composition to `[B, T, N, D]` `context` while preserving BF16 off-diagonal precision."""
+    prec = jax.lax.Precision(self.config.matmul_precision)
+    g_bar, u_dyn = self._factors(x, xr, gate_logits=gate_logits)
+    mixed = jnp.einsum("btji,btid->btjd", u_dyn.astype(context.dtype), context, precision=prec)
+    base = context if g_bar is None else context * g_bar.astype(context.dtype)
+    return (base + mixed).astype(context.dtype)
+
+
+ContextHeadMix = HeadCompose
 
 
 class LoomMHA(nn.Module):
@@ -943,7 +915,9 @@ class LoomMHA(nn.Module):
       # identity-preserving bias. Adopt Loom's .006 initializer, not Qwen's .02.
       self.W_head_gate = dense_proj(n, loom_init, ("embed", "q_heads"), cfg, name="W_head_gate")
     if lc.loom_ctx_head_mix != "none":
-      self.ctx_head_mix = ContextHeadMix(config=cfg, loom_cfg=lc, up_lead_axis=up_lead, name="ctx_head_mix")
+      self.ctx_head_mix = HeadCompose(
+          config=cfg, loom_cfg=lc, num_groups=1, diag_gate=True, up_lead_axis=up_lead, name="ctx_head_mix"
+      )
 
     if lc.loom_attention != "splash":
       if lc.loom_dc_qk_norm:
@@ -956,7 +930,10 @@ class LoomMHA(nn.Module):
             (lc.qk_nope_dim(d) + r_dim,), cfg.weight_dtype,
         )
       if lc.loom_attention in ("pre_dc_flash", "pre_dc_ref"):
-        self.pre_dc = LoomPreDCProj(config=cfg, loom_cfg=lc, up_lead_axis=up_lead, name="pre_dc")
+        self.pre_dc = HeadCompose(
+            config=cfg, loom_cfg=lc, num_groups=lc.loom_dc_num_groups,
+            diag_gate=lc.loom_pre_dc_diag_gate, up_lead_axis=up_lead, name="pre_dc",
+        )
       elif lc.loom_dc_share_xr:
         self.dc_proj = LoomSharedXrDCProj(config=cfg, loom_cfg=lc, up_lead_axis=up_lead, name="dc_proj")
       else:
@@ -986,7 +963,7 @@ class LoomMHA(nn.Module):
   def compute_dc_args(self, x: Array, xr: Array, *, pre_dc_gates=None):
     lc = self.loom_cfg
     if lc.loom_attention in ("pre_dc_flash", "pre_dc_ref"):
-      return self.pre_dc(x, xr, gate_logits=pre_dc_gates)
+      return self.pre_dc.weights(x, xr, gate_logits=pre_dc_gates)
     if lc.loom_dc_share_xr:
       return self.dc_proj(x, xr)
     if lc.loom_dc_use_dd:

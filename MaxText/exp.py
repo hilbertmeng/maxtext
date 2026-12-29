@@ -23984,6 +23984,14 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearWriteNorm(LoomFormerMediumRoP
     compare_runs = ['LoomFormerMediumRoPEOverwriteSerialFFNM', 'LoomFormerMediumRoPEOverwriteSerialFFNMLinear']
 
 
+class LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm(LoomFormerMediumRoPEOverwriteSerialFFNMLinear):
+    """Per-head RMSNorm for both projected embedding and serial linear FFN_m write values."""
+    model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm'
+    loom_embed_write_divisor = None
+    loom_ffn_m_write_content_norm = True
+    compare_runs = ['LoomFormerMediumRoPEOverwriteSerialFFNMLinear', 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearWriteNorm']
+
+
 class LoomFormerMediumRoPEOverwriteSerialFFNMLinearGELUWriteNorm(LoomFormerMediumRoPEOverwriteSerialFFNMLinearGELU):
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearGELUWriteNorm'
     loom_ffn_m_write_content_norm = True

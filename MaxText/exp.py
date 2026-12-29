@@ -10559,6 +10559,7 @@ class _MHASymComposeR128(MHAMediumPropSplashFP32CETruePile):
 class MHAMediumPropSymWOR128TruePile(_MHASymComposeR128):
     # code_commit: a76d237
     # xd-v5p-16-mhacw-1229-maxtext, us-east5-a, startup .7414 step/s (20-99).
+    # Completed 13,500/P3. Final five vs matched MHA -.026083, best single arm. Speed -7.6%.
     model_name = 'MHAMediumPropSymWOR128TruePile'
     loom_ctx_head_mix = 'wo_only'
     base_mlp_dim = 3137
@@ -10567,6 +10568,7 @@ class MHAMediumPropSymWOR128TruePile(_MHASymComposeR128):
 class MHAMediumPropSymPreDCG2R128TruePile(_MHASymComposeR128):
     # code_commit: a76d237
     # xd-v5p-16-mhacp-1229-maxtext, us-east5-a, startup .6682 step/s (20-99).
+    # Completed 13,500/P5. Final five vs matched MHA -.018893. Speed -16.7%.
     model_name = 'MHAMediumPropSymPreDCG2R128TruePile'
     loom_attention = 'pre_dc_flash'
     base_mlp_dim = 3142
@@ -10575,6 +10577,7 @@ class MHAMediumPropSymPreDCG2R128TruePile(_MHASymComposeR128):
 class MHAMediumPropSymWOPreDCG2R128TruePile(_MHASymComposeR128):
     # code_commit: a76d237
     # xd-v5p-16-mhacb-1229-maxtext, us-east5-a, startup .6392 step/s (20-99).
+    # Completed 13,500/P3. Final five vs matched MHA -.048367, 107.5% of summed gains with shared R128. Speed -20.4%.
     model_name = 'MHAMediumPropSymWOPreDCG2R128TruePile'
     loom_ctx_head_mix = 'wo_only'
     loom_attention = 'pre_dc_flash'

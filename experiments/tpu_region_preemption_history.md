@@ -1154,6 +1154,19 @@ active leases are censored, and manual migration releases are not preemptions.
 | `LoomFormerMediumRoPEOverwriteSerialFFNMLinearPreFFNWriteControls` | v5p-16 (`xd-v5p-16-linfc-1228-maxtext`) | `us-east5-a` | 2026-12-28 13:46:34 | 2026-12-28 19:49:26 | run_stop | UE5a primary, UC1a backup |
 | `MHAMediumPropSplashFP32CETruePile` | v5p-16 (`xd-v5p-16-mhach-1229-maxtext`) | `us-east5-a` | 2026-12-29 00:27:56 | 2026-12-29 05:29:38 | resource_switch | UE5a primary, UC1a backup |
 | `MHAMediumPropSplashFP32CETruePile` | v5p-16 (`xd-v5p-16-mhach-1229-maxtext`) | `us-central1-a` | 2026-12-29 05:29:38 | 2026-12-29 06:58:24 | run_stop | UE5a primary, UC1a backup |
+| `MHAMediumPropSymWOR128TruePile` | v5p-16 (`xd-v5p-16-mhacw-1229-maxtext`) | `us-east5-a` | 2026-12-29 00:27:57 | 2026-12-29 07:04:12 | resource_switch | UE5a primary, UC1a backup, EW4b temporary from Dec 29 08:08 UTC |
+| `MHAMediumPropSymWOR128TruePile` | v5p-16 (`xd-v5p-16-mhacw-1229-maxtext`) | `us-central1-a` | 2026-12-29 07:04:12 | 2026-12-29 10:15:57 | run_stop | UE5a primary, UC1a backup, EW4b temporary from Dec 29 08:08 UTC |
+| `MHAMediumPropSymPreDCG2R128TruePile` | v5p-16 (`xd-v5p-16-mhacp-1229-maxtext`) | `us-east5-a` | 2026-12-29 00:27:56 | 2026-12-29 06:13:12 | resource_switch | UE5a primary, UC1a backup, EW4b temporary from Dec 29 08:08 UTC |
+| `MHAMediumPropSymPreDCG2R128TruePile` | v5p-16 (`xd-v5p-16-mhacp-1229-maxtext`) | `us-central1-a` | 2026-12-29 06:13:12 | 2026-12-29 08:36:06 | resource_switch | UE5a primary, UC1a backup, EW4b temporary from Dec 29 08:08 UTC |
+| `MHAMediumPropSymPreDCG2R128TruePile` | v5p-16 (`xd-v5p-16-mhacp-1229-maxtext`) | `us-east5-a` | 2026-12-29 08:36:06 | 2026-12-29 09:09:05 | resource_switch | UE5a primary, UC1a backup, EW4b temporary from Dec 29 08:08 UTC |
+| `MHAMediumPropSymPreDCG2R128TruePile` | v5p-16 (`xd-v5p-16-mhacp-1229-maxtext`) | `europe-west4-b` | 2026-12-29 09:09:05 | 2026-12-29 09:14:15 | resource_switch | UE5a primary, UC1a backup, EW4b temporary from Dec 29 08:08 UTC |
+| `MHAMediumPropSymPreDCG2R128TruePile` | v5p-16 (`xd-v5p-16-mhacp-1229-maxtext`) | `us-central1-a` | 2026-12-29 09:14:15 | 2026-12-29 09:38:15 | resource_switch | UE5a primary, UC1a backup, EW4b temporary from Dec 29 08:08 UTC |
+| `MHAMediumPropSymPreDCG2R128TruePile` | v5p-16 (`xd-v5p-16-mhacp-1229-maxtext`) | `europe-west4-b` | 2026-12-29 09:38:15 | 2026-12-29 09:45:12 | resource_switch | UE5a primary, UC1a backup, EW4b temporary from Dec 29 08:08 UTC |
+| `MHAMediumPropSymPreDCG2R128TruePile` | v5p-16 (`xd-v5p-16-mhacp-1229-maxtext`) | `us-central1-a` | 2026-12-29 09:45:12 | 2026-12-29 10:27:56 | resource_switch | UE5a primary, UC1a backup, EW4b temporary from Dec 29 08:08 UTC |
+| `MHAMediumPropSymPreDCG2R128TruePile` | v5p-16 (`xd-v5p-16-mhacp-1229-maxtext`) | `europe-west4-b` | 2026-12-29 10:27:56 | 2026-12-29 10:44:14 | resource_switch | UE5a primary, UC1a backup, EW4b temporary from Dec 29 08:08 UTC |
+| `MHAMediumPropSymPreDCG2R128TruePile` | v5p-16 (`xd-v5p-16-mhacp-1229-maxtext`) | `us-central1-a` | 2026-12-29 10:44:14 | 2026-12-29 11:43:55 | run_stop | UE5a primary, UC1a backup, EW4b temporary from Dec 29 08:08 UTC |
+| `MHAMediumPropSymWOPreDCG2R128TruePile` | v5p-16 (`xd-v5p-16-mhacb-1229-maxtext`) | `us-east5-a` | 2026-12-29 00:27:57 | 2026-12-29 08:24:39 | resource_switch | UE5a primary, UC1a backup, EW4b temporary from Dec 29 08:08 UTC |
+| `MHAMediumPropSymWOPreDCG2R128TruePile` | v5p-16 (`xd-v5p-16-mhacb-1229-maxtext`) | `us-central1-a` | 2026-12-29 08:24:39 | 2026-12-29 11:06:12 | run_stop | UE5a primary, UC1a backup, EW4b temporary from Dec 29 08:08 UTC |
 
 ## READY leases
 
@@ -2708,10 +2721,24 @@ active leases are censored, and manual migration releases are not preemptions.
 | `LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOSymPreDCG2` | 1 | `us-east5-a` | 2026-12-28 11:01:44 | 2026-12-28 17:30:56 | 6:29:12 | completed, released |
 | `LoomFormerMediumRoPEOverwriteSerialFFNMLinearPostAttnWrite` | 2 | `us-east5-a` | 2026-12-28 15:42:19 | 2026-12-28 18:51:06 | 3:08:47 | completed, released |
 | `LoomFormerMediumRoPEOverwriteSerialFFNMLinearPreFFNWriteControls` | 1 | `us-east5-a` | 2026-12-28 14:23:56 | 2026-12-28 19:49:26 | 5:25:30 | completed, released |
+| `MHAMediumPropSymWOR128TruePile` | 1 | `us-east5-a` | 2026-12-29 00:34:02 | 2026-12-29 01:55:13 | 1:21:11 | preempted |
+| `MHAMediumPropSymWOPreDCG2R128TruePile` | 1 | `us-east5-a` | 2026-12-29 00:34:00 | 2026-12-29 01:55:31 | 1:21:31 | preempted |
 | `MHAMediumPropSplashFP32CETruePile` | 1 | `us-east5-a` | 2026-12-29 00:34:03 | 2026-12-29 01:57:30 | 1:23:27 | preempted |
+| `MHAMediumPropSymPreDCG2R128TruePile` | 1 | `us-east5-a` | 2026-12-29 00:33:57 | 2026-12-29 01:57:33 | 1:23:36 | preempted |
+| `MHAMediumPropSymWOPreDCG2R128TruePile` | 2 | `us-east5-a` | 2026-12-29 02:11:37 | 2026-12-29 02:14:41 | 0:03:04 | preempted |
+| `MHAMediumPropSymWOR128TruePile` | 2 | `us-east5-a` | 2026-12-29 02:11:38 | 2026-12-29 02:14:43 | 0:03:05 | preempted |
 | `MHAMediumPropSplashFP32CETruePile` | 2 | `us-east5-a` | 2026-12-29 02:11:18 | 2026-12-29 02:14:47 | 0:03:29 | preempted |
+| `MHAMediumPropSymPreDCG2R128TruePile` | 2 | `us-east5-a` | 2026-12-29 02:11:09 | 2026-12-29 02:14:57 | 0:03:48 | preempted |
 | `MHAMediumPropSplashFP32CETruePile` | 3 | `us-east5-a` | 2026-12-29 02:30:49 | 2026-12-29 04:32:18 | 2:01:29 | preempted |
+| `MHAMediumPropSymWOR128TruePile` | 3 | `us-east5-a` | 2026-12-29 02:30:41 | 2026-12-29 04:32:23 | 2:01:42 | preempted |
+| `MHAMediumPropSymWOPreDCG2R128TruePile` | 3 | `us-east5-a` | 2026-12-29 02:30:31 | 2026-12-29 04:32:28 | 2:01:57 | preempted |
+| `MHAMediumPropSymPreDCG2R128TruePile` | 3 | `us-east5-a` | 2026-12-29 02:30:43 | 2026-12-29 04:32:37 | 2:01:54 | preempted |
 | `MHAMediumPropSplashFP32CETruePile` | 4 | `us-central1-a` | 2026-12-29 05:29:42 | 2026-12-29 06:58:24 | 1:28:42 | completed, released |
+| `MHAMediumPropSymPreDCG2R128TruePile` | 4 | `us-central1-a` | 2026-12-29 06:13:16 | 2026-12-29 07:14:34 | 1:01:18 | preempted |
+| `MHAMediumPropSymPreDCG2R128TruePile` | 5 | `us-central1-a` | 2026-12-29 09:45:15 | 2026-12-29 10:13:38 | 0:28:23 | preempted |
+| `MHAMediumPropSymWOR128TruePile` | 4 | `us-central1-a` | 2026-12-29 08:24:10 | 2026-12-29 10:15:57 | 1:51:47 | completed, released |
+| `MHAMediumPropSymWOPreDCG2R128TruePile` | 4 | `us-central1-a` | 2026-12-29 08:24:42 | 2026-12-29 11:06:12 | 2:41:30 | completed, released |
+| `MHAMediumPropSymPreDCG2R128TruePile` | 6 | `us-central1-a` | 2026-12-29 10:44:18 | 2026-12-29 11:43:55 | 0:59:37 | completed, released |
 | `Llama2XLPropTruePileMHA` | 1 | `us-east5-a` | 2026-09-28 09:44:22 | by 2026-09-29 00:16:16 | ≤14h31m54s | paused for distinct-data extension; TPU/queue verified absent, no preemption |
 
 | `BamPythia2p8BSotaIndependentR768PallasShortTrainMemoryMLPRatio2to1AllR640SeparateVOKeys` | 1 | `us-east5-a` | 2026-10-25 14:23:32 | 2026-10-26 09:26:09 | 19h02m37s | common-horizon pause21554; P0; CP committed, all workers stopped, guard release plus independent node/queue absence checks, TB synced |

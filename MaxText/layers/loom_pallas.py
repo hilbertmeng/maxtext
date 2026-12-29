@@ -1332,6 +1332,7 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
   fuse_dc_dd = bool(share_xr_dc and lc.loom_dc_use_dd)
 
   fused = not mha.is_initializing()
+  shifted = valid_shift_mask is not None
   read_passes = getattr(mha, "read_passes", 1)
   read_kernel_passes = 1 if getattr(lc, "loom_loop_share_rank_up_kernels", False) else read_passes
   dc_args = None
@@ -1346,8 +1347,11 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
         ("W_q",), ("W_k",), ("W_r1",),
         ("read_q", "W_rg"), ("read_k", "W_rg"), ("read_v", "W_rg"), ("read_o", "W_rg"),
         ("read_q", "W_rg_bar"), ("read_k", "W_rg_bar"), ("read_v", "W_rg_bar"), ("read_o", "W_rg_bar"),
-        ("m_shift", "W_sg"),
-    ) + ((("W_w1",), ("m_write", "W_wg")) if mha.write_M else ()) + ((("dc_proj", "dd"),) if fuse_dc_dd else ())
+    ) + ((("m_shift", "W_sg"),) if shifted else ())
+    if mha.write_M:
+      proj_paths += (("W_w1",), ("m_write", "W_wg"))
+    if fuse_dc_dd:
+      proj_paths += (("dc_proj", "dd"),)
     if lc.loom_mha_head_gate:
       proj_paths += (("W_head_gate",),)
     pass_paths = set()
@@ -1393,7 +1397,8 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
     q_key = jnp.zeros((b, t, n, d_k), cfg.dtype)
     k_key = q_key
     vo_key = jnp.zeros((b, t, 2 * n, d_k), cfg.dtype)
-    shift_logits = raw[("m_shift", "W_sg")].astype(F32) + jnp.asarray(read_param(params, ("m_shift", "b_sg")), F32)
+    if shifted:
+      shift_logits = raw[("m_shift", "W_sg")].astype(F32) + jnp.asarray(read_param(params, ("m_shift", "b_sg")), F32)
   else:
     qr, kr = mha.W_q(x), mha.W_k(x)
     xr = nn.gelu(apply_pass_projection(mha.W_r1, x, pass_idx))
@@ -1406,7 +1411,8 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
     stat = {"q": q_stat, "k": k_stat, "v": v_stat, "o": o_stat}
     vo_key = jnp.concatenate((v_key, o_key), axis=-2)
     packed_qkvo = None
-    shift_logits = mha.m_shift.logits(x, pass_idx)
+    if shifted:
+      shift_logits = mha.m_shift.logits(x, pass_idx)
     if use_dc:
       dc_args = mha.compute_dc_args(x, xr)
 
@@ -1441,11 +1447,13 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
       (q_bar_o * c_vo.astype(q_bar_o.dtype)).T,
       jnp.eye(d_k, dtype=q_bar_q.dtype),
   )
-  shift = jnp.where(
-      valid_shift_mask[..., None],
-      jax.nn.sigmoid(shift_logits).astype(M_in.dtype),
-      jnp.zeros((b, t, d_k), M_in.dtype),
-  )
+  shift = None
+  if shifted:
+    shift = jnp.where(
+        valid_shift_mask[..., None],
+        jax.nn.sigmoid(shift_logits).astype(M_in.dtype),
+        jnp.zeros((b, t, d_k), M_in.dtype),
+    )
 
   ones_n = jnp.ones((n,), F32)
   outs = read(

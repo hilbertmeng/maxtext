@@ -24451,6 +24451,13 @@ class LoomFormerMediumP5M8x3C5WriteVNormPlainLoop(LoomFormerMediumP5M8x3C5WriteV
                     'LoomFormerMediumP5M8x3C5WriteVNormMudd', 'LoomFormerMediumP5M8x3C5']
 
 
+class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopNoMShift(LoomFormerMediumP5M8x3C5WriteVNormPlainLoop):
+    """Read each token's matrix memory without mixing in its predecessor."""
+    model_name = 'LoomFormerMediumP5M8x3C5WriteVNormPlainLoopNoMShift'
+    loom_m_shift_enabled = False
+    compare_runs = ['LoomFormerMediumP5M8x3C5WriteVNormPlainLoop']
+
+
 class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopUntiedGates(LoomFormerMediumP5M8x3C5WriteVNormPlainLoop):
     """Untie the projection kernels of the Loom memory gates across middle passes."""
     # code_commit: 8b3cb41; UC1a v5p-16; completed 15,600 steps without preemption.

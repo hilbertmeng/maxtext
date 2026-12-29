@@ -27,6 +27,7 @@ import train
 LOOP_EXP = "LoomFormerMediumP5M8x3C5"
 WRITE_V_NORM_EXP = "LoomFormerMediumP5M8x3C5WriteVNorm"
 PLAIN_LOOP_EXP = "LoomFormerMediumP5M8x3C5WriteVNormPlainLoop"
+NO_MSHIFT_EXP = "LoomFormerMediumP5M8x3C5WriteVNormPlainLoopNoMShift"
 UNTIED_GATES_EXP = "LoomFormerMediumP5M8x3C5WriteVNormPlainLoopUntiedGates"
 SHARED_RANK_UP_EXP = "LoomFormerMediumP5M8x3C5WriteVNormPlainLoopSharedRankUp"
 GATE_KERNEL_NAMES = ("W_rg", "W_rg_bar", "W_sg", "W_wg")
@@ -81,14 +82,14 @@ class LoomLoopTest(unittest.TestCase):
                        (WRITE_V_NORM_EXP, 432_113_060), (A2_EXP, 432_113_060), (MUDD_EXP, 432_114_716),
                        (ROTATE_EXP, 432_113_060), (SWAP_EXP, 432_113_060), (PARCAE_EXP, 432_112_708),
                        (PLAIN_LOOP_EXP, 431_995_364), (UNTIED_GATES_EXP, 431_995_364), (SHARED_RANK_UP_EXP, 423_098_852),
-                       *DW_BUDGETS):
+                       (NO_MSHIFT_EXP, 431_302_564), *DW_BUDGETS):
       with self.subTest(exp=exp):
         cfg = _init_cfg(self.tmp, [
             f"exp_name={exp}", "per_device_batch_size=1", "max_target_length=128", "loom_pallas=False",
         ])
         self.assertEqual(cfg.loom_ffn_write_v_norm,
                          exp in (WRITE_V_NORM_EXP, A2_EXP, MUDD_EXP, ROTATE_EXP, SWAP_EXP, PARCAE_EXP,
-                                 PLAIN_LOOP_EXP, UNTIED_GATES_EXP, SHARED_RANK_UP_EXP,
+                                 PLAIN_LOOP_EXP, UNTIED_GATES_EXP, SHARED_RANK_UP_EXP, NO_MSHIFT_EXP,
                                  *(name for name, _ in DW_BUDGETS)))
         if cfg.loom_ffn_write_v_norm:
           self.assertIsNone(cfg.loom_embed_write_divisor)
@@ -100,6 +101,8 @@ class LoomLoopTest(unittest.TestCase):
         params = max_utils.unbox_logicallypartioned(shapes["params"])
         self.assertEqual(sum(leaf.size for leaf in jax.tree.leaves(params)), total)
         dec = params["decoder"]
+        if exp in (PLAIN_LOOP_EXP, NO_MSHIFT_EXP):
+          self.assertEqual(any("m_shift" in path for path in flatten_dict(dec)), exp == PLAIN_LOOP_EXP)
         self.assertEqual("parcae_loop" in dec, exp == PARCAE_EXP)
         if exp == PARCAE_EXP:
           self.assertFalse(any(name.startswith("loop_boundary_") for name in dec))
@@ -355,6 +358,9 @@ class LoomLoopTest(unittest.TestCase):
   def test_fused_adapter_forward_and_gradients(self):
     self.check_fused_adapter(SMALL_LOOP, "none", 1.0)
 
+  def test_no_mshift_fused_forward_and_gradients(self):
+    self.check_fused_adapter([f"exp_name={NO_MSHIFT_EXP}", *SMALL_LOOP[1:]], "full", None)
+
   def test_write_value_normalization_fused_forward_and_gradients(self):
     self.check_fused_adapter([f"exp_name={WRITE_V_NORM_EXP}", *SMALL_LOOP[1:]], "full", None)
 
@@ -522,6 +528,10 @@ class LoomLoopTest(unittest.TestCase):
     args = model_args(make_batch())
     read, write = lp.read, lp.write
 
+    def read_interpreted(*args, **kwargs):
+      self.assertEqual(kwargs["shift"] is not None, cfg.loom_m_shift_enabled)
+      return read(*args, **kwargs, interpret=True)
+
     def write_interpreted(*args, **kwargs):
       self.assertEqual(kwargs["content_divisors"], (None, ffn_divisor))
       return write(*args, **kwargs, interpret=True)
@@ -556,7 +566,7 @@ class LoomLoopTest(unittest.TestCase):
         params = perturb_middle_parameters(params)
       (expected, ref_xent), ref_grads = jax.jit(jax.value_and_grad(lambda p: loss(model, p), has_aux=True))(params)
       with mock.patch.object(lf, "is_tpu_target", return_value=True), \
-           mock.patch.object(lp, "read", side_effect=lambda *a, **kw: read(*a, **kw, interpret=True)), \
+           mock.patch.object(lp, "read", side_effect=read_interpreted), \
            mock.patch.object(lp, "write", side_effect=write_interpreted):
         fused_params = fused.init({"params": key}, *args, enable_dropout=False)["params"]
         if cfg.loom_loop_untie_gate_kernels:

@@ -71,6 +71,7 @@ class LoomConfig:
   loom_static_read_gate_init: float = 0.99
   loom_write_gate_init: float = 0.1
   loom_m_shift_init: float = 0.5
+  loom_m_shift_enabled: bool = True
   loom_read_key_scale: float = 0.1
   loom_read_key_eps: float = 1e-4
   loom_write_eps: Optional[float] = None
@@ -138,6 +139,10 @@ class LoomConfig:
       raise ValueError(f"rope_overwrite must be bool, got {self.rope_overwrite!r}")
     if not isinstance(self.loom_mha_head_gate, bool):
       raise ValueError(f"loom_mha_head_gate must be bool, got {self.loom_mha_head_gate!r}")
+    if not isinstance(self.loom_m_shift_enabled, bool):
+      raise ValueError(f"loom_m_shift_enabled must be bool, got {self.loom_m_shift_enabled!r}")
+    if not self.loom_m_shift_enabled and self.loom_backbone != "llama":
+      raise ValueError("Disabling Loom MShift requires the Llama backbone")
     if self.rope_overwrite and self.loom_rope_dim > head_dim:
       raise ValueError("rope_overwrite requires loom_rope_dim <= head_dim")
     if not 0.0 < self.loom_static_read_gate_init < 1.1:
@@ -705,7 +710,10 @@ class LoomMHA(nn.Module):
 
     self.read_passes = self.num_passes if lc.loom_loop_untie_read else 1
     self.rank_down_passes = self.num_passes if lc.loom_loop_untie_rank_down_kernels else 1
-    self.m_shift = MShift(config=cfg, loom_cfg=lc, num_passes=self.read_passes, name="m_shift")
+    self.m_shift = (
+        MShift(config=cfg, loom_cfg=lc, num_passes=self.read_passes, name="m_shift")
+        if lc.loom_m_shift_enabled else None
+    )
     self.W_r1 = pass_linear_projection(cfg, self.rank_down_passes, d_r, loom_init, ("embed", None), "W_r1")
 
     parent = self
@@ -809,7 +817,7 @@ class LoomMHA(nn.Module):
 
     x = nn.with_logical_constraint(x, ("activation_batch", "activation_length", "activation_embed"))
     if lc.loom_pallas and is_tpu_target(cfg, self.mesh):
-      valid = m_shift_valid_mask(x.shape, segment_ids, positions)
+      valid = m_shift_valid_mask(x.shape, segment_ids, positions) if self.m_shift is not None else None
       return loom_pallas.mha_forward(
           self, x, positions, segment_ids, M_in, window,
           use_qk_norm=fuse_qknorm, logit_scale_dim=d, valid_shift_mask=valid, pass_idx=pass_idx,
@@ -817,7 +825,8 @@ class LoomMHA(nn.Module):
 
     # 1. Vertical reads from shifted & normalized matrix memory M (Paper Eqs. 5, 7)
     eps = float(cfg.normalization_layer_epsilon)
-    M_tilde = m_norm(self.m_shift(M_in, x, segment_ids, positions, pass_idx), eps)
+    matrix = self.m_shift(M_in, x, segment_ids, positions, pass_idx) if self.m_shift is not None else M_in
+    M_tilde = m_norm(matrix, eps)
     xr = nn.gelu(apply_pass_projection(self.W_r1, x, pass_idx))                # btD,Dm->btm
     c_qk = select_pass(self.c_qk, self.read_passes, pass_idx)[0]
     c_vo = select_pass(self.c_vo, self.read_passes, pass_idx)[0]

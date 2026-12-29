@@ -279,3 +279,22 @@ loaded the compiled function and agreed on finite early losses. Startup
 throughput was approximately 0.401, 0.398 and 0.398 step/s for DWSep,
 DW1shared and DW2shared, respectively. The first group comparison is at
 2,000 steps.
+
+### Plain Loop with MShift removed
+
+`LoomFormerMediumP5M8x3C5WriteVNormPlainLoopNoMShift` reads the current
+token's normalized matrix directly in every stage. It removes the MShift
+projection and biases from the Llama Loom parameter tree. The TPU path uses
+the unshifted Pallas kernel with matrix normalization. Keep the Plain Loop
+FFN widths, the `a9a909f1` control, and the 15,600-step TruePile4096 budget
+at 524,288 tokens per step. The removal saves 692,800 parameters, leaving
+431,302,564 total and 310,265,764 excluding the token embeddings and LM head.
+The first comparison uses matched 2,000 steps and a trailing 1,000-step window.
+
+We expect a positive loss gap if the direct transfer from the previous
+token matters in the presence of causal attention. Inspect first-step loss,
+gradients and throughput before interpreting any large gap. The reviewed main
+commit `34844f5d` has no additional train, checkpoint, optimizer, summary writer
+or compiler fixes to port. The runtime keeps TensorBoard rotation at 500 steps.
+Use the `loom-plain-no-mshift-1229` spot v5p-16 in us-east5-a with us-central1-a
+as backup, matching the latest comparable leases.

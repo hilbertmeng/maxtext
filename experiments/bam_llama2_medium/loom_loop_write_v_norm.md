@@ -299,3 +299,8 @@ commit `34844f5d` has no additional train, checkpoint, optimizer, summary writer
 or compiler fixes to port. The runtime keeps TensorBoard rotation at 500 steps.
 Use the `loom-plain-no-mshift-1229` spot v5p-16 in us-east5-a with us-central1-a
 as backup, matching the latest comparable leases.
+
+The run started in us-east5-a on `444464b`. Both workers loaded the exact
+AOT and agreed on the first eight finite losses. Early throughput was
+0.408 step/s after the startup warmup. The run is enrolled in the active
+Plain Loop report group.

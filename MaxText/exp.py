@@ -24453,6 +24453,7 @@ class LoomFormerMediumP5M8x3C5WriteVNormPlainLoop(LoomFormerMediumP5M8x3C5WriteV
 
 class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopNoMShift(LoomFormerMediumP5M8x3C5WriteVNormPlainLoop):
     """Read each token's matrix memory without mixing in its predecessor."""
+    # code_commit: 444464b; UE5a v5p-16, 0.408 step/s at startup.
     model_name = 'LoomFormerMediumP5M8x3C5WriteVNormPlainLoopNoMShift'
     loom_m_shift_enabled = False
     compare_runs = ['LoomFormerMediumP5M8x3C5WriteVNormPlainLoop']

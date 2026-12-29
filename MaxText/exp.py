@@ -24476,6 +24476,7 @@ class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopSharedRankUp(LoomFormerMediumP5
 
 class LoomDWSep(LoomFormerMediumP5M8x3C5WriteVNormPlainLoop):
     """Untie all middle memory addressing and gate kernels across passes."""
+    # code_commit: d8a59b1
     model_name = 'LoomDWSep'
     loom_loop_untie_gate_kernels = True
     loom_loop_untie_rank_down_kernels = True
@@ -24484,6 +24485,7 @@ class LoomDWSep(LoomFormerMediumP5M8x3C5WriteVNormPlainLoop):
 
 class LoomDW1shared(LoomDWSep):
     """Share the three rank-down kernels while keeping per-pass rank-up kernels."""
+    # code_commit: d8a59b1
     model_name = 'LoomDW1shared'
     loom_loop_untie_rank_down_kernels = False
     compare_runs = ['LoomFormerMediumP5M8x3C5WriteVNormPlainLoop', 'LoomDWSep']
@@ -24491,6 +24493,7 @@ class LoomDW1shared(LoomDWSep):
 
 class LoomDW2shared(LoomDWSep):
     """Share the six rank-up kernels while retaining their per-pass biases."""
+    # code_commit: d8a59b1
     model_name = 'LoomDW2shared'
     loom_loop_share_rank_up_kernels = True
     compare_runs = ['LoomFormerMediumP5M8x3C5WriteVNormPlainLoop', 'LoomDWSep']

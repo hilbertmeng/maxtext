@@ -273,3 +273,9 @@ Use us-east5-a primary and us-central1-a backup. The latest comparable Loom
 leases acquired east5-a first and ran continuously through manual closeout.
 Training TPU IDs use `loom-dwsep-1229`, `loom-dw1shared-1229` and
 `loom-dw2shared-1229`.
+
+All three started in us-east5-a on `d8a59b1`. Both workers on each TPU
+loaded the compiled function and agreed on finite early losses. Startup
+throughput was approximately 0.401, 0.398 and 0.398 step/s for DWSep,
+DW1shared and DW2shared, respectively. The first group comparison is at
+2,000 steps.

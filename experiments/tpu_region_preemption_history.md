@@ -1167,6 +1167,17 @@ active leases are censored, and manual migration releases are not preemptions.
 | `MHAMediumPropSymPreDCG2R128TruePile` | v5p-16 (`xd-v5p-16-mhacp-1229-maxtext`) | `us-central1-a` | 2026-12-29 10:44:14 | 2026-12-29 11:43:55 | run_stop | UE5a primary, UC1a backup, EW4b temporary from Dec 29 08:08 UTC |
 | `MHAMediumPropSymWOPreDCG2R128TruePile` | v5p-16 (`xd-v5p-16-mhacb-1229-maxtext`) | `us-east5-a` | 2026-12-29 00:27:57 | 2026-12-29 08:24:39 | resource_switch | UE5a primary, UC1a backup, EW4b temporary from Dec 29 08:08 UTC |
 | `MHAMediumPropSymWOPreDCG2R128TruePile` | v5p-16 (`xd-v5p-16-mhacb-1229-maxtext`) | `us-central1-a` | 2026-12-29 08:24:39 | 2026-12-29 11:06:12 | run_stop | UE5a primary, UC1a backup, EW4b temporary from Dec 29 08:08 UTC |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm` | v5p-16 (`xd-v5p-16-swnorm-1229-maxtext`) | `us-east5-a` | 2026-12-29 04:27:50 | 2026-12-29 04:50:40 | resource_switch | UE5a primary, UC1a backup, EW4b temporary from Dec 29 08:08 UTC |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm` | v5p-16 (`xd-v5p-16-swnorm-1229-maxtext`) | `us-central1-a` | 2026-12-29 04:50:40 | 2026-12-29 08:35:42 | resource_switch | UE5a primary, UC1a backup, EW4b temporary from Dec 29 08:08 UTC |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm` | v5p-16 (`xd-v5p-16-swnorm-1229-maxtext`) | `us-east5-a` | 2026-12-29 08:35:42 | 2026-12-29 08:51:16 | resource_switch | UE5a primary, UC1a backup, EW4b temporary from Dec 29 08:08 UTC |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm` | v5p-16 (`xd-v5p-16-swnorm-1229-maxtext`) | `us-central1-a` | 2026-12-29 08:51:16 | 2026-12-29 11:55:12 | run_stop | UE5a primary, UC1a backup, EW4b temporary from Dec 29 08:08 UTC |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedNorm` | v5p-16 (`xd-v5p-16-swemb-1229-maxtext`) | `us-east5-a` | 2026-12-29 04:32:53 | 2026-12-29 05:28:16 | resource_switch | UE5a primary, UC1a backup, EW4b temporary from Dec 29 08:08 UTC |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedNorm` | v5p-16 (`xd-v5p-16-swemb-1229-maxtext`) | `us-central1-a` | 2026-12-29 05:28:16 | 2026-12-29 08:36:17 | resource_switch | UE5a primary, UC1a backup, EW4b temporary from Dec 29 08:08 UTC |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedNorm` | v5p-16 (`xd-v5p-16-swemb-1229-maxtext`) | `us-east5-a` | 2026-12-29 08:36:17 | 2026-12-29 09:09:16 | resource_switch | UE5a primary, UC1a backup, EW4b temporary from Dec 29 08:08 UTC |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedNorm` | v5p-16 (`xd-v5p-16-swemb-1229-maxtext`) | `europe-west4-b` | 2026-12-29 09:09:16 | 2026-12-29 09:26:11 | resource_switch | UE5a primary, UC1a backup, EW4b temporary from Dec 29 08:08 UTC |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedNorm` | v5p-16 (`xd-v5p-16-swemb-1229-maxtext`) | `us-central1-a` | 2026-12-29 09:26:11 | 2026-12-29 09:35:49 | resource_switch | UE5a primary, UC1a backup, EW4b temporary from Dec 29 08:08 UTC |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedNorm` | v5p-16 (`xd-v5p-16-swemb-1229-maxtext`) | `europe-west4-b` | 2026-12-29 09:35:49 | 2026-12-29 11:10:36 | resource_switch | UE5a primary, UC1a backup, EW4b temporary from Dec 29 08:08 UTC |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedNorm` | v5p-16 (`xd-v5p-16-swemb-1229-maxtext`) | `us-east5-a` | 2026-12-29 11:10:36 | 2026-12-29 14:23:15 | run_stop | UE5a primary, UC1a backup, EW4b temporary from Dec 29 08:08 UTC |
 
 ## READY leases
 
@@ -2735,10 +2746,17 @@ active leases are censored, and manual migration releases are not preemptions.
 | `MHAMediumPropSymPreDCG2R128TruePile` | 3 | `us-east5-a` | 2026-12-29 02:30:43 | 2026-12-29 04:32:37 | 2:01:54 | preempted |
 | `MHAMediumPropSplashFP32CETruePile` | 4 | `us-central1-a` | 2026-12-29 05:29:42 | 2026-12-29 06:58:24 | 1:28:42 | completed, released |
 | `MHAMediumPropSymPreDCG2R128TruePile` | 4 | `us-central1-a` | 2026-12-29 06:13:16 | 2026-12-29 07:14:34 | 1:01:18 | preempted |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm` | 1 | `us-central1-a` | 2026-12-29 04:50:45 | 2026-12-29 07:14:40 | 2:23:55 | preempted |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedNorm` | 1 | `us-central1-a` | 2026-12-29 05:28:20 | 2026-12-29 07:14:40 | 1:46:20 | preempted |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedNorm` | 2 | `europe-west4-b` | 2026-12-29 09:47:30 | 2026-12-29 10:13:00 | 0:25:30 | preempted |
 | `MHAMediumPropSymPreDCG2R128TruePile` | 5 | `us-central1-a` | 2026-12-29 09:45:15 | 2026-12-29 10:13:38 | 0:28:23 | preempted |
 | `MHAMediumPropSymWOR128TruePile` | 4 | `us-central1-a` | 2026-12-29 08:24:10 | 2026-12-29 10:15:57 | 1:51:47 | completed, released |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedNorm` | 3 | `europe-west4-b` | 2026-12-29 10:25:43 | 2026-12-29 10:30:03 | 0:04:20 | preempted |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedNorm` | 4 | `europe-west4-b` | 2026-12-29 10:49:52 | 2026-12-29 10:59:55 | 0:10:03 | preempted |
 | `MHAMediumPropSymWOPreDCG2R128TruePile` | 4 | `us-central1-a` | 2026-12-29 08:24:42 | 2026-12-29 11:06:12 | 2:41:30 | completed, released |
 | `MHAMediumPropSymPreDCG2R128TruePile` | 6 | `us-central1-a` | 2026-12-29 10:44:18 | 2026-12-29 11:43:55 | 0:59:37 | completed, released |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm` | 2 | `us-central1-a` | 2026-12-29 08:51:21 | 2026-12-29 11:55:12 | 3:03:51 | completed, released |
+| `LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedNorm` | 5 | `us-east5-a` | 2026-12-29 11:10:40 | 2026-12-29 14:23:15 | 3:12:35 | completed, released |
 | `Llama2XLPropTruePileMHA` | 1 | `us-east5-a` | 2026-09-28 09:44:22 | by 2026-09-29 00:16:16 | ≤14h31m54s | paused for distinct-data extension; TPU/queue verified absent, no preemption |
 
 | `BamPythia2p8BSotaIndependentR768PallasShortTrainMemoryMLPRatio2to1AllR640SeparateVOKeys` | 1 | `us-east5-a` | 2026-10-25 14:23:32 | 2026-10-26 09:26:09 | 19h02m37s | common-horizon pause21554; P0; CP committed, all workers stopped, guard release plus independent node/queue absence checks, TB synced |

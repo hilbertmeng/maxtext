@@ -24449,6 +24449,7 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm(LoomFormerMe
     # ledger only: codex/loom-serial-width, /home/xd/.codex/worktrees/loom-serial-width/maxtext.
     # code_commit: 27092a1
     # UC1a xd-v5p-16-swnorm-1229-maxtext, steps 20-99 mean .71664 step/s.
+    # Completed 13,500/P1. Final five +.001060 / .99404x vs serial linear, -.003502 vs embedding RMS alone.
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm'
     loom_embed_write_divisor = None
     loom_ffn_m_write_content_norm = True
@@ -24460,6 +24461,7 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedNorm(LoomFormerMediumRoP
     # ledger only: codex/loom-serial-width, /home/xd/.codex/worktrees/loom-serial-width/maxtext.
     # code_commit: 1f6aca5
     # UC1a xd-v5p-16-swemb-1229-maxtext, steps 20-99 mean .71859 step/s.
+    # Completed 13,500/P4. Final five +.004562 / .97426x vs serial linear, worst of the four.
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedNorm'
     loom_embed_write_divisor = None
     loom_ffn_m_write_content_norm = False

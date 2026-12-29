@@ -13,3 +13,5 @@ All use Medium TruePile4096 with overwrite, FFN_x width 3238, a serial linear FF
 Estimate the embedding effect conditional on each FFN_m treatment, and their difference at matched steps. Before training I predicted loss gaps +.002 and +.003 for embedding only and both, respectively. Reports in /data0/xd/bam_diagnostics/mha-compose-1229/norm.
 
 Group sw-post-1229 compares LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWrite (a37a88a, UE5a xd-v5p-16-swpost-1229-maxtext) with dual RMSNorm, and compares the incremental gain with the original LoomFormerMediumRoPEOverwriteSerialFFNMLinearPostAttnWrite over its linear parent. Only the attention write key and gate see ln_2(x + dx). Predicted -.004 over dual RMSNorm.
+
+Group sw-full-1229, same branch commit 96bfcb8, both starting in UE5a. LoomFormerMediumSerialFFNMLinearEmbedAndFFNMNorm (xd-v5p-16-swfn-1229-maxtext) and LoomFormerMediumSerialFFNMLinearEmbedAndFFNMNormPostAttnWrite (xd-v5p-16-swfp-1229-maxtext) use 75+18 rather than 57+18 Q/K. Compare with both matched overwrite variants. Predicted -.006 for full NoPE and an additional -.003 for PostAttnWrite.

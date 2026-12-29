@@ -24474,6 +24474,26 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWrite
     compare_runs = ['LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm', 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearPostAttnWrite']
 
 
+class LoomFormerMediumSerialFFNMLinearEmbedAndFFNMNorm(LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm):
+    """Full 75 NoPE + 18 RoPE with per-head embedding and linear FFN_m value normalization."""
+    # ledger only: codex/loom-serial-width, /home/xd/.codex/worktrees/loom-serial-width/maxtext.
+    # code_commit: 96bfcb8
+    # UE5a xd-v5p-16-swfn-1229-maxtext, steps 20-99 mean .707775 step/s.
+    model_name = 'LoomFormerMediumSerialFFNMLinearEmbedAndFFNMNorm'
+    rope_overwrite = False
+    compare_runs = ['LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm', 'LoomFormerMediumSerialLinearWriteVNorm']
+
+
+class LoomFormerMediumSerialFFNMLinearEmbedAndFFNMNormPostAttnWrite(LoomFormerMediumSerialFFNMLinearEmbedAndFFNMNorm):
+    """Full NoPE dual RMSNorm with post-attention write controls."""
+    # ledger only: codex/loom-serial-width, /home/xd/.codex/worktrees/loom-serial-width/maxtext.
+    # code_commit: 96bfcb8
+    # UE5a xd-v5p-16-swfp-1229-maxtext, steps 20-99 mean .708200 step/s.
+    model_name = 'LoomFormerMediumSerialFFNMLinearEmbedAndFFNMNormPostAttnWrite'
+    loom_post_attn_write = True
+    compare_runs = ['LoomFormerMediumSerialFFNMLinearEmbedAndFFNMNorm', 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWrite']
+
+
 class LoomFormerMediumRoPEOverwriteSerialFFNMLinearGELUWriteNorm(LoomFormerMediumRoPEOverwriteSerialFFNMLinearGELU):
     # ledger only: codex/loom-serial-width, /home/xd/.codex/worktrees/loom-serial-width/maxtext.
     # code_commit: ec213d6; UC1a xd-v5p-16-swgn-1222-maxtext, steps 20-99 mean 0.71055 step/s.

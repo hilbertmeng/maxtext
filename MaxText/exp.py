@@ -10535,13 +10535,50 @@ class MHAMediumPropSplashFP32CETruePile(MHAMediumPropHeadGateTruePile):
     Historical C256 MHA ignored cast_logits_to_fp32, so its CE used BF16.
     Match the gated run's tuned Splash and effective FP32 CE instead; restore
     MLP width 3200 when the gate is disabled. Total 432121200, exactly the old
-    MHA budget. Prepared control; no formal training submitted yet.
+    MHA budget. FP32 CE control for symmetric head composition.
     """
+    # code_commit: a76d237
+    # xd-v5p-16-mhach-1229-maxtext, us-east5-a, startup .8027 step/s (20-99).
     model_name = 'MHAMediumPropSplashFP32CETruePile'
     mha_head_gate = False
     base_mlp_dim = 3200
     cast_logits_to_fp32 = True
     compare_runs = ['BamMHAMediumPropC256TruePile']
+
+
+# Symmetric score/context mixing, ledger only. Runtime in codex/mha-compose.
+class _MHASymComposeR128(MHAMediumPropSplashFP32CETruePile):
+    loom_d_r = 128
+    loom_dc_num_groups = 2
+    loom_pre_dc_diag_gate = True
+    wd_mults = MHAMediumPropSplashFP32CETruePile.wd_mults + [('.*b_rg.*', 0.0)]
+    compare_runs = ['MHAMediumPropSplashFP32CETruePile']
+
+
+class MHAMediumPropSymWOR128TruePile(_MHASymComposeR128):
+    # code_commit: a76d237
+    # xd-v5p-16-mhacw-1229-maxtext, us-east5-a, startup .7414 step/s (20-99).
+    model_name = 'MHAMediumPropSymWOR128TruePile'
+    loom_ctx_head_mix = 'wo_only'
+    base_mlp_dim = 3137
+
+
+class MHAMediumPropSymPreDCG2R128TruePile(_MHASymComposeR128):
+    # code_commit: a76d237
+    # xd-v5p-16-mhacp-1229-maxtext, us-east5-a, startup .6682 step/s (20-99).
+    model_name = 'MHAMediumPropSymPreDCG2R128TruePile'
+    loom_attention = 'pre_dc_flash'
+    base_mlp_dim = 3142
+
+
+class MHAMediumPropSymWOPreDCG2R128TruePile(_MHASymComposeR128):
+    # code_commit: a76d237
+    # xd-v5p-16-mhacb-1229-maxtext, us-east5-a, startup .6392 step/s (20-99).
+    model_name = 'MHAMediumPropSymWOPreDCG2R128TruePile'
+    loom_ctx_head_mix = 'wo_only'
+    loom_attention = 'pre_dc_flash'
+    base_mlp_dim = 3122
+    compare_runs = ['MHAMediumPropSplashFP32CETruePile', 'MHAMediumPropSymWOR128TruePile', 'MHAMediumPropSymPreDCG2R128TruePile']
 
 
 class MuddLlama2MediumPropTruePile(Mudd, BamMHAMediumPropC256TruePile):

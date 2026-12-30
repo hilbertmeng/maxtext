@@ -11,3 +11,7 @@ Branch codex/loom-serial-width in /home/xd/.codex/worktrees/loom-serial-width/ma
 All runs normalize each head's embedding and FFN write values, with ordinary pre-attention write controls. Final FFN_x stays 6277. Serial variants reinvest 1827 minus 1920/3 = 1187 per writing layer and add 27 x 1920 norm parameters. Total 1,432,396,996 parallel and 1,432,448,836 serial. Tuned Splash and Pallas reads/writes with full remat. Unit checks cover full-size parameter counts plus interpreted Pallas and native forward/gradients on reduced shapes.
 
 Matched comparisons measure the joint effect of serial linear writing and FFN_x expansion under overwrite, then full NoPE vs overwrite under serial linear writing. Compare gain ratios against Llama2XLPropTruePileMHA. BamXLPropV5SwiGLUWriteVNorm is an approximate full-NoPE parallel reference only, with a different implementation. No direct causal claim for the full interaction. Prior estimated gains .006 then .001, startup .52/.53/.52 steps/s.
+
+At step 17162 serial overwrite moved from the slow UC1a lease to xd-v5p-32-xlwnsr-1230-maxtext with the same AOT. First resumed step 17163. The original machine was released after progress confirmation. Transfer logs on tpu-ag in logs/xlwnsr-1230.
+
+Additional paired group xl-post-write-1230 uses LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWrite on xd-v5p-32-xlwnp-1230-maxtext, same branch, runtime 403aedf. Only the attention write key and gate take ln_2(x + dx). Direct comparator is serial linear overwrite. Prior loss gap -.003 and .56 step/s.

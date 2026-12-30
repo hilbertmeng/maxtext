@@ -304,3 +304,32 @@ The run started in us-east5-a on `444464b`. Both workers loaded the exact
 AOT and agreed on the first eight finite losses. Early throughput was
 0.408 step/s after the startup warmup. The run is enrolled in the active
 Plain Loop report group.
+
+### Terminal comparison of the four Plain Loop ablations
+
+All four runs completed 15,600 steps on v5p-16 with 524,288 tokens per
+step. The final Orbax commit markers, step-local data cursors and
+TensorBoard completion markers were verified. All final cursors show
+file group 15, step 600 and global batch 128. The controllers confirmed
+release of the TPU and queue for all four runs.
+
+The table uses 100 common TensorBoard samples from the trailing
+1,000-step window ending at step 15,590, the last logged scalar step
+shared with the Plain Loop control. All sampled raw gradient norms
+through that step were finite.
+
+| Run | Mean loss | Loss gap vs Plain Loop | Median raw grad norm | Spot preemptions |
+| --- | ---: | ---: | ---: | ---: |
+| Plain Loop | 2.184357 | 0.000000 | 0.209306 | — |
+| LoomDWSep | 2.185266 | +0.000908 | 0.208154 | 4 |
+| LoomDW1shared | 2.184484 | +0.000127 | 0.215686 | 5 |
+| LoomDW2shared | 2.192600 | +0.008243 | 0.219407 | 5 |
+| NoMShift | 2.190060 | +0.005703 | 0.204365 | 6 |
+
+Sharing the rank-down projections alone matched the Plain Loop loss
+within 0.00013 in this run. Sharing rank-up projections alone had the
+largest measured loss increase. Removing MShift saved 692,288
+non-embedding parameters and raised terminal loss by 0.26%; the loss
+gap was about 0.0056–0.0058 from 6,000 steps through the endpoint.
+The four-arm summary and figure are stored in
+`training_reports/loom_plain_dw_sharing_20261229/group_final_15600.{json,png}`.

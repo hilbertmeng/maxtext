@@ -24541,6 +24541,38 @@ class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMudd(LoomFormerMediumP5M
                     'LoomFormerMediumP5M8x3C5WriteVNormPlainLoop']
 
 
+class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddPortRot(
+    LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMudd
+):
+    """Three thousand updates with odd read and even write port rotations."""
+    model_name = 'LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddPortRot'
+    loom_m_port_rot = True
+    steps = 3000
+    compare_runs = ['LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMudd']
+
+
+class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddOsmpDecay(
+    LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMudd
+):
+    """Three thousand updates with slow/fast slot retention and write scaling."""
+    model_name = 'LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddOsmpDecay'
+    loom_m_osmp_decay = True
+    steps = 3000
+    wd_mults = LoomArchitecture.wd_mults + [(r'.*/osmp_update/b_decay$', 0.0)]
+    compare_runs = ['LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMudd']
+
+
+class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddFloquetIR(
+    LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMudd
+):
+    """Three thousand updates with pass-specific slow-memory bottleneck feedback."""
+    model_name = 'LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddFloquetIR'
+    loom_m_floquet_ir = True
+    steps = 3000
+    wd_mults = LoomArchitecture.wd_mults + [(r'.*/(?:read_floquet|write_floquet|ffn_floquet)/film$', 0.0)]
+    compare_runs = ['LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMudd']
+
+
 class LoomFormerMediumDME16G6(LoomFormerMedium):
     """Segment ROM:6 x [50432,16,75], independent q/k/v/o ports, shared xr.
 

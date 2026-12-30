@@ -1459,7 +1459,7 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
                 use_qk_norm: bool, logit_scale_dim: int, valid_shift_mask, pass_idx: int = 0, E=None):
   """Fused TPU Pallas execution path for `LoomMHA` and `LoomPythiaMHA`."""
   from flax import linen as nn
-  from layers.loomformer import mix_attention_outputs, select_pass
+  from layers.loomformer import brickwall_rotate, mix_attention_outputs, select_pass
   cfg, lc = mha.config, mha.loom_cfg
   b, t = x.shape[:2]
   n, d, d_k, r_dim = cfg.num_query_heads, cfg.head_dim, lc.loom_d_k, lc.loom_rope_dim
@@ -1503,7 +1503,8 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
       proj_paths += (("W_head_gate",),)
     raw = _fused_x_projections(x, params, proj_paths, cfg.dtype, cfg.matmul_precision)
     qr, kr = raw[("W_q",)], raw[("W_k",)]
-    xr = nn.gelu(raw[("W_r1",)])
+    read_projection = raw[("W_r1",)]
+    xr = mha.read_floquet(read_projection, M_in, pass_idx) if lc.loom_m_floquet_ir else nn.gelu(read_projection)
 
     dyn = {
         a: raw[(f"read_{a}", "W_rg")] + jnp.asarray(read_param(params, (f"read_{a}", "b_rg")), cfg.dtype)
@@ -1569,7 +1570,8 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
     shift_logits = raw[("m_shift", "W_sg")].astype(F32) + jnp.asarray(read_param(params, ("m_shift", "b_sg")), F32)
   else:
     qr, kr = mha.W_q(x), mha.W_k(x)
-    xr = nn.gelu(mha.W_r1(x))
+    read_projection = mha.W_r1(x)
+    xr = mha.read_floquet(read_projection, M_in, pass_idx) if lc.loom_m_floquet_ir else nn.gelu(read_projection)
     # Initialize `read_o` before `read_v` so `loom_clone_vo_init` can clone `read_o/W_r2`
     o_key, o_dyn, o_stat = mha.read_o.raw_ports(x, xr, pass_idx)
     v_key, v_dyn, v_stat = mha.read_v.raw_ports(x, xr, pass_idx)
@@ -1673,6 +1675,8 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
     k = jnp.concatenate((k[..., :nope_dim] + dk[..., :nope_dim],
                          k[..., nope_dim:]), axis=-1)
     v, o_m = v + dv, o_m + do
+  if lc.loom_m_port_rot:
+    v, o_m = mha.rotate_read_ports(v, o_m, xr, pass_idx)
   if use_dc and lc.loom_dc_qk_norm and not use_qk_norm:
     eps = float(cfg.normalization_layer_epsilon)
     q = (_norm(q, eps, -1) * jnp.asarray(mha.q_norm_scale, F32) / math.sqrt(logit_scale_dim)).astype(cfg.dtype)
@@ -1693,10 +1697,12 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
 
   if not mha.write_M:
     return dx, M_pass, None
+  write_projection = raw[("W_w1",)] if fused else mha.W_w1(x)
+  xw = mha.write_floquet(write_projection, M_in, pass_idx) if lc.loom_m_floquet_ir else nn.gelu(write_projection)
+  if lc.loom_m_port_rot:
+    o = brickwall_rotate(o, mha.write_port_angles(xw, pass_idx)[..., 0, :, :], odd=False)
   if fused:
-    xw = nn.gelu(raw[("W_w1",)])
     km_raw = mha.m_write.project(xw, pass_idx)
     wg_logits = raw[("m_write", "W_wg")] + mha.m_write.gate_bias(pass_idx)
     return dx, M_pass, (o, wg_logits, km_raw)
-  xw = nn.gelu(mha.W_w1(x))
   return dx, M_pass, mha.m_write.factors(o, x, xw, pass_idx)

@@ -98,6 +98,9 @@ class LoomConfig:
   loom_vector_mudd: bool = False
   loom_vector_mudd_per_pass: bool = False
   loom_vector_mudd_dilated: bool = False
+  loom_m_port_rot: bool = False
+  loom_m_osmp_decay: bool = False
+  loom_m_floquet_ir: bool = False
   loom_qk_scale_dim: str = "head_dim"  # 'head_dim' | 'qk_dim'
   loom_clone_vo_init: bool = True
   loom_init_std: float = 0.006
@@ -157,6 +160,14 @@ class LoomConfig:
             and num_decoder_layers - self.loom_loop_prelude - self.loom_loop_middle < 2)
     ):
       raise ValueError("Dilated Loom MUDD requires per-pass routing, a plain loop, and nonempty Prelude and Coda stages")
+    for flag in ("loom_m_port_rot", "loom_m_osmp_decay", "loom_m_floquet_ir"):
+      enabled = getattr(self, flag)
+      if type(enabled) is not bool:
+        raise ValueError(f"{flag} must be bool")
+      if enabled and not self.loom_vector_mudd_dilated:
+        raise ValueError(f"{flag} requires Dilated Loom MUDD")
+    if (self.loom_m_osmp_decay or self.loom_m_floquet_ir) and self.loom_d_k <= _M_SLOW_SLOTS:
+      raise ValueError("Slow/fast memory experiments need more than eight slots")
     if num_heads * head_dim != emb_dim:
       raise ValueError(f"LoomFormer requires emb_dim == num_query_heads * head_dim ({emb_dim} != {num_heads} * {head_dim})")
     for name in ("loom_d_k", "loom_d_r", "loom_rope_dim", "loom_ffn_m_dim", "loom_last_ffn_x_dim"):
@@ -352,6 +363,94 @@ def pass_param(module, name, initializer, axes, shape, num_passes):
 
 def select_pass(value, num_passes, pass_idx):
   return value[pass_idx] if num_passes > 1 else value
+
+
+_M_SLOW_SLOTS = 8
+
+
+def brickwall_rotate(values, angles, *, odd):
+  """Rotate adjacent pairs, passing through either unpaired endpoint."""
+  start = int(odd)
+  stop = values.shape[-1] - (values.shape[-1] - start) % 2
+  pairs = values[..., start:stop].astype(jnp.float32).reshape(
+      *values.shape[:-1], (stop - start) // 2, 2)
+  c, s = jnp.cos(angles), jnp.sin(angles)
+  left, right = pairs[..., 0], pairs[..., 1]
+  body = jnp.stack((c * left - s * right, s * left + c * right), axis=-1)
+  body = body.reshape(*values.shape[:-1], stop - start).astype(values.dtype)
+  return jnp.concatenate((values[..., :start], body, values[..., stop:]), axis=-1)
+
+
+class LoomPortAngles(nn.Module):
+  config: Any
+  num_passes: int
+  ports: int
+
+  @nn.compact
+  def __call__(self, x, pass_idx):
+    heads = self.config.num_query_heads
+    kernel = pass_param(self, "kernel", nn.initializers.zeros, (None, None),
+                        (x.shape[-1], self.ports * heads), self.num_passes)
+    angles = jnp.einsum("...r,rh->...h", x.astype(jnp.float32),
+                        select_pass(kernel, self.num_passes, pass_idx).astype(jnp.float32),
+                        precision=lax.Precision(self.config.matmul_precision))
+    return angles.reshape(*x.shape[:-1], self.ports, heads, 1)
+
+
+class LoomFloquetBottleneck(nn.Module):
+  config: Any
+  num_passes: int
+
+  @nn.compact
+  def __call__(self, projection, memory, pass_idx):
+    rank = projection.shape[-1]
+    feedback = pass_param(self, "W_ir", nn.initializers.zeros, (None, None),
+                          (memory.shape[-1], rank), self.num_passes)
+    film = pass_param(self, "film", nn.initializers.ones, (None,), (rank,), self.num_passes)
+    summary = jnp.mean(memory[..., :_M_SLOW_SLOTS, :].astype(jnp.float32), axis=-2)
+    summary = rms_norm_unit(summary, self.config.normalization_layer_epsilon).astype(projection.dtype)
+    kernel = select_pass(feedback, self.num_passes, pass_idx).astype(projection.dtype)
+    update = jnp.einsum("...d,dr->...r", summary, kernel,
+                        precision=lax.Precision(self.config.matmul_precision))
+    scale = select_pass(film, self.num_passes, pass_idx).astype(projection.dtype)
+    return nn.gelu((projection + update) * scale)
+
+
+class LoomOSMPUpdate(nn.Module):
+  config: Any
+  num_passes: int
+
+  @nn.compact
+  def __call__(self, memory, delta, xw, pass_idx):
+    slots = memory.shape[-2]
+
+    def bias_init(_key, shape, dtype):
+      values = jnp.concatenate((jnp.full((_M_SLOW_SLOTS,), 5.0, dtype),
+                                jnp.linspace(3.0, 1.0, slots - _M_SLOW_SLOTS, dtype=dtype)))
+      return jnp.broadcast_to(values, shape)
+
+    kernel = pass_param(self, "W_decay", nn.initializers.zeros, (None, "kv"),
+                        (xw.shape[-1], slots), self.num_passes)
+    bias = pass_param(self, "b_decay", bias_init, ("kv",), (slots,), self.num_passes)
+    logits = jnp.einsum("...r,rs->...s", xw.astype(jnp.float32),
+                        select_pass(kernel, self.num_passes, pass_idx).astype(jnp.float32),
+                        precision=lax.Precision(self.config.matmul_precision))
+    logits = logits + select_pass(bias, self.num_passes, pass_idx).astype(jnp.float32)
+    gamma = jax.nn.sigmoid(logits)[..., None]
+    write_scale = jnp.minimum(1.0, (1 + math.exp(1.5)) * (1.0 - gamma))
+    return (gamma * memory.astype(jnp.float32) + write_scale * delta.astype(jnp.float32)).astype(memory.dtype)
+
+
+def native_memory_delta(memory, groups, divisors, eps):
+  """Match the fused writer's normalized factors and single final cast."""
+  contents, addresses = [], []
+  for (content, logits, address), divisor in zip(groups, divisors):
+    content = content.astype(jnp.float32)
+    content = rms_norm_unit(content, eps) if divisor is None else content / divisor
+    contents.append((content * jax.nn.sigmoid(logits.astype(jnp.float32))[..., None]).astype(memory.dtype))
+    addresses.append(rms_norm_unit(address.astype(jnp.float32), eps).astype(memory.dtype))
+  return jnp.einsum("btns,btnd->btsd", jnp.concatenate(addresses, axis=-2),
+                    jnp.concatenate(contents, axis=-2), preferred_element_type=jnp.float32).astype(memory.dtype)
 
 
 class LoomPassRankUp(nn.Module):
@@ -880,6 +979,10 @@ class LoomMHA(nn.Module):
     self.read_passes = self.num_passes if lc.loom_loop_untie_read else 1
     self.m_shift = MShift(config=cfg, loom_cfg=lc, num_passes=self.read_passes, name="m_shift")
     self.W_r1 = dense_proj(d_r, loom_init, ("embed", None), cfg, name="W_r1")
+    if lc.loom_m_port_rot:
+      self.read_port_angles = LoomPortAngles(cfg, self.num_passes, 2, name="read_port_angles")
+    if lc.loom_m_floquet_ir:
+      self.read_floquet = LoomFloquetBottleneck(cfg, self.num_passes, name="read_floquet")
 
     parent = self
     def vo_clone_init(_key, shape, dtype):
@@ -954,6 +1057,10 @@ class LoomMHA(nn.Module):
 
     if self.write_M:
       self.W_w1 = dense_proj(d_r, loom_init, ("embed", None), cfg, name="W_w1")
+      if lc.loom_m_port_rot:
+        self.write_port_angles = LoomPortAngles(cfg, self.num_passes, 1, name="write_port_angles")
+      if lc.loom_m_floquet_ir:
+        self.write_floquet = LoomFloquetBottleneck(cfg, self.num_passes, name="write_floquet")
       write_passes = self.num_passes if lc.loom_loop_untie_write else 1
       self.m_write = MWrite(config=cfg, loom_cfg=lc, up_lead_axis=up_lead, num_passes=write_passes, name="m_write")
 
@@ -1084,6 +1191,11 @@ class LoomMHA(nn.Module):
     outputs = jnp.split(values, 4, axis=-2)
     return scale_outputs(outputs)
 
+  def rotate_read_ports(self, v, o_m, xr, pass_idx):
+    angles = self.read_port_angles(xr, pass_idx)
+    return (brickwall_rotate(v, angles[..., 0, :, :], odd=True),
+            brickwall_rotate(o_m, angles[..., 1, :, :], odd=True))
+
   def __call__(self, x: Array, positions: Array, segment_ids, M_in: Array, window: int, pass_idx: int = 0, E=None):
     cfg, lc = self.config, self.loom_cfg
     d = cfg.head_dim
@@ -1101,7 +1213,8 @@ class LoomMHA(nn.Module):
     # 1. Vertical reads from shifted & normalized matrix memory M (Paper Eqs. 5, 7)
     eps = float(cfg.normalization_layer_epsilon)
     M_tilde = m_norm(self.m_shift(M_in, x, segment_ids, positions, pass_idx), eps)
-    xr = nn.gelu(self.W_r1(x))                                                # btD,Dm->btm
+    read_projection = self.W_r1(x)
+    xr = self.read_floquet(read_projection, M_in, pass_idx) if lc.loom_m_floquet_ir else nn.gelu(read_projection)
     c_qk = select_pass(self.c_qk, self.read_passes, pass_idx)[0]
     c_vo = select_pass(self.c_vo, self.read_passes, pass_idx)[0]
     q_tilde = self.read_q(M_tilde, x, xr, c_qk, pass_idx)
@@ -1113,6 +1226,8 @@ class LoomMHA(nn.Module):
         raise ValueError("DME-enabled attention requires its segment ROM")
       dq, dk, dv, do = self.dme_reads(E, x, xr)
       q_tilde, k_tilde, v, o_m = q_tilde + dq, k_tilde + dk, v + dv, o_m + do
+    if lc.loom_m_port_rot:
+      v, o_m = self.rotate_read_ports(v, o_m, xr, pass_idx)
 
     # 2. Append vector-stream RoPE, or overwrite the trailing M-read coordinates.
     nope_dim = lc.qk_nope_dim(d)
@@ -1146,7 +1261,10 @@ class LoomMHA(nn.Module):
 
     if not self.write_M:
       return dx, M_in, None
-    xw = nn.gelu(self.W_w1(x))                                                # btD,Dm->btm
+    write_projection = self.W_w1(x)
+    xw = self.write_floquet(write_projection, M_in, pass_idx) if lc.loom_m_floquet_ir else nn.gelu(write_projection)
+    if lc.loom_m_port_rot:
+      o = brickwall_rotate(o, self.write_port_angles(xw, pass_idx)[..., 0, :, :], odd=False)
     return dx, M_in, self.m_write.factors(o, x, xw, pass_idx)
 
 
@@ -1337,6 +1455,12 @@ class LoomDecoderLayer(nn.Module):
           name="ffn_m",
       )
       self.ffn_W_w1 = dense_proj(d_r, loom_init, ("embed", None), cfg, quant=self.quant, name="ffn_W_w1")
+      if lc.loom_m_port_rot:
+        self.ffn_port_angles = LoomPortAngles(cfg, self.num_passes, 1, name="ffn_port_angles")
+      if lc.loom_m_floquet_ir:
+        self.ffn_floquet = LoomFloquetBottleneck(cfg, self.num_passes, name="ffn_floquet")
+      if lc.loom_m_osmp_decay:
+        self.osmp_update = LoomOSMPUpdate(cfg, self.num_passes, name="osmp_update")
       write_passes = self.num_passes if lc.loom_loop_untie_write else 1
       self.ffn_m_write = MWrite(
           config=cfg, loom_cfg=lc, up_lead_axis=up_lead, num_passes=write_passes, name="ffn_m_write",
@@ -1388,6 +1512,7 @@ class LoomDecoderLayer(nn.Module):
       x_attn, x_base = x, x
     h1 = self.ln_1(x_attn, pass_idx) if self.untie_norms else self.ln_1(x_attn)
     h1 = nn.with_logical_constraint(h1, ("activation_batch", "activation_norm_length", "activation_embed"))
+    memory_at_entry = M
     dx, M, attn_write = self.loom_mha(h1, decoder_positions, decoder_segment_ids, M, cfg.max_target_length, pass_idx, E=E)
     x_mid = x_base + nn.with_logical_constraint(dx, ("activation_batch", "activation_norm_length", "activation_embed"))
 
@@ -1413,15 +1538,25 @@ class LoomDecoderLayer(nn.Module):
       n, d = cfg.num_query_heads, cfg.head_dim
       write_eps = float(lc.loom_write_eps if lc.loom_write_eps is not None else cfg.normalization_layer_epsilon)
       o_ffn = self.ffn_m(hm, deterministic=deterministic).reshape(hm.shape[:2] + (n, d))  # bt(nd)->btnd
-      xw_f = nn.gelu(self.ffn_W_w1(hm))                                       # btD,Dm->btm
+      write_projection = self.ffn_W_w1(hm)
+      xw_f = (self.ffn_floquet(write_projection, memory_at_entry, pass_idx)
+              if lc.loom_m_floquet_ir else nn.gelu(write_projection))
+      if lc.loom_m_port_rot:
+        o_ffn = brickwall_rotate(o_ffn, self.ffn_port_angles(xw_f, pass_idx)[..., 0, :, :], odd=False)
 
+      ffn_divisor = None if lc.loom_ffn_write_v_norm else 1.0
       if lc.loom_pallas and is_tpu_target(cfg, self.mesh):
-        ffn_divisor = None if lc.loom_ffn_write_v_norm else 1.0
-        M = loom_pallas.write(
-            M, [attn_write, self.ffn_m_write.factors(o_ffn, hm, xw_f, pass_idx)],
+        write_result = loom_pallas.write(
+            jnp.zeros_like(M) if lc.loom_m_osmp_decay else M,
+            [attn_write, self.ffn_m_write.factors(o_ffn, hm, xw_f, pass_idx)],
             epsilon=write_eps, content_divisors=(None, ffn_divisor),
             forward_tile=128, reverse_tile=128, vmem_mib=lc.loom_pallas_vmem_mib,
         )
+        M = self.osmp_update(M, write_result, xw_f, pass_idx) if lc.loom_m_osmp_decay else write_result
+      elif lc.loom_m_osmp_decay:
+        groups = (attn_write, self.ffn_m_write.factors(o_ffn, hm, xw_f, pass_idx))
+        delta = native_memory_delta(M, groups, (None, ffn_divisor), write_eps)
+        M = self.osmp_update(M, delta, xw_f, pass_idx)
       else:
         o_attn, wg_a_logits, km_a_raw = attn_write
         km_a = rms_norm_unit(km_a_raw, write_eps) * jax.nn.sigmoid(wg_a_logits)[..., None]  # btnk,btn1->btnk

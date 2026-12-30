@@ -30,6 +30,7 @@ A2_EXP = "LoomFormerMediumP5M8x3C5WriteVNormA2"
 MUDD_EXP = "LoomFormerMediumP5M8x3C5WriteVNormMudd"
 PER_PASS_MUDD_EXP = "LoomFormerMediumP5M8x3C5WriteVNormPlainLoopMuddPerPass"
 DILATED_MUDD_EXP = "LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMudd"
+MSHIFT_PER_PASS_EXP = DILATED_MUDD_EXP + "MShiftPerPass"
 ROTATE_EXP = "LoomFormerMediumP5M8x3C5WriteVNormFFNRotate"
 SWAP_EXP = "LoomFormerMediumP5M8x3C5WriteVNormFFNSwapPass2"
 SMALL_LOOP = [
@@ -555,6 +556,60 @@ class LoomLoopTest(unittest.TestCase):
   def test_dilated_mudd_fused_forward_and_gradients(self):
     self.check_fused_adapter([f"exp_name={DILATED_MUDD_EXP}", *SMALL_LOOP[1:]], "full", None)
 
+  def test_per_pass_m_shift_fused_forward_and_gradients(self):
+    self.check_fused_adapter([f"exp_name={MSHIFT_PER_PASS_EXP}", *SMALL_LOOP[1:]], "full", None)
+
+  def test_per_pass_m_shift_formal_shapes_and_sharding(self):
+    overrides = ["max_target_length=128", "per_device_batch_size=1", "loom_pallas=False"]
+    if jax.local_device_count() == 8:
+      overrides.append("ici_fsdp_parallelism=8")
+    cfg = _init_cfg(self.tmp, [f"exp_name={MSHIFT_PER_PASS_EXP}", *overrides])
+    self.assertEqual((cfg.steps, cfg.learning_rate_schedule_steps), (3000, 15600))
+    self.assertEqual((cfg.base_mlp_dim, cfg.loom_last_ffn_x_dim), (2287, 3690))
+    model, mesh = _make_model_and_mesh(cfg)
+    args = model_args(make_batch())
+    with mesh, nn_partitioning.axis_rules(cfg.logical_axis_rules):
+      shapes = jax.eval_shape(lambda key: model.init({"params": key}, *args, enable_dropout=False)["params"],
+                              jax.random.PRNGKey(0))
+      shardings = flatten_dict(nn.logical_to_mesh_sharding(
+          nn.get_partition_spec(shapes), mesh, cfg.logical_axis_rules))
+    values = flatten_dict(max_utils.unbox_logicallypartioned(shapes))
+    total = sum(v.size for v in values.values())
+    self.assertEqual(total, 431_442_286)
+    fsdp = mesh.shape["fsdp"]
+    counted = 0
+    exempt = train.rank_up_replication_filter(cfg)
+    shifts = 0
+    for path, value in values.items():
+      per_chip = math.prod(shardings[path].shard_shape(value.shape))
+      counted += value.size / fsdp if exempt(tuple(map(jax.tree_util.DictKey, path))) else per_chip
+      if path[-3:] == ("m_shift", "W_sg", "kernel"):
+        expected = (3, 1200, 32) if path[1].startswith("middle_layer_") else (1200, 32)
+        self.assertEqual(value.shape, expected)
+        self.assertEqual(per_chip * fsdp, value.size)
+        bias = values[(*path[:-2], "b_sg")]
+        self.assertEqual(bias.shape, (3, 32) if len(expected) == 3 else (32,))
+        shifts += 1
+    self.assertEqual(shifts, 18)
+    self.assertLess(counted / (total / fsdp) - 1, cfg.sharding_tolerance)
+
+  def test_per_pass_m_shift_selects_kernel_and_bias(self):
+    cfg = SimpleNamespace(dtype=jnp.float32, weight_dtype=jnp.float32, matmul_precision="default")
+    lc = lf.LoomConfig(loom_d_k=2, loom_loop_untie_m_shift=True)
+    shift = lf.MShift(cfg, lc, num_passes=3)
+    x = jnp.ones((1, 2, 4))
+    variables = shift.init(jax.random.PRNGKey(0), x, method=shift.logits)
+    params = max_utils.unbox_logicallypartioned(variables["params"])
+    for pass_idx in range(3):
+      np.testing.assert_array_equal(
+          shift.apply(variables, x, pass_idx, method=shift.logits), jnp.zeros((1, 2, 2)))
+    params["W_sg"]["kernel"] = jnp.arange(3.0)[:, None, None] * jnp.ones((3, 4, 2))
+    params["b_sg"] = jnp.arange(3.0)[:, None] * jnp.ones((3, 2))
+    for pass_idx in range(3):
+      np.testing.assert_array_equal(
+          shift.apply({"params": params}, x, pass_idx, method=shift.logits),
+          jnp.full((1, 2, 2), 5.0 * pass_idx))
+
   def test_dilated_mudd_parameter_budget_and_slots(self):
     cfg = _init_cfg(self.tmp, [
         f"exp_name={DILATED_MUDD_EXP}", "per_device_batch_size=1",
@@ -617,6 +672,10 @@ class LoomLoopTest(unittest.TestCase):
     # and check each middle rank-up pass separately.
     for path, ref in ref_grads.items():
       slices = 3 if path[1] == "middle_layers" and path[-2] in ("W_r2", "W_w2") else 1
+      if cfg.loom_loop_untie_m_shift and path[1].startswith("middle_layer_") and path[-3:] == (
+          "m_shift", "W_sg", "kernel"):
+        slices = 3
+        self.assertTrue(np.all(np.any(np.asarray(ref).reshape(slices, -1) != 0, axis=1)), path)
       ref = np.asarray(ref).reshape(slices, -1)
       actual = np.asarray(grads[path]).reshape(slices, -1)
       error = np.linalg.norm(actual - ref, axis=1)

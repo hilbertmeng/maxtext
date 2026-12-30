@@ -24541,6 +24541,16 @@ class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMudd(LoomFormerMediumP5M
                     'LoomFormerMediumP5M8x3C5WriteVNormPlainLoop']
 
 
+class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddMShiftPerPass(
+    LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMudd
+):
+    """Untie the eight middle-layer MShift projections across all three passes."""
+    model_name = 'LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddMShiftPerPass'
+    loom_loop_untie_m_shift = True
+    steps = 3000
+    compare_runs = ['LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMudd']
+
+
 class LoomFormerMediumDME16G6(LoomFormerMedium):
     """Segment ROM:6 x [50432,16,75], independent q/k/v/o ports, shared xr.
 

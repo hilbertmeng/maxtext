@@ -1429,13 +1429,14 @@ def _lookup_subtree(tree, path):
   return cur
 
 
-def _fused_x_projections(x, params, paths, dtype, matmul_precision):
+def _fused_x_projections(x, params, paths, dtype, matmul_precision, *, selected_kernels=None):
   """Concatenate tokenwise `x`-projections along output columns into one `dot_general`."""
   from flax import linen as nn
+  selected_kernels = {} if selected_kernels is None else selected_kernels
   kernels, shapes, biases = [], [], []
   for path in paths:
     p = _lookup_subtree(params, path)
-    k = jnp.asarray(nn.meta.unbox(p["kernel"]), dtype)
+    k = jnp.asarray(nn.meta.unbox(selected_kernels.get(path, p["kernel"])), dtype)
     shapes.append(k.shape[1:])
     kernels.append(k.reshape(k.shape[0], -1))
     b = p.get("bias") if hasattr(p, "get") else None
@@ -1501,7 +1502,12 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
       )
     if lc.loom_mha_head_gate:
       proj_paths += (("W_head_gate",),)
-    raw = _fused_x_projections(x, params, proj_paths, cfg.dtype, cfg.matmul_precision)
+    selected_kernels = None
+    if lc.loom_loop_untie_m_shift and read_passes > 1:
+      shift_path = ("m_shift", "W_sg")
+      selected_kernels = {shift_path: read_param(params, (*shift_path, "kernel"))}
+    raw = _fused_x_projections(
+        x, params, proj_paths, cfg.dtype, cfg.matmul_precision, selected_kernels=selected_kernels)
     qr, kr = raw[("W_q",)], raw[("W_k",)]
     xr = nn.gelu(raw[("W_r1",)])
 

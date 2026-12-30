@@ -106,6 +106,7 @@ class LoomConfig:
   loom_loop_middle: int = 0
   loom_loop_untie_read: bool = False
   loom_loop_untie_write: bool = False
+  loom_loop_untie_m_shift: bool = False
   loom_loop_rotate_ffn_x: bool = False
   loom_loop_ffn_x_rotate_third: bool = True
   loom_loop_ffn_x_block_shifts: tuple[int, ...] = ()
@@ -217,10 +218,12 @@ class LoomConfig:
       minimum = 1 if name == "loom_loop_repeats" else 0
       if type(val) is not int or val < minimum:
         raise ValueError(f"{name} must be an integer >= {minimum}, got {val!r}")
-    for name in ("loom_loop_untie_read", "loom_loop_untie_write", "loom_loop_boundary_gate",
+    for name in ("loom_loop_untie_read", "loom_loop_untie_write", "loom_loop_untie_m_shift", "loom_loop_boundary_gate",
                  "loom_loop_rotate_ffn_x", "loom_loop_ffn_x_rotate_third"):
       if not isinstance(getattr(self, name), bool):
         raise ValueError(f"{name} must be bool")
+    if self.loom_loop_untie_m_shift and (self.loom_loop_repeats < 2 or not self.loom_loop_untie_read):
+      raise ValueError("Per-pass MShift kernels require a loop with per-pass read parameters")
     if self.loom_loop_rotate_ffn_x and self.loom_loop_repeats != 3:
       raise ValueError("Loom vector FFN rotation requires exactly three loop passes")
     shifts = self.loom_loop_ffn_x_block_shifts
@@ -502,6 +505,22 @@ def scan_loom_layers(parent_module: nn.Module, cfg: Any, layer_cls: Any, length:
 # ==============================================================================
 
 
+class LoomPassShiftProjection(nn.Module):
+  """Select a pass-specific, bias-free shift projection."""
+
+  config: Any
+  slots: int
+  num_passes: int
+
+  @nn.compact
+  def __call__(self, x, pass_idx):
+    kernel = pass_param(self, "kernel", nn.initializers.zeros, ("embed", "kv"),
+                        (x.shape[-1], self.slots), self.num_passes)
+    dtype = self.config.dtype
+    return jnp.einsum("...d,dk->...k", x.astype(dtype), kernel[pass_idx].astype(dtype),
+                      precision=lax.Precision(self.config.matmul_precision))
+
+
 class MShift(nn.Module):
   """Token-shift mixing `z * M[t-1] + (1 - z) * M[t]` per slot `k` (Paper Eq. 7)."""
 
@@ -509,16 +528,24 @@ class MShift(nn.Module):
   loom_cfg: LoomConfig
   num_passes: int = 1
 
+  @property
+  def untied_kernel(self):
+    return self.loom_cfg.loom_loop_untie_m_shift and self.num_passes > 1
+
   def setup(self):
     cfg, lc = self.config, self.loom_cfg
     d_k = lc.loom_d_k
-    self.W_sg = dense_proj(d_k, nn.initializers.zeros, ("embed", "kv"), cfg, name="W_sg")
+    if self.untied_kernel:
+      self.W_sg = LoomPassShiftProjection(cfg, d_k, self.num_passes, name="W_sg")
+    else:
+      self.W_sg = dense_proj(d_k, nn.initializers.zeros, ("embed", "kv"), cfg, name="W_sg")
     self.b_sg = pass_param(self, "b_sg", nn.initializers.constant(logit(lc.loom_m_shift_init)),
                            ("kv",), (d_k,), self.num_passes)
 
   def logits(self, x: Array, pass_idx: int = 0) -> Array:
     bias = select_pass(self.b_sg, self.num_passes, pass_idx)
-    return self.W_sg(x).astype(jnp.float32) + bias.astype(jnp.float32)  # btD,Dk->btk
+    projected = self.W_sg(x, pass_idx) if self.untied_kernel else self.W_sg(x)
+    return projected.astype(jnp.float32) + bias.astype(jnp.float32)  # btD,Dk->btk
 
   def __call__(self, M: Array, x: Array, segment_ids=None, positions=None, pass_idx: int = 0) -> Array:
     M_prev = jnp.concatenate((M[:, :1], M[:, :-1]), axis=1)

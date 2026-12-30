@@ -24545,6 +24545,7 @@ class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddPortRot(
     LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMudd
 ):
     """Three thousand updates with odd read and even write port rotations."""
+    # code_commit: 88f4281
     model_name = 'LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddPortRot'
     loom_m_port_rot = True
     steps = 3000
@@ -24555,6 +24556,7 @@ class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddOsmpDecay(
     LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMudd
 ):
     """Three thousand updates with slow/fast slot retention and write scaling."""
+    # code_commit: 88f4281
     model_name = 'LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddOsmpDecay'
     loom_m_osmp_decay = True
     steps = 3000
@@ -24566,6 +24568,7 @@ class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddFloquetIR(
     LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMudd
 ):
     """Three thousand updates with pass-specific slow-memory bottleneck feedback."""
+    # code_commit: 9209b44
     model_name = 'LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddFloquetIR'
     loom_m_floquet_ir = True
     steps = 3000

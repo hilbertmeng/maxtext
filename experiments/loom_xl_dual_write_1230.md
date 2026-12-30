@@ -1,0 +1,13 @@
+# XL dual write normalization and Q/K geometry
+
+Branch codex/loom-serial-width in /home/xd/.codex/worktrees/loom-serial-width/maxtext, runtime c01102c52ca42aaab3f91611b008f55e16f34d5c, group xl-dual-write-1230. Local logs and checks under /data0/xd/bam_diagnostics/xl-dual-write-1230. Each v5p-32 RUN targets 50,000 steps of 128 x 4,096 TruePile tokens. UE5a primary, UC1a backup. Report together every 5k. No elimination.
+
+| RUN | TPU | Q/K | FFN_x | FFN_m |
+|---|---|---|---:|---|
+| LoomFormerXLRoPEOverwriteEmbedAndFFNMNorm | xd-v5p-32-xlwno-1230-maxtext | 72+24 | 4048 | parallel SwiGLU 1827 |
+| LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm | xd-v5p-32-xlwns-1230-maxtext | 72+24 | 5235 | serial linear 1920 |
+| LoomFormerXLSerialFFNMLinearEmbedAndFFNMNorm | xd-v5p-32-xlwnf-1230-maxtext | 96+24 | 5235 | serial linear 1920 |
+
+All runs normalize each head's embedding and FFN write values, with ordinary pre-attention write controls. Final FFN_x stays 6277. Serial variants reinvest 1827 minus 1920/3 = 1187 per writing layer and add 27 x 1920 norm parameters. Total 1,432,396,996 parallel and 1,432,448,836 serial. Tuned Splash and Pallas reads/writes with full remat. Unit checks cover full-size parameter counts plus interpreted Pallas and native forward/gradients on reduced shapes.
+
+Matched comparisons measure the joint effect of serial linear writing and FFN_x expansion under overwrite, then full NoPE vs overwrite under serial linear writing. Compare gain ratios against Llama2XLPropTruePileMHA. BamXLPropV5SwiGLUWriteVNorm is an approximate full-NoPE parallel reference only, with a different implementation. No direct causal claim for the full interaction. Prior estimated gains .006 then .001, startup .52/.53/.52 steps/s.

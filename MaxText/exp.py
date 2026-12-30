@@ -24544,7 +24544,8 @@ class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMudd(LoomFormerMediumP5M
 class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddPortRot(
     LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMudd
 ):
-    """Three thousand updates with odd read and even write port rotations."""
+    """Use odd read and even write port rotations."""
+    # code_commit: a4baaad; verified CP3000 resume on v5p-16 UE5a.
     model_name = 'LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddPortRot'
     loom_m_port_rot = True
     steps = 6000

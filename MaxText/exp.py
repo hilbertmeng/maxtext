@@ -24570,7 +24570,7 @@ class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddOsmpDecayV2(
     """Apply zero-gated slow and fast slot updates at the two Middle pass boundaries."""
     model_name = 'LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddOsmpDecayV2'
     loom_m_osmp_boundary = True
-    steps = 15600
+    steps = 8000
     wd_mults = LoomArchitecture.wd_mults + [(r'.*/osmp_boundary/(?:b_decay|alpha)$', 0.0)]
     compare_runs = ['LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMudd',
                     'LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddOsmpDecay']

@@ -24565,7 +24565,8 @@ class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddOsmpDecay(
 class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddFloquetIR(
     LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMudd
 ):
-    """Three thousand updates with pass-specific slow-memory bottleneck feedback."""
+    """Use pass-specific slow-memory bottleneck feedback."""
+    # code_commit: 066207b; verified CP3000 resume on v5p-16 UE5a.
     model_name = 'LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddFloquetIR'
     loom_m_floquet_ir = True
     steps = 6000

@@ -24547,7 +24547,7 @@ class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddPortRot(
     """Three thousand updates with odd read and even write port rotations."""
     model_name = 'LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddPortRot'
     loom_m_port_rot = True
-    steps = 3000
+    steps = 6000
     compare_runs = ['LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMudd']
 
 

@@ -404,9 +404,10 @@ class LoomFloquetBottleneck(nn.Module):
   @nn.compact
   def __call__(self, projection, memory, pass_idx):
     rank = projection.shape[-1]
-    feedback = pass_param(self, "W_ir", nn.initializers.zeros, (None, None),
+    # Shard the divisible bottleneck axis rather than the odd memory width.
+    feedback = pass_param(self, "W_ir", nn.initializers.zeros, (None, "embed"),
                           (memory.shape[-1], rank), self.num_passes)
-    film = pass_param(self, "film", nn.initializers.ones, (None,), (rank,), self.num_passes)
+    film = pass_param(self, "film", nn.initializers.ones, ("embed",), (rank,), self.num_passes)
     summary = jnp.mean(memory[..., :_M_SLOW_SLOTS, :].astype(jnp.float32), axis=-2)
     summary = rms_norm_unit(summary, self.config.normalization_layer_epsilon).astype(projection.dtype)
     kernel = select_pass(feedback, self.num_passes, pass_idx).astype(projection.dtype)

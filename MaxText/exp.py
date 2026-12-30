@@ -24568,7 +24568,7 @@ class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddFloquetIR(
     """Three thousand updates with pass-specific slow-memory bottleneck feedback."""
     model_name = 'LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddFloquetIR'
     loom_m_floquet_ir = True
-    steps = 3000
+    steps = 6000
     wd_mults = LoomArchitecture.wd_mults + [(r'.*/(?:read_floquet|write_floquet|ffn_floquet)/film$', 0.0)]
     compare_runs = ['LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMudd']
 

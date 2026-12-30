@@ -24568,6 +24568,7 @@ class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddOsmpDecayV2(
     LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMudd
 ):
     """Apply zero-gated slow and fast slot updates at the two Middle pass boundaries."""
+    # code_commit: 5410d2b8; verified on v5p-16 UE5a for 3,000 planned updates.
     model_name = 'LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddOsmpDecayV2'
     loom_m_osmp_boundary = True
     steps = 3000

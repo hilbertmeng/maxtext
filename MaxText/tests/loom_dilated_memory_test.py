@@ -1,10 +1,12 @@
-"""Check the three memory experiments on the Stage-Dilated MUDD training path."""
+"""Check memory experiments on the Stage-Dilated MUDD training path."""
 
+import math
 from pathlib import Path
 import tempfile
 import unittest
 from unittest import mock
 
+from flax import linen as nn
 from flax.linen import partitioning as nn_partitioning
 from flax.traverse_util import flatten_dict
 import jax
@@ -20,7 +22,8 @@ import train
 
 ARMS = {"PortRot": (548_864, ("port_angles",)),
         "OsmpDecay": (271_392, ("osmp_update",)),
-        "FloquetIR": (1_945_600, ("read_floquet", "write_floquet", "ffn_floquet"))}
+        "FloquetIR": (1_945_600, ("read_floquet", "write_floquet", "ffn_floquet")),
+        "OsmpDecayV2": (76_928, ("osmp_boundary",))}
 TOY = [s for s in SMALL_LOOP[1:] if not s.startswith(("loom_d_k=", "head_dim=", "base_emb_dim="))]
 TOY += ["loom_d_k=16", "head_dim=33", "base_emb_dim=132"]
 
@@ -59,12 +62,12 @@ class LoomDilatedMemoryTest(unittest.TestCase):
     np.testing.assert_array_equal(injected[..., -1, :], 1.0)
 
   def test_formal_configs_and_parameters(self):
-    flags = ("loom_m_port_rot", "loom_m_osmp_decay", "loom_m_floquet_ir")
+    flags = ("loom_m_port_rot", "loom_m_osmp_decay", "loom_m_floquet_ir", "loom_m_osmp_boundary")
     for i, (suffix, (new_params, _)) in enumerate(ARMS.items()):
       with self.subTest(arm=suffix):
         cfg = _init_cfg(self.tmp, [f"exp_name={DILATED_MUDD_EXP}{suffix}",
                                   "max_target_length=128", "per_device_batch_size=1", "loom_pallas=False"])
-        self.assertEqual(tuple(getattr(cfg, flag) for flag in flags), tuple(i == q for q in range(3)))
+        self.assertEqual(tuple(getattr(cfg, flag) for flag in flags), tuple(i == q for q in range(len(flags))))
         self.assertEqual((cfg.steps, cfg.learning_rate_schedule_steps), (3000, 15600))
         self.assertEqual((cfg.base_mlp_dim, cfg.loom_last_ffn_x_dim), (2287, 3690))
         model, mesh = _make_model_and_mesh(cfg)
@@ -75,8 +78,36 @@ class LoomDilatedMemoryTest(unittest.TestCase):
         self.assertEqual(sum(leaf.size for leaf in jax.tree.leaves(values)), 430_827_886 + new_params)
         wd = flatten_dict(train.get_wd_tree(cfg, values))
         for path in wd:
-          if path[-1] in ("film", "b_decay"):
+          if path[-1] in ("film", "b_decay", "alpha"):
             self.assertEqual(wd[path], 0.0, path)
+
+  def test_osmp_boundary_formal_fsdp(self):
+    if jax.local_device_count() != 8:
+      self.skipTest("Set --xla_force_host_platform_device_count=8 for the formal FSDP gate")
+    cfg = _init_cfg(self.tmp, [f"exp_name={DILATED_MUDD_EXP}OsmpDecayV2", "max_target_length=128",
+                              "per_device_batch_size=1", "loom_pallas=False", "ici_fsdp_parallelism=8"])
+    model, mesh = _make_model_and_mesh(cfg)
+    with mesh, nn_partitioning.axis_rules(cfg.logical_axis_rules):
+      params = jax.eval_shape(lambda key: model.init({"params": key}, *self.args, enable_dropout=False)["params"],
+                              self.key)
+      shardings = flatten_dict(nn.logical_to_mesh_sharding(nn.get_partition_spec(params), mesh, cfg.logical_axis_rules))
+    params = flatten_dict(max_utils.unbox_logicallypartioned(params))
+    fsdp = mesh.shape["fsdp"]
+    self.assertEqual(fsdp, 8)
+    prefix = ("decoder", "osmp_boundary")
+    self.assertEqual(params[(*prefix, "W_decay")].shape, (2, 1200, 32))
+    self.assertEqual(shardings[(*prefix, "W_decay")].shard_shape((2, 1200, 32)), (2, 150, 32))
+    for name in ("b_decay", "alpha"):
+      self.assertEqual(params[(*prefix, name)].shape, (2, 32))
+    include_ideal = train.rank_up_replication_filter(cfg)
+    total = sum(value.size for value in params.values())
+    actual_per_chip = sum(
+        value.size / fsdp if include_ideal(tuple(map(jax.tree_util.DictKey, path)))
+        else math.prod(shardings[path].shard_shape(value.shape))
+        for path, value in params.items()
+    )
+    self.assertEqual(total, 430_904_814)
+    self.assertLess(actual_per_chip / (total / fsdp) - 1, cfg.sharding_tolerance)
 
   def check_arm(self, suffix):
     _, modules = ARMS[suffix]
@@ -102,10 +133,26 @@ class LoomDilatedMemoryTest(unittest.TestCase):
           np.testing.assert_array_equal(value, untouched[path], err_msg="/".join(path))
       if suffix != "OsmpDecay":
         np.testing.assert_array_equal(forward(model, params)[1], forward(baseline, parent)[1])
+      if suffix == "OsmpDecayV2":
+        tokens, positions, _, _, segment_ids = self.args
+        args = (tokens, positions, None, None, segment_ids)
+        actual_logits = model.apply({"params": params}, *args, enable_dropout=False)
+        parent_logits = baseline.apply({"params": parent}, *args, enable_dropout=False)
+        self.assertEqual(np.asarray(actual_logits).tobytes(), np.asarray(parent_logits).tobytes())
 
       native = jax.jit(jax.value_and_grad(lambda p: forward(model, p), has_aux=True))
-      for _ in range(2):
+      for update in range(2):
         _, grads = native(params)
+        if suffix == "OsmpDecayV2":
+          boundary = max_utils.unbox_logicallypartioned(grads)["decoder"]["osmp_boundary"]
+          for name in ("alpha", "W_decay", "b_decay"):
+            per_boundary = np.asarray(boundary[name]).reshape(2, -1)
+            self.assertTrue(np.isfinite(per_boundary).all(), name)
+            norm = np.linalg.norm(per_boundary, axis=1)
+            if update == 0 and name != "alpha":
+              np.testing.assert_array_equal(norm, 0.0, err_msg=name)
+            else:
+              self.assertTrue(np.all(norm > 0.0), name)
         params = jax.tree.map(lambda v, g: v - 0.05 * g, params, grads)
       (expected, expected_xent), expected_grads = native(params)
       with mock.patch.object(lf, "is_tpu_target", return_value=True), \
@@ -139,6 +186,9 @@ class LoomDilatedMemoryTest(unittest.TestCase):
 
   def test_osmp_paths_and_gradients(self):
     self.check_arm("OsmpDecay")
+
+  def test_osmp_boundary_paths_and_gradients(self):
+    self.check_arm("OsmpDecayV2")
 
   def test_floquet_paths_and_gradients(self):
     self.check_arm("FloquetIR")

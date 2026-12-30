@@ -100,6 +100,7 @@ class LoomConfig:
   loom_vector_mudd_dilated: bool = False
   loom_m_port_rot: bool = False
   loom_m_osmp_decay: bool = False
+  loom_m_osmp_boundary: bool = False
   loom_m_floquet_ir: bool = False
   loom_qk_scale_dim: str = "head_dim"  # 'head_dim' | 'qk_dim'
   loom_clone_vo_init: bool = True
@@ -160,13 +161,15 @@ class LoomConfig:
             and num_decoder_layers - self.loom_loop_prelude - self.loom_loop_middle < 2)
     ):
       raise ValueError("Dilated Loom MUDD requires per-pass routing, a plain loop, and nonempty Prelude and Coda stages")
-    for flag in ("loom_m_port_rot", "loom_m_osmp_decay", "loom_m_floquet_ir"):
+    for flag in ("loom_m_port_rot", "loom_m_osmp_decay", "loom_m_osmp_boundary", "loom_m_floquet_ir"):
       enabled = getattr(self, flag)
       if type(enabled) is not bool:
         raise ValueError(f"{flag} must be bool")
       if enabled and not self.loom_vector_mudd_dilated:
         raise ValueError(f"{flag} requires Dilated Loom MUDD")
-    if (self.loom_m_osmp_decay or self.loom_m_floquet_ir) and self.loom_d_k <= _M_SLOW_SLOTS:
+    if self.loom_m_osmp_decay and self.loom_m_osmp_boundary:
+      raise ValueError("OSMP layer and boundary updates are mutually exclusive")
+    if (self.loom_m_osmp_decay or self.loom_m_osmp_boundary or self.loom_m_floquet_ir) and self.loom_d_k <= _M_SLOW_SLOTS:
       raise ValueError("Slow/fast memory experiments need more than eight slots")
     if num_heads * head_dim != emb_dim:
       raise ValueError(f"LoomFormer requires emb_dim == num_query_heads * head_dim ({emb_dim} != {num_heads} * {head_dim})")
@@ -452,6 +455,41 @@ def native_memory_delta(memory, groups, divisors, eps):
     addresses.append(rms_norm_unit(address.astype(jnp.float32), eps).astype(memory.dtype))
   return jnp.einsum("btns,btnd->btsd", jnp.concatenate(addresses, axis=-2),
                     jnp.concatenate(contents, axis=-2), preferred_element_type=jnp.float32).astype(memory.dtype)
+
+
+class LoomOSMPBoundary(nn.Module):
+  """Blend the native pass output toward a slot-specific memory target."""
+
+  config: Any
+  slots: int
+  num_boundaries: int
+
+  @nn.compact
+  def __call__(self, memory_in, memory_out, x_out, boundary_idx):
+    cfg = self.config
+    fast_slots = self.slots - _M_SLOW_SLOTS
+
+    def bias_init(_key, shape, dtype):
+      values = jnp.concatenate((jnp.full((_M_SLOW_SLOTS,), 4.0, dtype),
+                                jnp.linspace(2.0, 0.0, fast_slots, dtype=dtype)))
+      return jnp.broadcast_to(values, shape)
+
+    kernel = pass_param(self, "W_decay", nn.initializers.zeros, ("embed", "kv"),
+                        (x_out.shape[-1], self.slots), self.num_boundaries)
+    bias = pass_param(self, "b_decay", bias_init, ("kv",), (self.slots,), self.num_boundaries)
+    alpha = pass_param(self, "alpha", nn.initializers.zeros, ("kv",), (self.slots,), self.num_boundaries)
+    h = rms_norm_unit(x_out, cfg.normalization_layer_epsilon).astype(jnp.float32)
+    logits = jnp.einsum("...d,ds->...s", h, select_pass(kernel, self.num_boundaries, boundary_idx).astype(jnp.float32),
+                        precision=lax.Precision(cfg.matmul_precision))
+    gamma = jax.nn.sigmoid(logits + select_pass(bias, self.num_boundaries, boundary_idx).astype(jnp.float32))[..., None]
+    gate = jnp.tanh(select_pass(alpha, self.num_boundaries, boundary_idx).astype(jnp.float32))[..., None]
+    write_gain = jnp.concatenate((jnp.full((_M_SLOW_SLOTS,), 0.1), jnp.ones((fast_slots,))))[:, None]
+
+    slots_shape = (*x_out.shape[:-1], self.slots, -1)
+    old = memory_in.reshape(slots_shape).astype(jnp.float32)
+    new = memory_out.reshape(slots_shape).astype(jnp.float32)
+    target = gamma * old + write_gain * (new - old)
+    return (new + gate * (target - new)).reshape(memory_out.shape).astype(memory_out.dtype)
 
 
 class LoomPassRankUp(nn.Module):
@@ -1788,6 +1826,9 @@ class LoomDecoder(nn.Module):
       self.loop_boundaries = tuple(
           LoomLoopBoundary(cfg, lc, name=f"loop_boundary_{r}") for r in range(repeats - 1)
       ) if lc.loom_loop_boundary_gate else ()
+      self.osmp_boundary = (
+          LoomOSMPBoundary(cfg, lc.loom_d_k, repeats - 1, name="osmp_boundary") if lc.loom_m_osmp_boundary else None
+      )
       if lc.loom_vector_mudd_dilated:
         history_slots = repeats + 3
       self.last_layer = RematLayer(
@@ -1930,8 +1971,12 @@ class LoomDecoder(nn.Module):
         if pass_idx and self.loop_boundaries:
           x, M = self.loop_boundaries[pass_idx - 1](carry[:2], anchor)
           carry = (x, M, carry[2][:-1] + (x,))
+        memory_at_pass_entry = carry[1]
         for layer in self.middle_layers:
           carry, _ = layer(carry, *bcast, get_pass(pass_idx))
+        if self.osmp_boundary is not None and pass_idx < self.loom_cfg.loom_loop_repeats - 1:
+          x_out, memory_out, hist = carry
+          carry = (x_out, self.osmp_boundary(memory_at_pass_entry, memory_out, x_out, pass_idx), hist)
         if dilated:
           carry = (*carry[:2], carry[2] + (carry[0],))
       for layer in self.coda_layers:

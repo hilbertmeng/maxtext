@@ -24190,6 +24190,32 @@ class LoomFormerXL(LoomArchitecture, SplashTunedBlocks1024, TrainXL, Llama2XLPro
     per_device_batch_size = 8.0   # 16 chips (v5p-32): global batch 128 seqs = 524,288 tok/step
 
 
+class LoomFormerXLRoPEOverwriteEmbedAndFFNMNorm(LoomFormerXL):
+    """Parallel SwiGLU, 72 NoPE + 24 RoPE, per-head RMSNorm on all writes."""
+    model_name = 'LoomFormerXLRoPEOverwriteEmbedAndFFNMNorm'
+    rope_overwrite = True
+    loom_embed_write_divisor = None
+    loom_ffn_m_write_content_norm = True
+    compare_runs = ['BamXLPropV5SwiGLUWriteVNorm']
+
+
+class LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm(LoomFormerXLRoPEOverwriteEmbedAndFFNMNorm):
+    """Post-FFN residual supplies linear values, keys and gates. Reinvest 1827 - 1920/3 in FFN_x."""
+    model_name = 'LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm'
+    loom_serial_ffn_m = True
+    loom_ffn_m_type = 'linear'
+    loom_ffn_m_dim = 1920
+    base_mlp_dim = 5235
+    compare_runs = ['LoomFormerXLRoPEOverwriteEmbedAndFFNMNorm']
+
+
+class LoomFormerXLSerialFFNMLinearEmbedAndFFNMNorm(LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm):
+    """Full NoPE: 96 M-derived Q/K coordinates plus 24 RoPE."""
+    model_name = 'LoomFormerXLSerialFFNMLinearEmbedAndFFNMNorm'
+    rope_overwrite = False
+    compare_runs = ['LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm', 'BamXLPropV5SwiGLUWriteVNorm']
+
+
 class LoomFormerXLSiTU(LoomFormerXL):
     """LoomFormer-XL with SiTU bounded gated FFN (beta1=4.0, beta2=7.0; 1,432,396,996 params)."""
     model_name = 'LoomFormerXLSiTU'

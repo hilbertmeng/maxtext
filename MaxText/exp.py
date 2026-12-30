@@ -24545,6 +24545,7 @@ class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddMShiftPerPass(
     LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMudd
 ):
     """Untie the eight middle-layer MShift projections across all three passes."""
+    # code_commit: b1f3bba; v5p-16 us-east5-a, verified startup 0.398 steps/s.
     model_name = 'LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddMShiftPerPass'
     loom_loop_untie_m_shift = True
     steps = 3000

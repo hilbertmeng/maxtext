@@ -24216,6 +24216,13 @@ class LoomFormerXLSerialFFNMLinearEmbedAndFFNMNorm(LoomFormerXLRoPEOverwriteSeri
     compare_runs = ['LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm', 'BamXLPropV5SwiGLUWriteVNorm']
 
 
+class LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWrite(LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm):
+    """Only attention write keys and gates see ln_2(x + dx), keeping pre-W_o values."""
+    model_name = 'LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWrite'
+    loom_post_attn_write = True
+    compare_runs = ['LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm']
+
+
 class LoomFormerXLSiTU(LoomFormerXL):
     """LoomFormer-XL with SiTU bounded gated FFN (beta1=4.0, beta2=7.0; 1,432,396,996 params)."""
     model_name = 'LoomFormerXLSiTU'

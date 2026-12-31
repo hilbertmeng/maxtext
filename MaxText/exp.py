@@ -24739,6 +24739,17 @@ class LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWrite(Loo
     compare_runs = ['LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm']
 
 
+class LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWriteSharedXW(LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWrite):
+    """Share post-attention address features. The FFN value and write gate still use ln_m(x_out)."""
+    # ledger only: codex/loom-serial-width, /home/xd/.codex/worktrees/loom-serial-width/maxtext.
+    # code_commit: c3ff4d6
+    # xd-v5p-32-xlxw-1231-maxtext UC1a, steps 20-99 mean .56801 step/s.
+    model_name = 'LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWriteSharedXW'
+    loom_share_write_xw = True
+    base_mlp_dim = 5368  # 5235 + round(400 / 3). Total 1,432,396,996.
+    compare_runs = ['LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWrite']
+
+
 class LoomFormerXLSiTU(LoomFormerXL):
     """LoomFormer-XL with SiTU bounded gated FFN (beta1=4.0, beta2=7.0; 1,432,396,996 params)."""
     model_name = 'LoomFormerXLSiTU'

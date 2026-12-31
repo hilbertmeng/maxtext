@@ -15,3 +15,5 @@ Matched comparisons measure the joint effect of serial linear writing and FFN_x 
 At step 17162 serial overwrite moved from the slow UC1a lease to xd-v5p-32-xlwnsr-1230-maxtext with the same AOT. First resumed step 17163. The original machine was released after progress confirmation. Transfer logs on tpu-ag in logs/xlwnsr-1230.
 
 Additional paired group xl-post-write-1230 uses LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWrite on xd-v5p-32-xlwnp-1230-maxtext, same branch, runtime 403aedf. Only the attention write key and gate take ln_2(x + dx). Direct comparator is serial linear overwrite. Prior loss gap -.003 and .56 step/s.
+
+Group xl-xw-1231 tests LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWriteSharedXW on xd-v5p-32-xlxw-1231-maxtext, same branch at c3ff4d6. Reuse the post-attention address features for both writes, retaining separate final address projections and the original post-FFN value and gate. Return 133 FFN_x units per writing layer for a width of 5368. Total 1,432,396,996. Predicted -.004 vs the direct PostAttnWrite parent at .56 steps/s.

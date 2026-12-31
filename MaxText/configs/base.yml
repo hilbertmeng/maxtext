@@ -868,6 +868,7 @@ loom_ffn_write_v_norm: False # Apply per-head RMSNorm to FFN memory-write values
 loom_vector_mudd: False # Two post-normalized MUDD routes over the Loom vector stream.
 loom_vector_mudd_per_pass: False # Size routers by logical depth and untie the middle routers by pass.
 loom_vector_mudd_dilated: False # Route stage snapshots and the current residual, with no duplicate at stage entry.
+loom_inkling_attnres: False # Block Attention Residual on the Loom vector stream.
 loom_m_port_rot: False # Rotate per-head memory read and write ports.
 loom_m_port_rot_mode: 'brickwall' # brickwall, half_block, or staggered_half_block.
 loom_m_osmp_decay: False # Retain slow memory slots and scale writes by the slot retention.

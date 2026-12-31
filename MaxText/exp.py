@@ -24541,6 +24541,22 @@ class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMudd(LoomFormerMediumP5M
                     'LoomFormerMediumP5M8x3C5WriteVNormPlainLoop']
 
 
+class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopInklingAttnRes(
+    LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMudd
+):
+    """Inkling-style block Attention Residual over x with a continuous Loom M carry."""
+    model_name = 'LoomFormerMediumP5M8x3C5WriteVNormPlainLoopInklingAttnRes'
+    loom_vector_mudd = False
+    loom_vector_mudd_per_pass = False
+    loom_vector_mudd_dilated = False
+    loom_inkling_attnres = True
+    steps = 3000
+    # Match the parameter budget by adjusting only vector FFN widths.
+    base_mlp_dim = 2213
+    loom_last_ffn_x_dim = 3684
+    compare_runs = ['LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMudd']
+
+
 class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddPortRot(
     LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMudd
 ):

@@ -98,6 +98,7 @@ class LoomConfig:
   loom_vector_mudd: bool = False
   loom_vector_mudd_per_pass: bool = False
   loom_vector_mudd_dilated: bool = False
+  loom_inkling_attnres: bool = False
   loom_m_port_rot: bool = False
   loom_m_port_rot_mode: str = "brickwall"
   loom_m_osmp_decay: bool = False
@@ -161,6 +162,16 @@ class LoomConfig:
             and num_decoder_layers - self.loom_loop_prelude - self.loom_loop_middle < 2)
     ):
       raise ValueError("Dilated Loom MUDD requires per-pass routing, a plain loop, and nonempty Prelude and Coda stages")
+    if type(self.loom_inkling_attnres) is not bool:
+      raise ValueError("loom_inkling_attnres must be bool")
+    if self.loom_inkling_attnres and (
+        self.loom_backbone != "llama" or self.loom_vector_mudd or self.loom_dme_enabled
+        or self.loom_loop_boundary_gate or self.loom_loop_parcae or self.loom_loop_repeats < 2
+        or self.loom_loop_prelude < 1 or self.loom_loop_middle < 2 or self.loom_loop_middle % 2
+        or (num_decoder_layers is not None
+            and num_decoder_layers <= self.loom_loop_prelude + self.loom_loop_middle)
+    ):
+      raise ValueError("Loom Inkling AttnRes needs a plain Llama loop with Prelude, two equal Middle blocks, and Coda")
     for flag in ("loom_m_port_rot", "loom_m_osmp_decay", "loom_m_floquet_ir"):
       enabled = getattr(self, flag)
       if type(enabled) is not bool:
@@ -1431,6 +1442,38 @@ class LoomRotatingFFN(nn.Module):
     return project(hidden, output)
 
 
+class LoomBlockAttentionResidual(nn.Module):
+  """Per-token attention over completed blocks and the current partial block."""
+
+  width: int
+  num_queries: int = 1
+
+  @nn.compact
+  def __call__(self, blocks):
+    query = self.param("query", nn.initializers.zeros, (self.num_queries, self.width), jnp.float32)
+    states = rms_norm_unit(jnp.stack(blocks, axis=-2).astype(jnp.float32), 1e-6)
+    logits = jnp.einsum("qd,...sd->...qs", query, states, precision=lax.Precision.HIGHEST) / math.sqrt(self.width)
+    out = jnp.einsum("...qs,...sd->...qd", jax.nn.softmax(logits, axis=-1), states,
+                     precision=lax.Precision.HIGHEST)
+    return out[..., 0, :] if self.num_queries == 1 else out
+
+
+class LoomAttnResMessageGate(nn.Module):
+  """Inject an earlier pass's message after the local depth read."""
+
+  config: Any
+
+  @nn.compact
+  def __call__(self, state, message):
+    cfg = self.config
+    init = nn.initializers.lecun_normal()
+    gate_input = jnp.concatenate((rms_norm_unit(state, 1e-6), rms_norm_unit(message, 1e-6)), axis=-1)
+    rank_state = dense_proj(64, init, ("embed", None), cfg, name="down")(gate_input)
+    forget = dense_proj(cfg.emb_dim, init, (None, "embed"), cfg, name="forget")(rank_state)
+    gain = dense_proj(cfg.emb_dim, init, (None, "embed"), cfg, name="gain")(rank_state)
+    return (1.0 - jnp.tanh(forget.astype(jnp.float32))) * state + jnp.tanh(gain.astype(jnp.float32)) * message
+
+
 class LoomDecoderLayer(nn.Module):
   """Single LoomFormer block `(x, M) <- (x, M) + LoomMHA + FFN` (Paper Eqs. 9, 11)."""
 
@@ -1443,6 +1486,8 @@ class LoomDecoderLayer(nn.Module):
   num_passes: int = 1
   history_slots: int | tuple[int, ...] = 0
   mudd_stage_start: bool = False
+  attnres_block_start: bool = False
+  attnres_first_layer: bool = False
 
   def setup(self):
     cfg, lc = self.config, self.loom_cfg
@@ -1516,6 +1561,14 @@ class LoomDecoderLayer(nn.Module):
       )
 
     self.dropout = nn.Dropout(rate=cfg.dropout_rate, broadcast_dims=(-2,))
+    if lc.loom_inkling_attnres:
+      if not self.attnres_first_layer:
+        self.attnres_attn = LoomBlockAttentionResidual(cfg.emb_dim, name="attnres_attn")
+      self.attnres_ffn = LoomBlockAttentionResidual(cfg.emb_dim, name="attnres_ffn")
+      if self.num_passes > 1:
+        self.attnres_message = LoomBlockAttentionResidual(cfg.emb_dim, num_queries=2, name="attnres_message")
+        self.attnres_attn_gate = LoomAttnResMessageGate(cfg, name="attnres_attn_gate")
+        self.attnres_ffn_gate = LoomAttnResMessageGate(cfg, name="attnres_ffn_gate")
     if isinstance(self.history_slots, tuple):
       self.vector_mudd_passes = tuple(
           LoomVectorMudd(
@@ -1549,7 +1602,15 @@ class LoomDecoderLayer(nn.Module):
     x = checkpoint_name(x, "decoder_layer_input")
 
     # 1. LoomMHA sub-layer
-    if isinstance(self.history_slots, tuple):
+    if lc.loom_inkling_attnres:
+      blocks, prev_bank = carry[2:]
+      x_attn = x if self.attnres_first_layer else self.attnres_attn((*blocks, x))
+      if prev_bank:
+        messages = self.attnres_message(prev_bank)
+        x_attn = self.attnres_attn_gate(x_attn, messages[..., 0, :])
+      x_attn = x_attn.astype(x.dtype)
+      x_base = x
+    elif isinstance(self.history_slots, tuple):
       history = carry[2]
       if lc.loom_vector_mudd_dilated:
         # At entry the newest snapshot is the current residual, so use it once.
@@ -1563,10 +1624,23 @@ class LoomDecoderLayer(nn.Module):
     h1 = nn.with_logical_constraint(h1, ("activation_batch", "activation_norm_length", "activation_embed"))
     memory_at_entry = M
     dx, M, attn_write = self.loom_mha(h1, decoder_positions, decoder_segment_ids, M, cfg.max_target_length, pass_idx, E=E)
-    x_mid = x_base + nn.with_logical_constraint(dx, ("activation_batch", "activation_norm_length", "activation_embed"))
+    dx = nn.with_logical_constraint(dx, ("activation_batch", "activation_norm_length", "activation_embed"))
+    if lc.loom_inkling_attnres:
+      if self.attnres_block_start:
+        blocks = (*blocks, x)
+        x_mid = dx.astype(jnp.float32)
+      else:
+        x_mid = x.astype(jnp.float32) + dx.astype(jnp.float32)
+      ffn_input = self.attnres_ffn((*blocks, x_mid))
+      if prev_bank:
+        ffn_input = self.attnres_ffn_gate(ffn_input, messages[..., 1, :])
+      ffn_input = ffn_input.astype(x.dtype)
+    else:
+      x_mid = x_base + dx
+      ffn_input = x_mid
 
     # 2. Dual-branch FFN (`ffn_x` -> vector stream `x`; `ffn_m` -> matrix stream `M`, Paper Eq. 9)
-    h2 = self.ln_2(x_mid, pass_idx) if self.untie_norms else self.ln_2(x_mid)
+    h2 = self.ln_2(ffn_input, pass_idx) if self.untie_norms else self.ln_2(ffn_input)
     h2 = nn.with_logical_constraint(h2, ("activation_batch", "activation_norm_length", "activation_embed"))
     if self.rotate_ffn_x:
       df_x = self.ffn_x(h2, pass_idx, deterministic=deterministic)
@@ -1579,11 +1653,17 @@ class LoomDecoderLayer(nn.Module):
     df_x = nn.with_logical_constraint(df_x, ("activation_batch", "activation_norm_length", "activation_embed"))
 
     x_out = x_mid + df_x
+    if lc.loom_inkling_attnres:
+      x_out = x_out.astype(x.dtype)
     if write_here:
       # All three memory write factors use the same normalized residual.
       hm = nn.with_logical_constraint(
           self.ln_m(x_out), ("activation_batch", "activation_norm_length", "activation_embed")
       ) if lc.loom_serial_ffn_m else h2
+      if lc.loom_inkling_attnres and not lc.loom_serial_ffn_m:
+        raw_mid = x_mid.astype(x.dtype)
+        hm = self.ln_2(raw_mid, pass_idx) if self.untie_norms else self.ln_2(raw_mid)
+        hm = nn.with_logical_constraint(hm, ("activation_batch", "activation_norm_length", "activation_embed"))
       n, d = cfg.num_query_heads, cfg.head_dim
       write_eps = float(lc.loom_write_eps if lc.loom_write_eps is not None else cfg.normalization_layer_epsilon)
       o_ffn = self.ffn_m(hm, deterministic=deterministic).reshape(hm.shape[:2] + (n, d))  # bt(nd)->btnd
@@ -1622,6 +1702,8 @@ class LoomDecoderLayer(nn.Module):
           M.reshape(x_out.shape[:2] + (lc.loom_d_k * cfg.head_dim,)),
           ("activation_batch", "activation_norm_length", None),
       )
+    if lc.loom_inkling_attnres:
+      return (x_out, M, blocks, prev_bank), None
     if self.history_slots:
       history = carry[2] if lc.loom_vector_mudd_dilated else carry[2] + (x_out,)
       return (x_out, M, history), None
@@ -1803,6 +1885,30 @@ class LoomDecoder(nn.Module):
           config=cfg, mesh=self.mesh, name="last_layer", quant=self.quant,
           loom_cfg=lc, write_M=False, is_last_layer=True,
       )
+    elif lc.loom_inkling_attnres:
+      prelude, middle = lc.loom_loop_prelude, lc.loom_loop_middle
+      coda = cfg.num_decoder_layers - prelude - middle
+      self.prelude_layers = tuple(
+          RematLayer(config=cfg, mesh=self.mesh, quant=self.quant, loom_cfg=lc, name=f"prelude_layer_{i}",
+                     attnres_block_start=i == 0, attnres_first_layer=i == 0)
+          for i in range(prelude)
+      )
+      MiddleLayer = remat_layer((3, 4))
+      self.middle_layers = tuple(
+          MiddleLayer(config=cfg, mesh=self.mesh, quant=self.quant, loom_cfg=lc, name=f"middle_layer_{i}",
+                      num_passes=lc.loom_loop_repeats, attnres_block_start=i % (middle // 2) == 0)
+          for i in range(middle)
+      )
+      self.coda_layers = tuple(
+          RematLayer(config=cfg, mesh=self.mesh, quant=self.quant, loom_cfg=lc, name=f"coda_layer_{i}",
+                     attnres_block_start=i == 0)
+          for i in range(coda - 1)
+      )
+      self.last_layer = RematLayer(
+          config=cfg, mesh=self.mesh, quant=self.quant, loom_cfg=lc, name="last_layer",
+          write_M=False, is_last_layer=True, attnres_block_start=coda == 1,
+      )
+      self.attnres_final = LoomBlockAttentionResidual(cfg.emb_dim, name="attnres_final")
     elif lc.loom_vector_mudd:
       if not cfg.mudd_postnorm:
         raise ValueError("Loom vector MUDD requires mudd_postnorm=True")
@@ -1966,6 +2072,22 @@ class LoomDecoder(nn.Module):
           if g == len(self.dme_banks) - 1:
             segment_carry, _ = self.last_layer(segment_carry, *bcast)
           carry = segment_carry[:2]
+    elif self.loom_cfg.loom_inkling_attnres:
+      carry = (x, M, (), ())
+      for layer in self.prelude_layers:
+        carry, _ = layer(carry, *bcast)
+      prelude_x, _, prelude_blocks, _ = carry
+      prev_bank = ()
+      for pass_idx in range(self.loom_cfg.loom_loop_repeats):
+        carry = (prelude_x, carry[1], prelude_blocks, prev_bank)
+        for layer in self.middle_layers:
+          carry, _ = layer(carry, *bcast, get_pass(pass_idx))
+        # Skip the Prelude partial block sealed by the first Middle layer.
+        prev_bank = (*carry[2][len(prelude_blocks) + 1:], carry[0])
+      carry = (*carry[:3], ())
+      for layer in self.coda_layers:
+        carry, _ = layer(carry, *bcast)
+      carry, _ = self.last_layer(carry, *bcast)
     elif self.loom_cfg.loom_vector_mudd:
       carry = (x, M, (x,))
       dilated = self.loom_cfg.loom_vector_mudd_dilated
@@ -2013,6 +2135,8 @@ class LoomDecoder(nn.Module):
         carry, _ = layer(carry, *bcast)
 
     hidden_state = carry[0]
+    if self.loom_cfg.loom_inkling_attnres:
+      hidden_state = self.attnres_final((*carry[2], hidden_state)).astype(hidden_state.dtype)
     if decoder_target_tokens is None:
       return self.lm_head.logits_from_hidden_states(hidden_state, deterministic=deterministic)
     return self.lm_head(

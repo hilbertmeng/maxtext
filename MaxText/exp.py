@@ -24230,6 +24230,14 @@ class LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWrite(Loo
     compare_runs = ['LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm']
 
 
+class LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWriteSharedXW(LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWrite):
+    """Share post-attention address features. The FFN value and write gate still use ln_m(x_out)."""
+    model_name = 'LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWriteSharedXW'
+    loom_share_write_xw = True
+    base_mlp_dim = 5368  # 5235 + round(400 / 3). Total 1,432,396,996.
+    compare_runs = ['LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWrite']
+
+
 class LoomFormerXLSiTU(LoomFormerXL):
     """LoomFormer-XL with SiTU bounded gated FFN (beta1=4.0, beta2=7.0; 1,432,396,996 params)."""
     model_name = 'LoomFormerXLSiTU'

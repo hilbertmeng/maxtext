@@ -103,6 +103,28 @@ class RoPEOverwriteTest(unittest.TestCase):
       self.assertEqual(sum(np.prod(x.shape) for x in jax.tree.leaves(params)), 432132628 + 76032)
     self._check_gradients([(exp, [])], adapter=True)
 
+  def test_xl_shared_write_features(self):
+    exp = 'LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWriteSharedXW'
+    with tempfile.TemporaryDirectory() as tmp:
+      (Path(tmp) / "loom_merge_test").mkdir()
+      cfg = _init_cfg(tmp, [f'exp_name={exp}', 'per_device_batch_size=1', 'max_target_length=128'])
+      self.assertTrue(cfg.loom_share_write_xw and cfg.loom_post_attn_write and cfg.loom_serial_ffn_m)
+      self.assertEqual(cfg.loom_last_ffn_x_dim, 6277)
+      model, mesh = _make_model_and_mesh(cfg)
+      tok = jnp.ones((1, 128), jnp.int32)
+      with mesh, nn_partitioning.axis_rules(cfg.logical_axis_rules):
+        tree = jax.eval_shape(lambda key: model.init({'params': key}, tok, jnp.arange(128)[None],
+            tok, tok.astype(jnp.float32), tok, enable_dropout=False), jax.random.PRNGKey(0))
+      params = max_utils.unbox_logicallypartioned(tree['params'])
+      self.assertEqual(sum(np.prod(x.shape) for x in jax.tree.leaves(params)), 1432396996)
+      layer = params['decoder']['layers']
+      self.assertNotIn('ffn_W_w1', layer)
+      self.assertIn('W_w1', layer['loom_mha'])
+      for write in (layer['ffn_m_write'], layer['loom_mha']['m_write']):
+        self.assertIn('W_w2', write)
+        self.assertIn('W_wg', write)
+    self._check_gradients([(exp, [])])
+
   def test_serial_delta_content(self):
     self._check_serial('LoomFormerMediumRoPEOverwriteSerialFFNMDeltaContent')
 

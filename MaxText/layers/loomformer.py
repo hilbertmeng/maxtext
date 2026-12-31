@@ -56,6 +56,7 @@ class LoomConfig:
   rope_overwrite: bool = False  # Replace trailing M-read Q/K coordinates instead of appending RoPE.
   loom_context_local_o: bool = False
   loom_serial_ffn_m: bool = False
+  loom_share_write_xw: bool = False
   loom_post_attn_write: bool = False
   loom_ffn_m_delta_content: bool = False
   loom_ffn_m_raw_delta: bool = False
@@ -146,6 +147,8 @@ class LoomConfig:
       raise ValueError("Context-conditioned O supports plain LoomFormer attention only")
     if self.loom_ffn_m_raw_delta and not self.loom_ffn_m_delta_content:
       raise ValueError("Raw delta requires delta content")
+    if self.loom_share_write_xw and not (self.loom_post_attn_write and self.loom_serial_ffn_m):
+      raise ValueError("Shared write features require PostAttnWrite and serial FFN_m")
     if type(self.loom_post_attn_write) is not bool:
       raise ValueError(f"loom_post_attn_write must be bool, got {self.loom_post_attn_write!r}")
     if self.loom_post_attn_write and self.loom_backbone != "llama":
@@ -1026,9 +1029,9 @@ class LoomMHA(nn.Module):
       xw = nn.gelu(raw[("W_w1",)])
       km_raw = self.m_write.W_w2(xw)
       wg_logits = raw[("m_write", "W_wg")] + jnp.asarray(nn.meta.unbox(params["m_write"]["b_wg"]), cfg.dtype)
-      return o_write, wg_logits, km_raw
+      return (o_write, wg_logits, km_raw), xw
     xw = nn.gelu(self.W_w1(h_post))
-    return self.m_write.factors(o_write, h_post, xw)
+    return self.m_write.factors(o_write, h_post, xw), xw
 
   def __call__(self, x: Array, positions: Array, segment_ids, M_in: Array, window: int, E=None):
     cfg, lc = self.config, self.loom_cfg
@@ -1160,7 +1163,8 @@ class LoomDecoderLayer(nn.Module):
             quant=self.quant,
             name="ffn_m",
         )
-      self.ffn_W_w1 = dense_proj(d_r, loom_init, ("embed", None), cfg, quant=self.quant, name="ffn_W_w1")
+      if not lc.loom_share_write_xw:
+        self.ffn_W_w1 = dense_proj(d_r, loom_init, ("embed", None), cfg, quant=self.quant, name="ffn_W_w1")
       self.ffn_m_write = MWrite(config=cfg, loom_cfg=lc, up_lead_axis=up_lead, name="ffn_m_write")
 
     self.dropout = nn.Dropout(rate=cfg.dropout_rate, broadcast_dims=(-2,))
@@ -1192,7 +1196,7 @@ class LoomDecoderLayer(nn.Module):
     # 2. Dual-branch FFN (`ffn_x` -> vector stream `x`; `ffn_m` -> matrix stream `M`, Paper Eq. 9)
     h2 = nn.with_logical_constraint(self.ln_2(x_mid), ("activation_batch", "activation_norm_length", "activation_embed"))
     if write_here and lc.loom_post_attn_write:
-      attn_write = self.loom_mha.post_attn_write_factors(attn_write, h2)
+      attn_write, xw_attn = self.loom_mha.post_attn_write_factors(attn_write, h2)
     df_x = self.ffn_x(h2, deterministic=deterministic)                        # btD->btD
     df_x = nn.with_logical_constraint(df_x, ("activation_batch", "activation_norm_length", "activation_embed"))
 
@@ -1214,7 +1218,8 @@ class LoomDecoderLayer(nn.Module):
       else:
         o_ffn = self.ffn_m(content_input, deterministic=deterministic)
       o_ffn = o_ffn.reshape(hm.shape[:2] + (n, d))
-      xw_f = nn.gelu(self.ffn_W_w1(hm))                                       # btD,Dm->btm
+      # Share only the address feature. Both factors() and the native write still gate on hm.
+      xw_f = xw_attn if lc.loom_share_write_xw else nn.gelu(self.ffn_W_w1(hm))
 
       if lc.loom_pallas and is_tpu_target(cfg, self.mesh):
         M = loom_pallas.write(

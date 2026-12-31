@@ -1459,7 +1459,7 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
                 use_qk_norm: bool, logit_scale_dim: int, valid_shift_mask, pass_idx: int = 0, E=None):
   """Fused TPU Pallas execution path for `LoomMHA` and `LoomPythiaMHA`."""
   from flax import linen as nn
-  from layers.loomformer import brickwall_rotate, mix_attention_outputs, select_pass
+  from layers.loomformer import mix_attention_outputs, select_pass
   cfg, lc = mha.config, mha.loom_cfg
   b, t = x.shape[:2]
   n, d, d_k, r_dim = cfg.num_query_heads, cfg.head_dim, lc.loom_d_k, lc.loom_rope_dim
@@ -1700,7 +1700,7 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
   write_projection = raw[("W_w1",)] if fused else mha.W_w1(x)
   xw = mha.write_floquet(write_projection, M_in, pass_idx) if lc.loom_m_floquet_ir else nn.gelu(write_projection)
   if lc.loom_m_port_rot:
-    o = brickwall_rotate(o, mha.write_port_angles(xw, pass_idx)[..., 0, :, :], odd=False)
+    o = mha.rotate_write_port(o, xw, pass_idx)
   if fused:
     km_raw = mha.m_write.project(xw, pass_idx)
     wg_logits = raw[("m_write", "W_wg")] + mha.m_write.gate_bias(pass_idx)

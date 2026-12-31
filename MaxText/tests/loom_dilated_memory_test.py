@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest import mock
 
@@ -21,6 +22,9 @@ import train
 ARMS = {"PortRot": (548_864, ("port_angles",)),
         "OsmpDecay": (271_392, ("osmp_update",)),
         "FloquetIR": (1_945_600, ("read_floquet", "write_floquet", "ffn_floquet"))}
+HALF_BLOCK_ARMS = {"PortRotHalfBlock": ("half_block", 1),
+                   "PortRotStaggeredHalfBlock": ("staggered_half_block", 2)}
+ARMS.update({suffix: (409_600 * count, ("port_angles",)) for suffix, (_, count) in HALF_BLOCK_ARMS.items()})
 TOY = [s for s in SMALL_LOOP[1:] if not s.startswith(("loom_d_k=", "head_dim=", "base_emb_dim="))]
 TOY += ["loom_d_k=16", "head_dim=33", "base_emb_dim=132"]
 
@@ -44,6 +48,27 @@ class LoomDilatedMemoryTest(unittest.TestCase):
       np.testing.assert_array_equal(rotated[..., unpaired], x[..., unpaired])
       np.testing.assert_array_equal(lf.brickwall_rotate(x, theta * 0, odd=odd), x)
 
+  def test_half_block_inverse_and_read_value_passthrough(self):
+    x = jax.random.normal(self.key, (2, 4, 16, 75))
+    alpha = jnp.linspace(-1, 1, 16)[None, None, :, None]
+    for mode, count in HALF_BLOCK_ARMS.values():
+      angles = alpha if count == 1 else jnp.concatenate((alpha, alpha * 0.7), axis=-1)
+      # The training path rounds each BF16 product and each composed rotation.
+      for dtype, rtol, atol in ((jnp.float32, 0, 1e-6), (jnp.bfloat16, 0.025, 0.02)):
+        value = x.astype(dtype)
+        with self.subTest(mode=mode, dtype=dtype):
+          write = lf.rotate_half_block_port(value, angles, mode=mode, reading=False)
+          result = lf.rotate_half_block_port(write, -angles, mode=mode, reading=True)
+          np.testing.assert_allclose(result.astype(jnp.float32), value.astype(jnp.float32), rtol=rtol, atol=atol)
+          np.testing.assert_array_equal(write[..., 74], value[..., 74])
+          identity = lf.rotate_half_block_port(value, jnp.zeros_like(angles), mode=mode, reading=False)
+          np.testing.assert_array_equal(identity, value)
+      layer = SimpleNamespace(read_port_angles=lambda *_: angles,
+                              loom_cfg=SimpleNamespace(loom_m_port_rot_mode=mode))
+      v, o = lf.LoomMHA.rotate_read_ports(layer, -x, x, None, 0)
+      np.testing.assert_array_equal(v, -x)
+      np.testing.assert_array_equal(o, lf.rotate_half_block_port(x, angles, mode=mode, reading=True))
+
   def test_osmp_initial_rates(self):
     cfg = mock.Mock(weight_dtype=jnp.float32, matmul_precision="default")
     layer = lf.LoomOSMPUpdate(cfg, 1)
@@ -60,12 +85,14 @@ class LoomDilatedMemoryTest(unittest.TestCase):
 
   def test_formal_configs_and_parameters(self):
     flags = ("loom_m_port_rot", "loom_m_osmp_decay", "loom_m_floquet_ir")
-    for i, (suffix, (new_params, _)) in enumerate(ARMS.items()):
+    for suffix, (new_params, _) in ARMS.items():
       with self.subTest(arm=suffix):
         cfg = _init_cfg(self.tmp, [f"exp_name={DILATED_MUDD_EXP}{suffix}",
                                   "max_target_length=128", "per_device_batch_size=1", "loom_pallas=False"])
-        self.assertEqual(tuple(getattr(cfg, flag) for flag in flags), tuple(i == q for q in range(3)))
-        self.assertEqual((cfg.steps, cfg.learning_rate_schedule_steps), (3000, 15600))
+        port_rot = suffix.startswith("PortRot")
+        self.assertEqual(tuple(getattr(cfg, flag) for flag in flags), (port_rot, suffix == "OsmpDecay", suffix == "FloquetIR"))
+        self.assertEqual(cfg.loom_m_port_rot_mode, HALF_BLOCK_ARMS.get(suffix, ("brickwall", 1))[0])
+        self.assertEqual((cfg.steps, cfg.learning_rate_schedule_steps), (6000 if port_rot else 3000, 15600))
         self.assertEqual((cfg.base_mlp_dim, cfg.loom_last_ffn_x_dim), (2287, 3690))
         model, mesh = _make_model_and_mesh(cfg)
         with mesh, nn_partitioning.axis_rules(cfg.logical_axis_rules):
@@ -81,6 +108,9 @@ class LoomDilatedMemoryTest(unittest.TestCase):
   def check_arm(self, suffix):
     _, modules = ARMS[suffix]
     overrides = [*TOY, "remat_policy=full"]
+    if suffix in HALF_BLOCK_ARMS:
+      overrides = [s for s in overrides if not s.startswith(("head_dim=", "base_emb_dim="))]
+      overrides += ["head_dim=75", "base_emb_dim=300"]
     baseline_cfg = _init_cfg(self.tmp, [f"exp_name={DILATED_MUDD_EXP}", *overrides, "loom_pallas=False"])
     cfg = _init_cfg(self.tmp, [f"exp_name={DILATED_MUDD_EXP}{suffix}", *overrides, "loom_pallas=False"])
     fused_cfg = _init_cfg(self.tmp, [f"exp_name={DILATED_MUDD_EXP}{suffix}", *overrides, "loom_pallas=True"])
@@ -136,6 +166,12 @@ class LoomDilatedMemoryTest(unittest.TestCase):
 
   def test_port_rotation_paths_and_gradients(self):
     self.check_arm("PortRot")
+
+  def test_half_block_paths_and_gradients(self):
+    self.check_arm("PortRotHalfBlock")
+
+  def test_staggered_half_block_paths_and_gradients(self):
+    self.check_arm("PortRotStaggeredHalfBlock")
 
   def test_osmp_paths_and_gradients(self):
     self.check_arm("OsmpDecay")

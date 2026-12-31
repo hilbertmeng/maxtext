@@ -24551,6 +24551,24 @@ class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddPortRot(
     compare_runs = ['LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMudd']
 
 
+class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddPortRotHalfBlock(
+    LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddPortRot
+):
+    """Use the same contiguous half-block rotation at the three memory ports."""
+    model_name = 'LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddPortRotHalfBlock'
+    loom_m_port_rot_mode = 'half_block'
+    compare_runs = ['LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddPortRot',
+                    'LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMudd']
+
+
+class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddPortRotStaggeredHalfBlock(
+    LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddPortRotHalfBlock
+):
+    """Use two staggered half-block rotations with reverse order at the read port."""
+    model_name = 'LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddPortRotStaggeredHalfBlock'
+    loom_m_port_rot_mode = 'staggered_half_block'
+
+
 class LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMuddOsmpDecay(
     LoomFormerMediumP5M8x3C5WriteVNormPlainLoopDilatedMudd
 ):

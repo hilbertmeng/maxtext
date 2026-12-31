@@ -99,6 +99,7 @@ class LoomConfig:
   loom_vector_mudd_per_pass: bool = False
   loom_vector_mudd_dilated: bool = False
   loom_m_port_rot: bool = False
+  loom_m_port_rot_mode: str = "brickwall"
   loom_m_osmp_decay: bool = False
   loom_m_floquet_ir: bool = False
   loom_qk_scale_dim: str = "head_dim"  # 'head_dim' | 'qk_dim'
@@ -166,6 +167,10 @@ class LoomConfig:
         raise ValueError(f"{flag} must be bool")
       if enabled and not self.loom_vector_mudd_dilated:
         raise ValueError(f"{flag} requires Dilated Loom MUDD")
+    if self.loom_m_port_rot_mode not in ("brickwall", "half_block", "staggered_half_block"):
+      raise ValueError(f"Unknown Loom port rotation mode: {self.loom_m_port_rot_mode!r}")
+    if self.loom_m_port_rot_mode != "brickwall" and (not self.loom_m_port_rot or head_dim != 75):
+      raise ValueError("Half-block rotation requires loom_m_port_rot and a head dimension of 75")
     if (self.loom_m_osmp_decay or self.loom_m_floquet_ir) and self.loom_d_k <= _M_SLOW_SLOTS:
       raise ValueError("Slow/fast memory experiments need more than eight slots")
     if num_heads * head_dim != emb_dim:
@@ -366,6 +371,8 @@ def select_pass(value, num_passes, pass_idx):
 
 
 _M_SLOW_SLOTS = 8
+_PORT_ROT_FREQ_37 = np.geomspace(0.5, 2.0, 37, dtype=np.float32)
+_PORT_ROT_FREQ_36 = np.geomspace(0.5, 2.0, 36, dtype=np.float32)
 
 
 def brickwall_rotate(values, angles, *, odd):
@@ -381,20 +388,51 @@ def brickwall_rotate(values, angles, *, odd):
   return jnp.concatenate((values[..., :start], body, values[..., stop:]), axis=-1)
 
 
+def half_block_rotate(values, angle, *, staggered=False):
+  """Rotate contiguous halves of a 75-wide memory port."""
+  start, stop, frequencies = (1, 73, _PORT_ROT_FREQ_36) if staggered else (0, 74, _PORT_ROT_FREQ_37)
+  phase = angle * frequencies
+  cosine = jnp.cos(phase).astype(values.dtype)
+  sine = jnp.sin(phase).astype(values.dtype)
+  left, right = values[..., start:37], values[..., 37:stop]
+  blocks = (cosine * left - sine * right, sine * left + cosine * right, values[..., stop:])
+  return jnp.concatenate((values[..., :1], *blocks) if staggered else blocks, axis=-1)
+
+
+def rotate_half_block_port(values, angles, *, mode, reading):
+  alpha = angles[..., :1]
+  if mode == "half_block":
+    return half_block_rotate(values, alpha)
+  beta = angles[..., 1:2]
+  if reading:
+    return half_block_rotate(half_block_rotate(values, beta, staggered=True), alpha)
+  return half_block_rotate(half_block_rotate(values, alpha), beta, staggered=True)
+
+
+def rotate_memory_write(values, angles, mode):
+  if mode == "brickwall":
+    return brickwall_rotate(values, angles[..., 0, :, :], odd=False)
+  return rotate_half_block_port(values, angles, mode=mode, reading=False)
+
+
 class LoomPortAngles(nn.Module):
   config: Any
   num_passes: int
   ports: int
+  mode: str = "brickwall"
 
   @nn.compact
   def __call__(self, x, pass_idx):
     heads = self.config.num_query_heads
+    angles_per_head = 2 if self.mode == "staggered_half_block" else 1
     kernel = pass_param(self, "kernel", nn.initializers.zeros, (None, None),
-                        (x.shape[-1], self.ports * heads), self.num_passes)
+                        (x.shape[-1], self.ports * heads * angles_per_head), self.num_passes)
     angles = jnp.einsum("...r,rh->...h", x.astype(jnp.float32),
                         select_pass(kernel, self.num_passes, pass_idx).astype(jnp.float32),
                         precision=lax.Precision(self.config.matmul_precision))
-    return angles.reshape(*x.shape[:-1], self.ports, heads, 1)
+    if self.mode == "brickwall":
+      return angles.reshape(*x.shape[:-1], self.ports, heads, 1)
+    return angles.reshape(*x.shape[:-1], heads, angles_per_head)
 
 
 class LoomFloquetBottleneck(nn.Module):
@@ -980,7 +1018,9 @@ class LoomMHA(nn.Module):
     self.m_shift = MShift(config=cfg, loom_cfg=lc, num_passes=self.read_passes, name="m_shift")
     self.W_r1 = dense_proj(d_r, loom_init, ("embed", None), cfg, name="W_r1")
     if lc.loom_m_port_rot:
-      self.read_port_angles = LoomPortAngles(cfg, self.num_passes, 2, name="read_port_angles")
+      mode = lc.loom_m_port_rot_mode
+      self.read_port_angles = LoomPortAngles(cfg, self.num_passes, 2 if mode == "brickwall" else 1,
+                                            mode, name="read_port_angles")
     if lc.loom_m_floquet_ir:
       self.read_floquet = LoomFloquetBottleneck(cfg, self.num_passes, name="read_floquet")
 
@@ -1058,7 +1098,8 @@ class LoomMHA(nn.Module):
     if self.write_M:
       self.W_w1 = dense_proj(d_r, loom_init, ("embed", None), cfg, name="W_w1")
       if lc.loom_m_port_rot:
-        self.write_port_angles = LoomPortAngles(cfg, self.num_passes, 1, name="write_port_angles")
+        self.write_port_angles = LoomPortAngles(cfg, self.num_passes, 1, lc.loom_m_port_rot_mode,
+                                               name="write_port_angles")
       if lc.loom_m_floquet_ir:
         self.write_floquet = LoomFloquetBottleneck(cfg, self.num_passes, name="write_floquet")
       write_passes = self.num_passes if lc.loom_loop_untie_write else 1
@@ -1193,8 +1234,15 @@ class LoomMHA(nn.Module):
 
   def rotate_read_ports(self, v, o_m, xr, pass_idx):
     angles = self.read_port_angles(xr, pass_idx)
+    mode = self.loom_cfg.loom_m_port_rot_mode
+    if mode != "brickwall":
+      return v, rotate_half_block_port(o_m, angles, mode=mode, reading=True)
     return (brickwall_rotate(v, angles[..., 0, :, :], odd=True),
             brickwall_rotate(o_m, angles[..., 1, :, :], odd=True))
+
+  def rotate_write_port(self, values, xw, pass_idx):
+    angles = self.write_port_angles(xw, pass_idx)
+    return rotate_memory_write(values, angles, self.loom_cfg.loom_m_port_rot_mode)
 
   def __call__(self, x: Array, positions: Array, segment_ids, M_in: Array, window: int, pass_idx: int = 0, E=None):
     cfg, lc = self.config, self.loom_cfg
@@ -1264,7 +1312,7 @@ class LoomMHA(nn.Module):
     write_projection = self.W_w1(x)
     xw = self.write_floquet(write_projection, M_in, pass_idx) if lc.loom_m_floquet_ir else nn.gelu(write_projection)
     if lc.loom_m_port_rot:
-      o = brickwall_rotate(o, self.write_port_angles(xw, pass_idx)[..., 0, :, :], odd=False)
+      o = self.rotate_write_port(o, xw, pass_idx)
     return dx, M_in, self.m_write.factors(o, x, xw, pass_idx)
 
 
@@ -1456,7 +1504,8 @@ class LoomDecoderLayer(nn.Module):
       )
       self.ffn_W_w1 = dense_proj(d_r, loom_init, ("embed", None), cfg, quant=self.quant, name="ffn_W_w1")
       if lc.loom_m_port_rot:
-        self.ffn_port_angles = LoomPortAngles(cfg, self.num_passes, 1, name="ffn_port_angles")
+        self.ffn_port_angles = LoomPortAngles(cfg, self.num_passes, 1, lc.loom_m_port_rot_mode,
+                                             name="ffn_port_angles")
       if lc.loom_m_floquet_ir:
         self.ffn_floquet = LoomFloquetBottleneck(cfg, self.num_passes, name="ffn_floquet")
       if lc.loom_m_osmp_decay:
@@ -1542,7 +1591,7 @@ class LoomDecoderLayer(nn.Module):
       xw_f = (self.ffn_floquet(write_projection, memory_at_entry, pass_idx)
               if lc.loom_m_floquet_ir else nn.gelu(write_projection))
       if lc.loom_m_port_rot:
-        o_ffn = brickwall_rotate(o_ffn, self.ffn_port_angles(xw_f, pass_idx)[..., 0, :, :], odd=False)
+        o_ffn = rotate_memory_write(o_ffn, self.ffn_port_angles(xw_f, pass_idx), lc.loom_m_port_rot_mode)
 
       ffn_divisor = None if lc.loom_ffn_write_v_norm else 1.0
       if lc.loom_pallas and is_tpu_target(cfg, self.mesh):

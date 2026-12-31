@@ -24448,6 +24448,7 @@ class LoomFormerMediumSerialLinearWriteVNorm(LoomFormerMedium):
 
 class LoomFormerMediumSerialLinearWriteVNormOsmp(LoomFormerMediumSerialLinearWriteVNorm):
     """Add layer-end per-slot retention and write-address scaling."""
+    # code_commit: 1efcff9; UC1a v5p-16, approximately 0.692 step/s after startup.
     model_name = 'LoomFormerMediumSerialLinearWriteVNormOsmp'
     loom_m_osmp = True
     # Repay 140,352 OSMP parameters with 140,400 fewer vector FFN parameters.

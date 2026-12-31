@@ -28,3 +28,9 @@ main-only model defaults concern an alternate serial FFN configuration.
 The baseline already enables TensorBoard GCS rotation every 500 steps.
 Use `loom-serial-osmp-1231` on spot v5p-16, us-central1-a primary and
 us-east5-a backup, following the direct control and recent Medium leases.
+
+Started on `1efcff9` in us-central1-a. Both workers loaded the exact
+AOT and logged matching finite losses through step 56. Observed throughput
+after initialization was about 0.692 step/s versus 0.715 step/s for the
+baseline at startup. Bam #5124 requests the first loss and gradient
+comparison at 1,000 steps.

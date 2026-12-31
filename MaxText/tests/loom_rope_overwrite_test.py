@@ -187,7 +187,10 @@ class RoPEOverwriteTest(unittest.TestCase):
             grads = max_utils.unbox_logicallypartioned(grads)
             for (path, ref), value in zip(jax.tree.leaves_with_path(g_expected), jax.tree.leaves(grads)):
               if adapter and '_adapter' in jax.tree_util.keystr(path) and "['down']" in jax.tree_util.keystr(path):
-                self.assertGreater(float(jnp.linalg.norm(ref[..., 24:, :])), 0)
+                matrix = jnp.moveaxis(ref, cfg.param_scan_axis, 0) if ref.ndim == 3 else ref
+                self.assertEqual(matrix.shape[-2:], (32, 16))
+                for grad in matrix.reshape(-1, 32, 16):
+                  self.assertGreater(float(jnp.linalg.norm(grad[24:])), 0, jax.tree_util.keystr(path))
               self.assertTrue(bool(jnp.all(jnp.isfinite(value))), jax.tree_util.keystr(path))
               np.testing.assert_allclose(value, ref, rtol=5e-4, atol=2e-7, err_msg=jax.tree_util.keystr(path))
 

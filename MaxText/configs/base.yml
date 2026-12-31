@@ -791,6 +791,7 @@ loom_backbone: 'llama' # 'llama' | 'pythia'
 loom_d_k: 32
 loom_d_r: 256
 loom_rope_dim: 18
+loom_qk_read_adapter_rank: 0 # head-shared correction from the full M read to retained NoPE coordinates
 rope_overwrite: False # Loom: replace trailing M-read Q/K coordinates with standard RoPE instead of appending.
 loom_ffn_m_type: swiglu # swiglu, gelu (two projections), linear or linear_gelu (one projection)
 loom_ffn_m_delta_content: False # Only FFN_m content sees normalized FFN_x delta

@@ -24007,6 +24007,13 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWrite
     compare_runs = ['LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm', 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearPostAttnWrite']
 
 
+class LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWriteQKAdapterR16(LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWrite):
+    """Learn independent shared-head Q/K corrections from all 75 M coordinates before overwrite."""
+    model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWriteQKAdapterR16'
+    loom_qk_read_adapter_rank = 16
+    compare_runs = ['LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWrite', 'LoomFormerMediumSerialFFNMLinearEmbedAndFFNMNormPostAttnWrite']
+
+
 class LoomFormerMediumSerialFFNMLinearEmbedAndFFNMNorm(LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm):
     """Full 75 NoPE + 18 RoPE with per-head embedding and linear FFN_m value normalization."""
     model_name = 'LoomFormerMediumSerialFFNMLinearEmbedAndFFNMNorm'

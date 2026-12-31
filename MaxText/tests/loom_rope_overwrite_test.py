@@ -87,6 +87,22 @@ class RoPEOverwriteTest(unittest.TestCase):
       with self.subTest(suffix=suffix):
         self._check_serial('LoomFormerMediumRoPEOverwriteSerialFFNM' + suffix)
 
+  def test_qk_read_adapter(self):
+    exp = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWriteQKAdapterR16'
+    with tempfile.TemporaryDirectory() as tmp:
+      (Path(tmp) / "loom_merge_test").mkdir()
+      cfg = _init_cfg(tmp, [f'exp_name={exp}', 'per_device_batch_size=1', 'max_target_length=128'])
+      self.assertEqual(cfg.loom_qk_read_adapter_rank, 16)
+      self.assertTrue(cfg.loom_post_attn_write and cfg.loom_pallas and cfg.loom_splash and cfg.rope_overwrite)
+      model, mesh = _make_model_and_mesh(cfg)
+      tok = jnp.ones((1, 128), jnp.int32)
+      with mesh, nn_partitioning.axis_rules(cfg.logical_axis_rules):
+        tree = jax.eval_shape(lambda key: model.init({'params': key}, tok, jnp.arange(128)[None],
+            tok, tok.astype(jnp.float32), tok, enable_dropout=False), jax.random.PRNGKey(0))
+      params = max_utils.unbox_logicallypartioned(tree['params'])
+      self.assertEqual(sum(np.prod(x.shape) for x in jax.tree.leaves(params)), 432132628 + 76032)
+    self._check_gradients([(exp, [])], adapter=True)
+
   def test_serial_delta_content(self):
     self._check_serial('LoomFormerMediumRoPEOverwriteSerialFFNMDeltaContent')
 
@@ -117,11 +133,11 @@ class RoPEOverwriteTest(unittest.TestCase):
       self.assertEqual(sum(np.prod(x.shape) for x in jax.tree.leaves(params)), 432112228 + 17 * 1200)
     self._check_gradients([(exp, [])], overwrite=cfg.rope_overwrite)
 
-  def _check_gradients(self, cases, overwrite=True):
+  def _check_gradients(self, cases, overwrite=True, adapter=False):
     # CPU interpretation exercises the real packed read, shift, pre-norm and both writers.
     original_read, original_write = lp.read, lp.write
     def read(*args, **kwargs):
-      self.assertEqual(kwargs['qk_cols'], 24 if overwrite else 32)
+      self.assertEqual(kwargs['qk_cols'], 24 if overwrite and not adapter else 32)
       return original_read(*args, **kwargs, interpret=True)
     def write(*args, **kwargs):
       return original_write(*args, **kwargs, interpret=True)
@@ -151,6 +167,16 @@ class RoPEOverwriteTest(unittest.TestCase):
             def loss(m, p):
               xent, _, _ = m.apply({'params': p}, tok, pos, target, mask, seg, enable_dropout=False)
               return jnp.mean(xent)
+            if adapter:
+              plain, _ = _make_model_and_mesh(_init_cfg(tmp, common + ['loom_pallas=False', 'loom_qk_read_adapter_rank=0']))
+              base = plain.init({'params': jax.random.PRNGKey(0)}, tok, pos, target, mask, seg, enable_dropout=False)
+              np.testing.assert_array_equal(loss(model, variables['params']), loss(plain, base['params']))
+              # Exercise both factors and all input coordinates, including the discarded tail.
+              def perturb(path, v):
+                if '_adapter' in jax.tree_util.keystr(path) and "['up']" in jax.tree_util.keystr(path):
+                  return jax.random.normal(jax.random.PRNGKey(13), v.shape, dtype=v.dtype) * .08
+                return v
+              variables = jax.tree.map_with_path(perturb, variables)
             expected, g_expected = jax.jit(jax.value_and_grad(lambda p: loss(model, p)))(variables['params'])
             with mock.patch.object(lf, 'is_tpu_target', return_value=True), \
                  mock.patch.object(lp, 'read', side_effect=read), mock.patch.object(lp, 'write', side_effect=write):
@@ -160,6 +186,8 @@ class RoPEOverwriteTest(unittest.TestCase):
             g_expected = max_utils.unbox_logicallypartioned(g_expected)
             grads = max_utils.unbox_logicallypartioned(grads)
             for (path, ref), value in zip(jax.tree.leaves_with_path(g_expected), jax.tree.leaves(grads)):
+              if adapter and '_adapter' in jax.tree_util.keystr(path) and "['down']" in jax.tree_util.keystr(path):
+                self.assertGreater(float(jnp.linalg.norm(ref[..., 24:, :])), 0)
               self.assertTrue(bool(jnp.all(jnp.isfinite(value))), jax.tree_util.keystr(path))
               np.testing.assert_allclose(value, ref, rtol=5e-4, atol=2e-7, err_msg=jax.tree_util.keystr(path))
 

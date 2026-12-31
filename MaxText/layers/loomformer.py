@@ -52,6 +52,7 @@ class LoomConfig:
   loom_d_k: int = 32
   loom_d_r: int = 256
   loom_rope_dim: int = 18
+  loom_qk_read_adapter_rank: int = 0
   rope_overwrite: bool = False  # Replace trailing M-read Q/K coordinates instead of appending RoPE.
   loom_context_local_o: bool = False
   loom_serial_ffn_m: bool = False
@@ -134,6 +135,11 @@ class LoomConfig:
         raise ValueError(f"{name} must be a positive integer, got {val!r}")
     if self.loom_rope_dim % 2 != 0:
       raise ValueError(f"loom_rope_dim must be even, got {self.loom_rope_dim}")
+    rank = self.loom_qk_read_adapter_rank
+    if type(rank) is not int or rank < 0 or (rank and (
+        not self.rope_overwrite or rank > self.qk_nope_dim(head_dim) or self.loom_dme_enabled
+        or self.loom_backbone != "llama" or self.loom_attention != "splash")):
+      raise ValueError("Q/K read adapters require overwrite, rank <= NoPE width, and plain Llama Loom attention")
     if not isinstance(self.rope_overwrite, bool):
       raise ValueError(f"rope_overwrite must be bool, got {self.rope_overwrite!r}")
     if self.loom_context_local_o and (self.loom_backbone != "llama" or self.loom_dme_enabled or self.loom_attention != "splash"):
@@ -757,6 +763,25 @@ class LoomSharedXrDCProj(nn.Module):
     return self.unpack_raw(raw_w, dd_raw)
 
 
+class QKReadAdapter(nn.Module):
+  """Rectangular identity plus a low-rank map, shared across heads in one layer and arm."""
+
+  rank: int
+  width: int
+  weight_dtype: Any
+  precision: Any
+
+  @nn.compact
+  def __call__(self, u):
+    d = u.shape[-1]
+    down = self.param("down", nn.with_logical_partitioning(
+        nn.initializers.normal(d ** -0.5), (None, None)), (d, self.rank), self.weight_dtype)
+    up = self.param("up", nn.with_logical_partitioning(
+        nn.initializers.zeros, (None, None)), (self.rank, self.width), self.weight_dtype)
+    h = jnp.matmul(u, down.astype(u.dtype), precision=self.precision)
+    return u[..., :self.width] + jnp.matmul(h, up.astype(u.dtype), precision=self.precision)
+
+
 class LoomMHA(nn.Module):
   """Loom Multi-Head Attention sub-layer on Llama backbone (Paper Section 3.2 Eqs. 5-8)."""
 
@@ -786,6 +811,10 @@ class LoomMHA(nn.Module):
       return jnp.reshape(src, shape).astype(dtype)
 
     v_up_init = vo_clone_init if lc.loom_clone_vo_init else None
+    if lc.loom_qk_read_adapter_rank:
+      args = (lc.loom_qk_read_adapter_rank, lc.qk_nope_dim(d), cfg.weight_dtype, jax.lax.Precision(cfg.matmul_precision))
+      self.q_adapter = QKReadAdapter(*args, name="q_adapter")
+      self.k_adapter = QKReadAdapter(*args, name="k_adapter")
     self.read_q = MRead(config=cfg, loom_cfg=lc, up_lead_axis=up_lead, name="read_q")
     self.read_k = MRead(config=cfg, loom_cfg=lc, up_lead_axis=up_lead, name="read_k")
     self.read_o = MRead(config=cfg, loom_cfg=lc, up_lead_axis=up_lead, name="read_o")
@@ -1035,7 +1064,10 @@ class LoomMHA(nn.Module):
 
     # 2. Append vector-stream RoPE, or overwrite the trailing M-read coordinates.
     nope_dim = lc.qk_nope_dim(d)
-    q_tilde, k_tilde = q_tilde[..., :nope_dim], k_tilde[..., :nope_dim]
+    if lc.loom_qk_read_adapter_rank:
+      q_tilde, k_tilde = self.q_adapter(q_tilde), self.k_adapter(k_tilde)
+    else:
+      q_tilde, k_tilde = q_tilde[..., :nope_dim], k_tilde[..., :nope_dim]
     qr_raw, kr_raw = self.W_q(x), self.W_k(x)                                 # btD,D(nr)->btnr
     if fuse_qknorm:
       q = rms_norm_unit(jnp.concatenate((q_tilde, qr_raw), axis=-1), eps) * jnp.asarray(self.q_norm_scale, cfg.dtype)

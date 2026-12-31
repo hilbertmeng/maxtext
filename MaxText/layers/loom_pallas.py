@@ -1633,7 +1633,8 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
       k_key, dyn["k"],
       vo_key, dyn["o"], dyn["v"],
       qr, kr,
-      qk_cols=nope_dim,
+      # Keep the full M read until after the head-shared adapter.
+      qk_cols=d if lc.loom_qk_read_adapter_rank else nope_dim,
       read_epsilon=read_eps,
       key_scale=key_scale,
       forward_tile=lc.loom_pallas_read_tile,
@@ -1655,6 +1656,10 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
       rom=rom_arg,
   )
   q, k, v, o_m, M_pass = outs[:5]
+  if lc.loom_qk_read_adapter_rank:
+    # q is already scaled in read(). Linear adaptation commutes with that scalar.
+    q = jnp.concatenate((mha.q_adapter(q[..., :d]), q[..., d:]), axis=-1)
+    k = jnp.concatenate((mha.k_adapter(k[..., :d]), k[..., d:]), axis=-1)
   if lc.loom_dme_enabled and not (fused and fuse_ram_rom):
     if E is None:
       raise ValueError("DME-enabled Pallas wrapper requires its segment ROM")

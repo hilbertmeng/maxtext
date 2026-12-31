@@ -1,0 +1,7 @@
+# Medium shared-head Q/K read adapter
+
+LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWriteQKAdapterR16 runs from a6993c85f73a82faada7d185c80d00b399d1105d in codex/loom-serial-width, /home/xd/.codex/worktrees/loom-serial-width/maxtext. TPU xd-v5p-16-qkad16-1231-maxtext, UE5a primary, UC1a backup, temporary EW4b candidate. Group medium-qkad-1231. Logs and reports under /data0/xd/bam_diagnostics/medium-qk-adapter-1231. 13,500 steps.
+
+Within each arm, use the first 57 of 75 M-read coordinates plus a learned 75 x 16 x 57 correction shared across heads. Separate Q and K weights per layer. Pallas returns all 75 content coordinates, and the wrapper applies the linear adapter without rescaling Q twice. Splash receives 57+18. Only 76,032 extra parameters, FFN unchanged. Fixed the scan-axis handling in the test in b59e766 after sealing. Parent loss at initialization and full-model native vs interpreted Pallas gradients with nonzero corrections were checked on reduced shapes.
+
+Matched controls are LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWrite and LoomFormerMediumSerialFFNMLinearEmbedAndFFNMNormPostAttnWrite. Compare the loss decrease relative to overwrite with the loss decrease from switching to full NoPE, using the same steps. Avoid interpreting the quotient when the denominator is near zero. Predicted -.0026 vs overwrite, about 60% recovery, .68 steps/s.

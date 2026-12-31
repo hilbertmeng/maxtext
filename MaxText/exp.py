@@ -24479,6 +24479,16 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWrite
     compare_runs = ['LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm', 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearPostAttnWrite']
 
 
+class LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWriteQKAdapterR16(LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWrite):
+    """Learn independent shared-head Q/K corrections from all 75 M coordinates before overwrite."""
+    # ledger only: codex/loom-serial-width, /home/xd/.codex/worktrees/loom-serial-width/maxtext.
+    # code_commit: a6993c8
+    # xd-v5p-16-qkad16-1231-maxtext UC1a, steps 20-99 mean .65756 step/s.
+    model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWriteQKAdapterR16'
+    loom_qk_read_adapter_rank = 16
+    compare_runs = ['LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWrite', 'LoomFormerMediumSerialFFNMLinearEmbedAndFFNMNormPostAttnWrite']
+
+
 class LoomFormerMediumSerialFFNMLinearEmbedAndFFNMNorm(LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm):
     """Full 75 NoPE + 18 RoPE with per-head embedding and linear FFN_m value normalization."""
     # ledger only: codex/loom-serial-width, /home/xd/.codex/worktrees/loom-serial-width/maxtext.

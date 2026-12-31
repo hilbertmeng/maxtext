@@ -24484,6 +24484,7 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWrite
     # ledger only: codex/loom-serial-width, /home/xd/.codex/worktrees/loom-serial-width/maxtext.
     # code_commit: a6993c8
     # xd-v5p-16-qkad16-1231-maxtext UC1a, steps 20-99 mean .65756 step/s.
+    # Completed 13,500/P2. Final five -.000481 vs overwrite, +.003862 vs full NoPE, 11.1% gap recovered.
     model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWriteQKAdapterR16'
     loom_qk_read_adapter_rank = 16
     compare_runs = ['LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWrite', 'LoomFormerMediumSerialFFNMLinearEmbedAndFFNMNormPostAttnWrite']

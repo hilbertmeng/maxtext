@@ -24446,6 +24446,16 @@ class LoomFormerMediumSerialLinearWriteVNorm(LoomFormerMedium):
     compare_runs = ['LoomFormerMedium']
 
 
+class LoomFormerMediumSerialLinearWriteVNormOsmp(LoomFormerMediumSerialLinearWriteVNorm):
+    """Add layer-end per-slot retention and write-address scaling."""
+    model_name = 'LoomFormerMediumSerialLinearWriteVNormOsmp'
+    loom_m_osmp = True
+    # Repay 140,352 OSMP parameters with 140,400 fewer vector FFN parameters.
+    base_mlp_dim = 3236
+    loom_last_ffn_x_dim = 3899
+    compare_runs = ['LoomFormerMediumSerialLinearWriteVNorm']
+
+
 class LoomFormerMediumSerialLinearWriteVNormMudd(LoomFormerMediumSerialLinearWriteVNorm):
     """Measure incremental X history routing at unchanged FFN widths."""
     model_name = 'LoomFormerMediumSerialLinearWriteVNormMudd'

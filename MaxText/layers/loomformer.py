@@ -96,6 +96,7 @@ class LoomConfig:
   loom_write_eps: Optional[float] = None
   loom_embed_write_divisor: Optional[float] = None
   loom_ffn_write_v_norm: bool = False
+  loom_m_osmp: bool = False
   loom_vector_mudd: bool = False
   loom_vector_mudd_per_pass: bool = False
   loom_qk_scale_dim: str = "head_dim"  # 'head_dim' | 'qk_dim'
@@ -163,6 +164,10 @@ class LoomConfig:
       raise ValueError("Linear memory content requires the post-FFN residual")
     if self.loom_serial_ffn_m and self.loom_backbone != "llama":
       raise ValueError("Serial FFN_m requires the Llama LoomFormer backbone")
+    if type(self.loom_m_osmp) is not bool:
+      raise ValueError("loom_m_osmp must be bool")
+    if self.loom_m_osmp and (self.loom_backbone != "llama" or self.loom_d_k != 32):
+      raise ValueError("Loom OSMP requires a Llama Loom backbone with 32 memory slots")
     if not isinstance(self.loom_mha_head_gate, bool):
       raise ValueError(f"loom_mha_head_gate must be bool, got {self.loom_mha_head_gate!r}")
     if type(self.loom_dme_enabled) is not bool:
@@ -1344,6 +1349,32 @@ class LoomDecoderLayer(nn.Module):
       self.ffn_m_write = MWrite(
           config=cfg, loom_cfg=lc, up_lead_axis=up_lead, num_passes=write_passes, name="ffn_m_write",
       )
+      if lc.loom_m_osmp:
+        def decay_bias_init(_key, _shape, dtype):
+          return jnp.concatenate((
+              jnp.full((8,), 5.5, dtype),
+              jnp.linspace(3.5, 2.2, 12, dtype=dtype),
+              jnp.linspace(2.0, 1.0, 12, dtype=dtype),
+          ))
+
+        def wgate_bias_init(_key, _shape, dtype):
+          return jnp.concatenate((
+              jnp.full((8,), logit(0.45), dtype),
+              jnp.full((24,), logit(0.95), dtype),
+          ))
+
+        self.osmp_W_decay = self.param(
+            "osmp_W_decay", nn.with_logical_partitioning(nn.initializers.zeros, (None, "kv")),
+            (d_r, lc.loom_d_k), cfg.weight_dtype,
+        )
+        self.osmp_decay_bias = self.param(
+            "osmp_decay_bias", nn.with_logical_partitioning(decay_bias_init, ("kv",)),
+            (lc.loom_d_k,), cfg.weight_dtype,
+        )
+        self.osmp_wgate_bias = self.param(
+            "osmp_wgate_bias", nn.with_logical_partitioning(wgate_bias_init, ("kv",)),
+            (lc.loom_d_k,), cfg.weight_dtype,
+        )
 
     self.dropout = nn.Dropout(rate=cfg.dropout_rate, broadcast_dims=(-2,))
     if isinstance(self.history_slots, tuple):
@@ -1414,11 +1445,24 @@ class LoomDecoderLayer(nn.Module):
       content = self.ffn_m(hm) if lc.loom_serial_linear else self.ffn_m(hm, deterministic=deterministic)
       o_ffn = content.reshape(hm.shape[:2] + (n, d))
       xw_f = nn.gelu(self.ffn_W_w1(hm))                                       # btD,Dm->btm
+      ffn_write = self.ffn_m_write.factors(o_ffn, hm, xw_f, pass_idx)
+
+      if lc.loom_m_osmp:
+        # Scale both write addresses before their normalizations.
+        slot_w = jax.nn.sigmoid(self.osmp_wgate_bias.astype(jnp.float32)).astype(xw_f.dtype)
+        attn_write = (*attn_write[:2], attn_write[2] * slot_w)
+        ffn_write = (*ffn_write[:2], ffn_write[2] * slot_w)
+        decay_logits = jnp.einsum(
+            "btr,rk->btk", xw_f.astype(jnp.float32), self.osmp_W_decay.astype(jnp.float32),
+            precision=lax.Precision(cfg.matmul_precision),
+        )
+        gamma = jax.nn.sigmoid(decay_logits + self.osmp_decay_bias.astype(jnp.float32))
+        M = (gamma[..., None] * M.astype(jnp.float32)).astype(M.dtype)
 
       if lc.loom_pallas and is_tpu_target(cfg, self.mesh):
         ffn_divisor = None if lc.loom_ffn_write_v_norm else 1.0
         M = loom_pallas.write(
-            M, [attn_write, self.ffn_m_write.factors(o_ffn, hm, xw_f, pass_idx)],
+            M, [attn_write, ffn_write],
             epsilon=write_eps, content_divisors=(None, ffn_divisor),
             forward_tile=128, reverse_tile=128, vmem_mib=lc.loom_pallas_vmem_mib,
         )
@@ -1426,9 +1470,11 @@ class LoomDecoderLayer(nn.Module):
         o_attn, wg_a_logits, km_a_raw = attn_write
         km_a = rms_norm_unit(km_a_raw, write_eps) * jax.nn.sigmoid(wg_a_logits)[..., None]  # btnk,btn1->btnk
         dM_attn = jnp.einsum("btnk,btnd->btkd", km_a, rms_norm_unit(o_attn, write_eps))     # btnk,btnd->btkd
+        o_ffn, wg_f_logits, km_f_raw = ffn_write
+        km_f = rms_norm_unit(km_f_raw, write_eps) * jax.nn.sigmoid(wg_f_logits)[..., None]
         if lc.loom_ffn_write_v_norm:
           o_ffn = rms_norm_unit(o_ffn, write_eps)
-        dM_ffn = self.ffn_m_write(o_ffn, hm, xw_f, pass_idx)
+        dM_ffn = jnp.einsum("btnk,btnd->btkd", km_f, o_ffn).astype(cfg.dtype)
         M = (M + dM_attn + dM_ffn).astype(cfg.dtype)
 
     x_out = self.dropout(x_out, deterministic=deterministic)

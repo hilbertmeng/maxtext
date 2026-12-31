@@ -31,6 +31,7 @@ MUDD_EXP = "LoomFormerMediumP5M8x3C5WriteVNormMudd"
 PER_PASS_MUDD_EXP = "LoomFormerMediumP5M8x3C5WriteVNormPlainLoopMuddPerPass"
 UNSHARED_MUDD_EXP = "LoomFormerMediumP5M8x3C5WriteVNormPlainLoopUnsharedMudd"
 M_SLOT_ATTNRES_EXP = PER_PASS_MUDD_EXP + "MSlotAttnRes"
+OSMP_EXP = "LoomFormerMediumSerialLinearWriteVNormOsmp"
 ROTATE_EXP = "LoomFormerMediumP5M8x3C5WriteVNormFFNRotate"
 SWAP_EXP = "LoomFormerMediumP5M8x3C5WriteVNormFFNSwapPass2"
 SMALL_LOOP = [
@@ -580,6 +581,34 @@ class LoomLoopTest(unittest.TestCase):
   def test_serial_linear_native_vs_fused(self):
     self.check_fused_adapter(["exp_name=LoomFormerMediumSerialLinearWriteVNorm", *SMALL_UNSHARED_MUDD[1:]], "full", None)
 
+  def test_osmp_parameter_budget_and_weight_decay(self):
+    cfg = _init_cfg(self.tmp, [f"exp_name={OSMP_EXP}", "per_device_batch_size=1", "max_target_length=128"])
+    self.assertEqual((cfg.num_decoder_layers, cfg.loom_loop_repeats), (18, 1))
+    self.assertEqual((cfg.mlp_dim, cfg.loom_last_ffn_x_dim), (3236, 3899))
+    self.assertTrue(cfg.loom_m_osmp and cfg.loom_serial_linear and cfg.loom_ffn_write_v_norm)
+    self.assertEqual((cfg.steps, cfg.learning_rate_schedule_steps), (13500, 13500))
+    model, mesh = _make_model_and_mesh(cfg)
+    with mesh, nn_partitioning.axis_rules(cfg.logical_axis_rules):
+      tree = jax.eval_shape(lambda k: model.init({"params": k}, *model_args(make_batch()),
+                                                 enable_dropout=False), jax.random.PRNGKey(0))
+    params = max_utils.unbox_logicallypartioned(tree["params"])
+    self.assertEqual(sum(p.size for p in jax.tree.leaves(params)), 432_132_580)
+    decoder = params["decoder"]
+    leaves = {name: value for name, value in decoder["layers"].items() if name.startswith("osmp_")}
+    self.assertEqual(leaves["osmp_W_decay"].shape, (256, 17, 32))
+    self.assertEqual(leaves["osmp_decay_bias"].shape, (32, 17))
+    self.assertEqual(leaves["osmp_wgate_bias"].shape, (32, 17))
+    self.assertEqual(sum(value.size for value in leaves.values()), 140_352)
+    self.assertFalse(any(name.startswith("osmp_") for name in decoder["last_layer"]))
+    wd = train.get_wd_tree(cfg, params)["decoder"]["layers"]
+    self.assertEqual(wd["osmp_decay_bias"], 0.0)
+    self.assertEqual(wd["osmp_wgate_bias"], 0.0)
+    self.assertGreater(wd["osmp_W_decay"], 0.0)
+
+  def test_osmp_native_vs_fused(self):
+    overrides = [arg for arg in SMALL_UNSHARED_MUDD[1:] if not arg.startswith("loom_d_k=")]
+    self.check_fused_adapter([f"exp_name={OSMP_EXP}", *overrides], "full", None)
+
   def test_serial_linear_mudd_native_vs_fused(self):
     self.check_fused_adapter(["exp_name=LoomFormerMediumSerialLinearWriteVNormMudd", *SMALL_UNSHARED_MUDD[1:]], "full", None)
 
@@ -735,6 +764,11 @@ class LoomLoopTest(unittest.TestCase):
     with mesh, nn_partitioning.axis_rules(cfg.logical_axis_rules):
       key = jax.random.PRNGKey(0)
       params = model.init({"params": key}, *args, enable_dropout=False)["params"]
+      if cfg.loom_m_osmp:
+        layer = max_utils.unbox_logicallypartioned(params)["decoder"]["layers"]
+        np.testing.assert_array_equal(layer["osmp_W_decay"], 0.0)
+        np.testing.assert_allclose(jax.nn.sigmoid(layer["osmp_wgate_bias"][:8]), 0.45)
+        np.testing.assert_allclose(jax.nn.sigmoid(layer["osmp_wgate_bias"][8:]), 0.95)
       (expected, ref_xent), ref_grads = jax.jit(jax.value_and_grad(lambda p: loss(model, p), has_aux=True))(params)
       with mock.patch.object(lf, "is_tpu_target", return_value=True), \
            mock.patch.object(lp, "read", side_effect=lambda *a, **kw: read(*a, **kw, interpret=True)), \
@@ -750,6 +784,8 @@ class LoomLoopTest(unittest.TestCase):
     # components differently. Compare each gradient tensor at its own scale
     # and check each middle rank-up pass separately.
     for path, ref in ref_grads.items():
+      if path[-1].startswith("osmp_"):
+        self.assertTrue(np.any(ref), "/".join(path))
       slices = 3 if path[1] == "middle_layers" and path[-2] in ("W_r2", "W_w2") else 1
       ref = np.asarray(ref).reshape(slices, -1)
       actual = np.asarray(grads[path]).reshape(slices, -1)

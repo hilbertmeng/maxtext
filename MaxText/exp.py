@@ -24723,6 +24723,7 @@ class LoomFormerXLSerialFFNMLinearEmbedAndFFNMNorm(LoomFormerXLRoPEOverwriteSeri
     # ledger only: codex/loom-serial-width, /home/xd/.codex/worktrees/loom-serial-width/maxtext.
     # code_commit: c01102c
     # xd-v5p-32-xlwnf-1230-maxtext, startup UE5a .55846 step/s (steps 20-99).
+    # User stop CP33163/P14. Through 33k last five -.002913 vs BAM full parallel, retained lead over overwrite.
     model_name = 'LoomFormerXLSerialFFNMLinearEmbedAndFFNMNorm'
     rope_overwrite = False
     compare_runs = ['LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm', 'BamXLPropV5SwiGLUWriteVNorm']

@@ -23509,7 +23509,9 @@ class LoomArchitecture:
     loom_m_shift_init = 0.5
     loom_read_key_scale = 0.1
     loom_read_key_eps = 1e-4
+    loom_row_read_probes = 0
     loom_write_eps = None
+    loom_ffn_m_write_content_norm = False
     loom_qk_scale_dim = 'head_dim'
     loom_clone_vo_init = True
     loom_init_std = 0.006
@@ -24446,7 +24448,6 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearWriteNorm(LoomFormerMediumRoP
 
 class LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm(LoomFormerMediumRoPEOverwriteSerialFFNMLinear):
     """Per-head RMSNorm for both projected embedding and serial linear FFN_m write values."""
-    # ledger only: codex/loom-serial-width, /home/xd/.codex/worktrees/loom-serial-width/maxtext.
     # code_commit: 27092a1
     # UC1a xd-v5p-16-swnorm-1229-maxtext, steps 20-99 mean .71664 step/s.
     # Completed 13,500/P1. Final five +.001060 / .99404x vs serial linear, -.003502 vs embedding RMS alone.
@@ -24454,6 +24455,18 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm(LoomFormerMe
     loom_embed_write_divisor = None
     loom_ffn_m_write_content_norm = True
     compare_runs = ['LoomFormerMediumRoPEOverwriteSerialFFNMLinear', 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearWriteNorm']
+
+
+class LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormRowReadR4(LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm):
+    """Row-Guided MRead (R_c=4 shared content probes on shifted M_tilde routing Q/K/V/O slot keys) on dual write RMSNorm."""
+    model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormRowReadR4'
+    loom_row_read_probes = 4
+    base_mlp_dim = 3217
+    loom_last_ffn_x_dim = 3874
+    compare_runs = [
+        'LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm',
+        'LoomFormerMediumRoPEOverwriteSerialFFNMLinear',
+    ]
 
 
 class LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedNorm(LoomFormerMediumRoPEOverwriteSerialFFNMLinear):

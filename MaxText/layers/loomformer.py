@@ -89,7 +89,9 @@ class LoomConfig:
   loom_m_shift_init: float = 0.5
   loom_read_key_scale: float = 0.1
   loom_read_key_eps: float = 1e-4
+  loom_row_read_probes: int = 0
   loom_write_eps: Optional[float] = None
+  loom_ffn_m_write_content_norm: bool = False
   loom_embed_write_divisor: Optional[float] = None
   loom_qk_scale_dim: str = "head_dim"  # 'head_dim' | 'qk_dim'
   loom_clone_vo_init: bool = True
@@ -146,8 +148,12 @@ class LoomConfig:
       raise ValueError(f"Unknown memory FFN type: {self.loom_ffn_m_type}")
     if self.loom_ffn_m_type != "swiglu" and not self.loom_serial_ffn_m:
       raise ValueError("Alternative memory FFNs require serial FFN_m")
-    if self.loom_serial_ffn_m and self.loom_backbone != "llama":
-      raise ValueError("Serial FFN_m requires the Llama LoomFormer backbone")
+    if (self.loom_serial_ffn_m or self.loom_ffn_m_write_content_norm) and self.loom_backbone != "llama":
+      raise ValueError("Serial or content-normalized FFN_m requires the Llama LoomFormer backbone")
+    if not isinstance(self.loom_row_read_probes, int) or isinstance(self.loom_row_read_probes, bool) or self.loom_row_read_probes < 0:
+      raise ValueError(f"loom_row_read_probes must be a non-negative int, got {self.loom_row_read_probes!r}")
+    if self.loom_row_read_probes > 0 and self.loom_backbone != "llama":
+      raise ValueError("Row-guided MRead requires the Llama LoomFormer backbone")
     if not isinstance(self.loom_mha_head_gate, bool):
       raise ValueError(f"loom_mha_head_gate must be bool, got {self.loom_mha_head_gate!r}")
     if type(self.loom_dme_enabled) is not bool:
@@ -476,23 +482,33 @@ class MRead(nn.Module):
         "b_rg_bar", nn.with_logical_partitioning(nn.initializers.constant(stat_bias), ("q_heads",)),
         (n,), cfg.weight_dtype,
     )
+    if lc.loom_row_read_probes > 0:
+      self.W_rmix = self.param(
+          "W_rmix", nn.with_logical_partitioning(zeros_init, ("q_heads", None)),
+          (n, lc.loom_row_read_probes), cfg.weight_dtype,
+      )
 
-  def raw_ports(self, x: Array, xr: Array) -> tuple[Array, Array, Array]:
+  def raw_ports(self, x: Array, xr: Array, s_row: Optional[Array] = None) -> tuple[Array, Array, Array]:
     """Raw `(qm_raw, dyn_gate_logits, stat_gate)` for fused TPU Pallas `read`."""
     cfg, lc = self.config, self.loom_cfg
     stat_init = float(lc.loom_static_read_gate_init)
     qm_raw = self.W_r2(xr)                                                    # btm,m(nk)->btnk
+    if lc.loom_row_read_probes > 0 and s_row is not None:
+      qm_raw = qm_raw + jnp.einsum(
+          "nr,btrk->btnk", jnp.asarray(self.W_rmix, cfg.dtype), s_row,
+          precision=jax.lax.Precision(cfg.matmul_precision),
+      ).astype(qm_raw.dtype)
     dyn_logits = self.W_rg(x) + jnp.asarray(self.b_rg, cfg.dtype)             # btD,Dn->btn
     stat_logits = self.W_rg_bar(x) + jnp.asarray(self.b_rg_bar, cfg.dtype)    # btD,Dn->btn
     stat_gate = (1.1 / stat_init) * jax.nn.sigmoid(stat_logits)
     return qm_raw, dyn_logits, stat_gate
 
-  def __call__(self, M: Array, x: Array, xr: Array, scale: Array) -> Array:
+  def __call__(self, M: Array, x: Array, xr: Array, scale: Array, s_row: Optional[Array] = None) -> Array:
     cfg, lc = self.config, self.loom_cfg
     read_eps = float(lc.loom_read_key_eps)
     key_scale = float(lc.loom_read_key_scale)
 
-    qm_raw, dyn_logits, g_bar = self.raw_ports(x, xr)
+    qm_raw, dyn_logits, g_bar = self.raw_ports(x, xr, s_row=s_row)
     g = jax.nn.sigmoid(dyn_logits)[..., None]                                 # btn->btn1
     qm_dyn = key_scale * g * rms_norm_unit(qm_raw, read_eps)                  # btn1,btnk->btnk
     qm_stat = jnp.asarray(self.q_bar, M.dtype) * g_bar[..., None]             # nk,btn1->btnk
@@ -891,7 +907,7 @@ class LoomMHA(nn.Module):
     self.c_vo = self.param("c_vo", nn.with_logical_partitioning(nn.initializers.ones, (None,)), (1,), cfg.weight_dtype)
 
     if lc.loom_dme_enabled:
-      e_cfg = dataclasses.replace(lc, loom_d_k=lc.loom_dme_slots)
+      e_cfg = dataclasses.replace(lc, loom_d_k=lc.loom_dme_slots, loom_row_read_probes=0)
 
       def dme_vo_clone_init(_key, shape, dtype):
         source = nn.meta.unbox(parent.variables["params"]["dme_read_o"]["W_r2"]["kernel"])
@@ -904,6 +920,11 @@ class LoomMHA(nn.Module):
                        name=f"dme_read_{arm}")
         setattr(self, f"dme_read_{arm}", reader)
 
+    if lc.loom_row_read_probes > 0:
+      self.W_row = dense_proj(
+          (lc.loom_row_read_probes, d), loom_init, (up_lead, None, "kv"), cfg,
+          in_features=d_r, use_bias=True, name="W_row",
+      )
     self.W_q = dense_proj((n, r_dim), loom_init, ("embed", "q_heads", "kv"), cfg, name="W_q")
     self.W_k = dense_proj((n, r_dim), loom_init, ("embed", "kv_heads", "kv_head_dim"), cfg, name="W_k")
     self.rotary_q = rotary_layer(cfg, r_dim, name="rotary_q")
@@ -959,6 +980,11 @@ class LoomMHA(nn.Module):
     if self.write_M:
       self.W_w1 = dense_proj(d_r, loom_init, ("embed", None), cfg, name="W_w1")
       self.m_write = MWrite(config=cfg, loom_cfg=lc, up_lead_axis=up_lead, name="m_write")
+
+  def compute_row_probes(self, xr: Array) -> Array:
+    """Shared unit-RMS row-read content probes `[B, T, R_c, d]` projected from `xr`."""
+    read_eps = float(self.loom_cfg.loom_read_key_eps)
+    return rms_norm_unit(self.W_row(xr), read_eps).astype(self.config.dtype)
 
   def compute_dc_args(self, x: Array, xr: Array, *, pre_dc_gates=None):
     lc = self.loom_cfg
@@ -1121,10 +1147,18 @@ class LoomMHA(nn.Module):
     eps = float(cfg.normalization_layer_epsilon)
     M_tilde = m_norm(self.m_shift(M_in, x, segment_ids, positions), eps)
     xr = nn.gelu(self.W_r1(x))                                                # btD,Dm->btm
-    q_tilde = self.read_q(M_tilde, x, xr, self.c_qk[0])                       # btnk,btkd->btnd
-    k_tilde = self.read_k(M_tilde, x, xr, self.c_qk[0])                       # btnk,btkd->btnd
-    o_m = self.read_o(M_tilde, x, xr, self.c_vo[0])                           # btnk,btkd->btnd (run before read_v for vo_clone_init)
-    v = self.read_v(M_tilde, x, xr, self.c_vo[0])                             # btnk,btkd->btnd
+    s_row = None
+    if lc.loom_row_read_probes > 0:
+      probes = self.compute_row_probes(xr)                                    # btrd
+      s_row = (jnp.einsum(
+          "btkd,btrd->btrk", M_tilde, probes,
+          precision=jax.lax.Precision(cfg.matmul_precision),
+          preferred_element_type=jnp.float32,
+      ) * (1.0 / float(d))).astype(cfg.dtype)
+    q_tilde = self.read_q(M_tilde, x, xr, self.c_qk[0], s_row=s_row)          # btnk,btkd->btnd
+    k_tilde = self.read_k(M_tilde, x, xr, self.c_qk[0], s_row=s_row)          # btnk,btkd->btnd
+    o_m = self.read_o(M_tilde, x, xr, self.c_vo[0], s_row=s_row)              # btnk,btkd->btnd (run before read_v for vo_clone_init)
+    v = self.read_v(M_tilde, x, xr, self.c_vo[0], s_row=s_row)                # btnk,btkd->btnd
     if lc.loom_dme_enabled:
       if E is None:
         raise ValueError("DME-enabled attention requires its segment ROM")
@@ -1273,13 +1307,15 @@ class LoomDecoderLayer(nn.Module):
       if lc.loom_pallas and is_tpu_target(cfg, self.mesh):
         M = loom_pallas.write(
             M, [attn_write, self.ffn_m_write.factors(o_ffn, hm, xw_f)],
-            epsilon=write_eps, content_divisors=(None, 1.0),
+            epsilon=write_eps, content_divisors=(None, None if lc.loom_ffn_m_write_content_norm else 1.0),
             forward_tile=128, reverse_tile=128, vmem_mib=lc.loom_pallas_vmem_mib,
         )
       else:
         o_attn, wg_a_logits, km_a_raw = attn_write
         km_a = rms_norm_unit(km_a_raw, write_eps) * jax.nn.sigmoid(wg_a_logits)[..., None]  # btnk,btn1->btnk
         dM_attn = jnp.einsum("btnk,btnd->btkd", km_a, rms_norm_unit(o_attn, write_eps))     # btnk,btnd->btkd
+        if lc.loom_ffn_m_write_content_norm:
+          o_ffn = rms_norm_unit(o_ffn, write_eps)
         dM_ffn = self.ffn_m_write(o_ffn, hm, xw_f)                                          # btnk,btnd->btkd
         M = (M + dM_attn + dM_ffn).astype(cfg.dtype)
 

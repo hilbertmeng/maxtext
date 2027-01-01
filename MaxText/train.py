@@ -1051,6 +1051,10 @@ def rank_up_replication_filter(config):
   names = RANK_UP_KERNELS
   if config.decoder_block in ("loom", "loom_pythia"):
     names += ("W_r2", "W_w2")
+  if (config.decoder_block == "loom" and
+      int(getattr(config, "loom_row_read_probes", 0)) > 0 and
+      str(getattr(config, "loom_replicate_rank_up", "auto")).lower() != "false"):
+    names += ("W_row",)
   ctx_mix = (config.decoder_block == "loom" and
              getattr(config, "loom_ctx_head_mix", "none") != "none" and
              str(getattr(config, "loom_replicate_rank_up", "auto")).lower() != "false")

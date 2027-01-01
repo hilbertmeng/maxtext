@@ -792,6 +792,7 @@ loom_d_k: 32
 loom_d_r: 256
 loom_rope_dim: 18
 rope_overwrite: False # Loom: replace trailing M-read Q/K coordinates with standard RoPE instead of appending.
+loom_ctx_sender_gate: False # per-query source-head modulation of WO composition
 loom_ctx_head_mix: 'none' # 'none' | 'wo_only' | 'both' (dynamic n->n head mix on o^ctx)
 loom_ffn_m_type: swiglu # swiglu or linear (one bias-free D-to-D projection for serial FFN_m)
 loom_post_attn_write: False

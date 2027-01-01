@@ -215,7 +215,7 @@ class LoomCtxPreDCTest(unittest.TestCase):
               self.assertAlmostEqual(wd_val, cfg.adam_weight_decay, places=6, msg=f"{exp} {path}")
 
   def test_xl(self):
-    for exp in ["LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWriteSymPreDCG4"]:
+    for exp in ["LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWriteSymPreDCG4", "LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWriteSymPreDCG4SenderGate"]:
       with self.subTest(exp=exp):
         self._check_serial(exp)
 
@@ -234,7 +234,7 @@ class LoomCtxPreDCTest(unittest.TestCase):
         tree = jax.eval_shape(lambda key: model.init({'params': key}, tok, jnp.arange(128)[None],
             tok, tok.astype(jnp.float32), tok, enable_dropout=False), jax.random.PRNGKey(0))
       params = max_utils.unbox_logicallypartioned(tree['params'])
-      self.assertEqual(sum(np.prod(x.shape) for x in jax.tree.leaves(params)), 1432447156)
+      self.assertEqual(sum(np.prod(x.shape) for x in jax.tree.leaves(params)), 1432447156 + 53760 * int(exp.endswith('SenderGate')))
 
   def test_native_and_fused_full_model_gradients(self):
     original_read, original_write = lp.read, lp.write
@@ -254,6 +254,7 @@ class LoomCtxPreDCTest(unittest.TestCase):
       (Path(tmp) / "loom_merge_test").mkdir()
       for exp, extra in (
           ("LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWriteSymPreDCG4", ["base_emb_dim=640", "base_num_query_heads=20", "base_num_kv_heads=20"]),
+          ("LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWriteSymPreDCG4SenderGate", ["base_emb_dim=640", "base_num_query_heads=20", "base_num_kv_heads=20"]),
           ("LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO", []),
           ("LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG4", ["loom_dc_num_groups=2"]),
           ("LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOSymPreDCG4", ["loom_dc_num_groups=2"]),
@@ -288,7 +289,7 @@ class LoomCtxPreDCTest(unittest.TestCase):
             perturbed = []
             for idx, (path, val) in enumerate(flat):
               raw_v = max_utils.unbox_logicallypartioned(val)
-              if "W_rg" in jax.tree_util.keystr(path) and "kernel" in jax.tree_util.keystr(path):
+              if "W_send" in jax.tree_util.keystr(path) or ("W_rg" in jax.tree_util.keystr(path) and "kernel" in jax.tree_util.keystr(path)):
                 new_v = jax.random.normal(jax.random.PRNGKey(500 + idx), raw_v.shape, raw_v.dtype) * 0.05
                 val = val.replace(value=new_v) if hasattr(val, "replace") else new_v
               perturbed.append(val)

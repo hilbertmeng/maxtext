@@ -53,6 +53,7 @@ class LoomConfig:
   loom_d_r: int = 256
   loom_rope_dim: int = 18
   rope_overwrite: bool = False  # Replace trailing M-read Q/K coordinates instead of appending RoPE.
+  loom_ctx_sender_gate: bool = False
   loom_ctx_head_mix: str = "none"  # 'none' | 'wo_only' | 'both'
   loom_serial_ffn_m: bool = False
   loom_post_attn_write: bool = False
@@ -137,6 +138,8 @@ class LoomConfig:
       raise ValueError(f"rope_overwrite must be bool, got {self.rope_overwrite!r}")
     if not isinstance(self.loom_pre_dc_diag_gate, bool):
       raise ValueError(f"loom_pre_dc_diag_gate must be bool, got {self.loom_pre_dc_diag_gate!r}")
+    if self.loom_ctx_sender_gate and self.loom_ctx_head_mix != "wo_only":
+      raise ValueError("Context sender gating requires WO-only head composition")
     if self.loom_ctx_head_mix not in ("none", "wo_only", "both"):
       raise ValueError(f"Unknown loom_ctx_head_mix: {self.loom_ctx_head_mix!r}")
     if self.loom_ctx_head_mix != "none":
@@ -787,6 +790,7 @@ class HeadCompose(nn.Module):
   num_groups: int = 1
   diag_gate: bool = True
   up_lead_axis: Optional[str] = "embed"
+  sender_gate: bool = False
   quant: Any = None
 
   def setup(self):
@@ -798,6 +802,9 @@ class HeadCompose(nn.Module):
     zeros_init = nn.initializers.zeros
     dyn_open = float(lc.loom_read_gate_init) if self.diag_gate else 0.02
 
+    if self.sender_gate:
+      self.W_send = self.param(
+          "W_send", nn.with_logical_partitioning(zeros_init, (None, None)), (n, cfg.head_dim), cfg.weight_dtype)
     u_feat = (n, n) if G == 1 else (G, M, M)
     u_axes = (self.up_lead_axis, "q_heads", None) if G == 1 else (self.up_lead_axis, None, None, None)
     g_feat = n if G == 1 else (G, M)
@@ -852,7 +859,14 @@ class HeadCompose(nn.Module):
     """Apply `G = 1` composition to `[B, T, N, D]` `context` while preserving BF16 off-diagonal precision."""
     prec = jax.lax.Precision(self.config.matmul_precision)
     g_bar, u_dyn = self._factors(x, xr, gate_logits=gate_logits)
-    mixed = jnp.einsum("btji,btid->btjd", u_dyn.astype(context.dtype), context, precision=prec)
+    sources = context
+    if self.sender_gate:
+      # Normalize only for gate prediction. Preserve relative energy across heads.
+      c = m_norm(context, float(self.config.normalization_layer_epsilon))
+      logits = jnp.einsum("btid,id->bti", c, self.W_send.astype(c.dtype),
+                          preferred_element_type=jnp.float32, precision=prec)
+      sources = context * (2 * jax.nn.sigmoid(logits))[..., None].astype(context.dtype)
+    mixed = jnp.einsum("btji,btid->btjd", u_dyn.astype(context.dtype), sources, precision=prec)
     base = context if g_bar is None else context * g_bar.astype(context.dtype)
     return (base + mixed).astype(context.dtype)
 
@@ -918,7 +932,8 @@ class LoomMHA(nn.Module):
       self.W_head_gate = dense_proj(n, loom_init, ("embed", "q_heads"), cfg, name="W_head_gate")
     if lc.loom_ctx_head_mix != "none":
       self.ctx_head_mix = HeadCompose(
-          config=cfg, loom_cfg=lc, num_groups=1, diag_gate=True, up_lead_axis=up_lead, name="ctx_head_mix"
+          config=cfg, loom_cfg=lc, num_groups=1, diag_gate=True, up_lead_axis=up_lead,
+          sender_gate=lc.loom_ctx_sender_gate, name="ctx_head_mix"
       )
 
     if lc.loom_attention != "splash":

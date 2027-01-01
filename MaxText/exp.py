@@ -24698,6 +24698,7 @@ class LoomFormerXLRoPEOverwriteEmbedAndFFNMNorm(LoomFormerXL):
     # ledger only: codex/loom-serial-width, /home/xd/.codex/worktrees/loom-serial-width/maxtext.
     # code_commit: c01102c
     # xd-v5p-32-xlwno-1230-maxtext, startup UE5a .56309 step/s (steps 20-99).
+    # Completed 50,000/P13. Final five +.006250 vs historical BAM full NoPE parallel (cross-implementation reference).
     model_name = 'LoomFormerXLRoPEOverwriteEmbedAndFFNMNorm'
     rope_overwrite = True
     loom_embed_write_divisor = None
@@ -24710,6 +24711,7 @@ class LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm(LoomFormerXLRoPE
     # ledger only: codex/loom-serial-width, /home/xd/.codex/worktrees/loom-serial-width/maxtext.
     # code_commit: c01102c
     # xd-v5p-32-xlwns-1230-maxtext, startup UE5a .56020 step/s (steps 20-99).
+    # Completed 50,000/P14. Final five -.003268 / 1.02737x vs parallel overwrite. Gain stabilized after 40k.
     model_name = 'LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm'
     loom_serial_ffn_m = True
     loom_ffn_m_type = 'linear'

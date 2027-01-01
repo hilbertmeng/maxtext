@@ -1190,6 +1190,25 @@ active leases are censored, and manual migration releases are not preemptions.
 | `LoomFormerXLSerialFFNMLinearEmbedAndFFNMNorm` | v5p-32 (`xd-v5p-32-xlwnf-1230-maxtext`) | `us-central1-a` | 2026-12-30 21:05:43 | 2026-12-30 21:49:47 | resource_switch | UE5a primary, UC1a backup, EW4b temporarily added Dec 31 |
 | `LoomFormerXLSerialFFNMLinearEmbedAndFFNMNorm` | v5p-32 (`xd-v5p-32-xlwnf-1230-maxtext`) | `us-east5-a` | 2026-12-30 21:49:47 | 2026-12-31 01:42:25 | resource_switch | UE5a primary, UC1a backup, EW4b temporarily added Dec 31 |
 | `LoomFormerXLSerialFFNMLinearEmbedAndFFNMNorm` | v5p-32 (`xd-v5p-32-xlwnf-1230-maxtext`) | `us-central1-a` | 2026-12-31 01:42:25 | 2026-12-31 14:01:15 | run_stop | UE5a primary, UC1a backup, EW4b temporarily added Dec 31 |
+| `LoomFormerXLRoPEOverwriteEmbedAndFFNMNorm` | v5p-32 (`xd-v5p-32-xlwno-1230-maxtext`) | `us-east5-a` | 2026-12-30 04:43:04 | 2026-12-30 13:34:04 | resource_switch | UE5a primary, UC1a backup, EW4b temporarily added Dec 31 |
+| `LoomFormerXLRoPEOverwriteEmbedAndFFNMNorm` | v5p-32 (`xd-v5p-32-xlwno-1230-maxtext`) | `us-central1-a` | 2026-12-30 13:34:04 | 2026-12-30 16:07:16 | resource_switch | UE5a primary, UC1a backup, EW4b temporarily added Dec 31 |
+| `LoomFormerXLRoPEOverwriteEmbedAndFFNMNorm` | v5p-32 (`xd-v5p-32-xlwno-1230-maxtext`) | `us-east5-a` | 2026-12-30 16:07:16 | 2026-12-30 21:05:29 | resource_switch | UE5a primary, UC1a backup, EW4b temporarily added Dec 31 |
+| `LoomFormerXLRoPEOverwriteEmbedAndFFNMNorm` | v5p-32 (`xd-v5p-32-xlwno-1230-maxtext`) | `us-central1-a` | 2026-12-30 21:05:29 | 2026-12-30 21:50:14 | resource_switch | UE5a primary, UC1a backup, EW4b temporarily added Dec 31 |
+| `LoomFormerXLRoPEOverwriteEmbedAndFFNMNorm` | v5p-32 (`xd-v5p-32-xlwno-1230-maxtext`) | `us-east5-a` | 2026-12-30 21:50:14 | 2026-12-31 03:59:40 | resource_switch | UE5a primary, UC1a backup, EW4b temporarily added Dec 31 |
+| `LoomFormerXLRoPEOverwriteEmbedAndFFNMNorm` | v5p-32 (`xd-v5p-32-xlwno-1230-maxtext`) | `us-central1-a` | 2026-12-31 03:59:40 | 2026-12-31 19:28:24 | resource_switch | UE5a primary, UC1a backup, EW4b temporarily added Dec 31 |
+| `LoomFormerXLRoPEOverwriteEmbedAndFFNMNorm` | v5p-32 (`xd-v5p-32-xlwno-1230-maxtext`) | `us-east5-a` | 2026-12-31 19:28:24 | 2026-12-31 20:21:01 | resource_switch | UE5a primary, UC1a backup, EW4b temporarily added Dec 31 |
+| `LoomFormerXLRoPEOverwriteEmbedAndFFNMNorm` | v5p-32 (`xd-v5p-32-xlwno-1230-maxtext`) | `us-central1-a` | 2026-12-31 20:21:01 | 2026-12-31 22:15:15 | resource_switch | UE5a primary, UC1a backup, EW4b temporarily added Dec 31 |
+| `LoomFormerXLRoPEOverwriteEmbedAndFFNMNorm` | v5p-32 (`xd-v5p-32-xlwno-1230-maxtext`) | `us-east5-a` | 2026-12-31 22:15:15 | 2026-12-31 22:49:49 | run_stop | UE5a primary, UC1a backup, EW4b temporarily added Dec 31 |
+| `LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm` | v5p-32 (`xd-v5p-32-xlwns-1230-maxtext`) | `us-east5-a` | 2026-12-30 04:43:04 | 2026-12-30 13:33:53 | resource_switch | UE5a primary, UC1a backup, EW4b temporarily added Dec 31 |
+| `LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm` | v5p-32 (`xd-v5p-32-xlwns-1230-maxtext`) | `us-central1-a` | 2026-12-30 13:33:53 | 2026-12-30 15:14:10 | resource_switch | UE5a primary, UC1a backup, EW4b temporarily added Dec 31 |
+| `LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm` | v5p-32 (`xd-v5p-32-xlwnsr-1230-maxtext`) | `us-central1-a` | 2026-12-30 15:14:10 | 2026-12-30 16:14:03 | resource_switch | UE5a primary, UC1a backup, EW4b temporarily added Dec 31 |
+| `LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm` | v5p-32 (`xd-v5p-32-xlwnsr-1230-maxtext`) | `us-east5-a` | 2026-12-30 16:14:03 | 2026-12-30 20:49:10 | resource_switch | UE5a primary, UC1a backup, EW4b temporarily added Dec 31 |
+| `LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm` | v5p-32 (`xd-v5p-32-xlwnsr-1230-maxtext`) | `us-central1-a` | 2026-12-30 20:49:10 | 2026-12-30 21:49:48 | resource_switch | UE5a primary, UC1a backup, EW4b temporarily added Dec 31 |
+| `LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm` | v5p-32 (`xd-v5p-32-xlwnsr-1230-maxtext`) | `us-east5-a` | 2026-12-30 21:49:48 | 2026-12-31 03:15:45 | resource_switch | UE5a primary, UC1a backup, EW4b temporarily added Dec 31 |
+| `LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm` | v5p-32 (`xd-v5p-32-xlwnsr-1230-maxtext`) | `us-central1-a` | 2026-12-31 03:15:45 | 2026-12-31 19:28:25 | resource_switch | UE5a primary, UC1a backup, EW4b temporarily added Dec 31 |
+| `LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm` | v5p-32 (`xd-v5p-32-xlwnsr-1230-maxtext`) | `us-east5-a` | 2026-12-31 19:28:25 | 2026-12-31 20:29:03 | resource_switch | UE5a primary, UC1a backup, EW4b temporarily added Dec 31 |
+| `LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm` | v5p-32 (`xd-v5p-32-xlwnsr-1230-maxtext`) | `us-central1-a` | 2026-12-31 20:29:03 | 2026-12-31 21:57:58 | resource_switch | UE5a primary, UC1a backup, EW4b temporarily added Dec 31 |
+| `LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm` | v5p-32 (`xd-v5p-32-xlwnsr-1230-maxtext`) | `us-east5-a` | 2026-12-31 21:57:58 | 2027-01-01 00:04:11 | run_stop | UE5a primary, UC1a backup, EW4b temporarily added Dec 31 |
 
 ## READY leases
 
@@ -2777,23 +2796,52 @@ active leases are censored, and manual migration releases are not preemptions.
 | `LoomFormerMediumSerialFFNMLinearEmbedAndFFNMNormPostAttnWrite` | 4 | `us-east5-a` | 2026-12-29 19:19:29 | 2026-12-29 20:02:20 | 0:42:51 | preempted |
 | `LoomFormerMediumSerialFFNMLinearEmbedAndFFNMNormPostAttnWrite` | 5 | `us-central1-a` | 2026-12-29 20:17:18 | 2026-12-29 20:26:50 | 0:09:32 | completed, released |
 | `LoomFormerXLSerialFFNMLinearEmbedAndFFNMNorm` | 1 | `us-east5-a` | 2026-12-30 04:48:32 | 2026-12-30 05:49:54 | 1:01:22 | preempted |
+| `LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm` | 1 | `us-east5-a` | 2026-12-30 04:48:33 | 2026-12-30 05:50:02 | 1:01:29 | preempted |
+| `LoomFormerXLRoPEOverwriteEmbedAndFFNMNorm` | 1 | `us-east5-a` | 2026-12-30 04:48:01 | 2026-12-30 05:50:22 | 1:02:21 | preempted |
 | `LoomFormerXLSerialFFNMLinearEmbedAndFFNMNorm` | 2 | `us-east5-a` | 2026-12-30 06:34:02 | 2026-12-30 12:57:11 | 6:23:09 | preempted |
 | `LoomFormerXLSerialFFNMLinearEmbedAndFFNMNorm` | 3 | `us-east5-a` | 2026-12-30 13:02:46 | 2026-12-30 13:19:39 | 0:16:53 | preempted |
+| `LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm` | 2 | `us-east5-a` | 2026-12-30 06:34:24 | 2026-12-30 13:20:35 | 6:46:11 | preempted |
+| `LoomFormerXLRoPEOverwriteEmbedAndFFNMNorm` | 2 | `us-east5-a` | 2026-12-30 06:33:54 | 2026-12-30 13:20:50 | 6:46:56 | preempted |
 | `LoomFormerXLSerialFFNMLinearEmbedAndFFNMNorm` | 4 | `us-east5-a` | 2026-12-30 13:25:57 | 2026-12-30 13:44:56 | 0:18:59 | preempted |
+| `LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm` | 3 | `us-central1-a` | 2026-12-30 15:14:13 | 2026-12-30 15:42:25 | 0:28:12 | preempted |
+| `LoomFormerXLRoPEOverwriteEmbedAndFFNMNorm` | 3 | `us-central1-a` | 2026-12-30 13:34:09 | 2026-12-30 15:42:35 | 2:08:26 | preempted |
 | `LoomFormerXLSerialFFNMLinearEmbedAndFFNMNorm` | 5 | `us-central1-a` | 2026-12-30 14:00:17 | 2026-12-30 15:42:42 | 1:42:25 | preempted |
 | `LoomFormerXLSerialFFNMLinearEmbedAndFFNMNorm` | 6 | `us-east5-a` | 2026-12-30 16:14:13 | 2026-12-30 16:29:07 | 0:14:54 | preempted |
+| `LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm` | 4 | `us-east5-a` | 2026-12-30 16:14:07 | 2026-12-30 16:29:08 | 0:15:01 | preempted |
 | `LoomFormerXLSerialFFNMLinearEmbedAndFFNMNorm` | 7 | `us-east5-a` | 2026-12-30 16:39:11 | 2026-12-30 17:42:15 | 1:03:04 | preempted |
+| `LoomFormerXLRoPEOverwriteEmbedAndFFNMNorm` | 4 | `us-east5-a` | 2026-12-30 16:07:19 | 2026-12-30 17:42:35 | 1:35:16 | preempted |
+| `LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm` | 5 | `us-east5-a` | 2026-12-30 16:39:17 | 2026-12-30 17:42:38 | 1:03:21 | preempted |
+| `LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm` | 6 | `us-east5-a` | 2026-12-30 18:16:03 | 2026-12-30 18:54:03 | 0:38:00 | preempted |
+| `LoomFormerXLRoPEOverwriteEmbedAndFFNMNorm` | 5 | `us-east5-a` | 2026-12-30 18:15:29 | 2026-12-30 18:54:07 | 0:38:38 | preempted |
 | `LoomFormerXLSerialFFNMLinearEmbedAndFFNMNorm` | 8 | `us-east5-a` | 2026-12-30 18:16:02 | 2026-12-30 18:54:28 | 0:38:26 | preempted |
+| `LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm` | 7 | `us-central1-a` | 2026-12-30 20:49:13 | 2026-12-30 21:17:26 | 0:28:13 | preempted |
 | `LoomFormerXLSerialFFNMLinearEmbedAndFFNMNorm` | 9 | `us-central1-a` | 2026-12-30 21:05:47 | 2026-12-30 21:17:29 | 0:11:42 | preempted |
+| `LoomFormerXLRoPEOverwriteEmbedAndFFNMNorm` | 6 | `us-central1-a` | 2026-12-30 21:05:34 | 2026-12-30 21:17:45 | 0:12:11 | preempted |
 | `LoomFormerXLSerialFFNMLinearEmbedAndFFNMNorm` | 10 | `us-east5-a` | 2026-12-30 21:49:50 | 2026-12-30 22:08:16 | 0:18:26 | preempted |
+| `LoomFormerXLRoPEOverwriteEmbedAndFFNMNorm` | 7 | `us-east5-a` | 2026-12-30 21:50:18 | 2026-12-30 22:20:52 | 0:30:34 | preempted |
+| `LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm` | 8 | `us-east5-a` | 2026-12-30 21:49:53 | 2026-12-30 22:20:56 | 0:31:03 | preempted |
+| `LoomFormerXLRoPEOverwriteEmbedAndFFNMNorm` | 8 | `us-central1-a` | 2026-12-31 03:59:44 | 2026-12-31 04:03:52 | 0:04:08 | preempted |
 | `LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWriteQKAdapterR16` | 1 | `us-central1-a` | 2026-12-31 05:34:43 | 2026-12-31 06:55:49 | 1:21:06 | preempted |
 | `LoomFormerXLSerialFFNMLinearEmbedAndFFNMNorm` | 11 | `us-central1-a` | 2026-12-31 05:40:30 | 2026-12-31 06:57:04 | 1:16:34 | preempted |
+| `LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm` | 9 | `us-central1-a` | 2026-12-31 07:40:13 | 2026-12-31 07:46:48 | 0:06:35 | preempted |
+| `LoomFormerXLRoPEOverwriteEmbedAndFFNMNorm` | 9 | `us-central1-a` | 2026-12-31 08:05:54 | 2026-12-31 08:19:36 | 0:13:42 | preempted |
+| `LoomFormerXLRoPEOverwriteEmbedAndFFNMNorm` | 10 | `us-central1-a` | 2026-12-31 08:45:32 | 2026-12-31 09:06:25 | 0:20:53 | preempted |
 | `LoomFormerXLSerialFFNMLinearEmbedAndFFNMNorm` | 12 | `us-central1-a` | 2026-12-31 08:56:08 | 2026-12-31 09:07:37 | 0:11:29 | preempted |
+| `LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm` | 10 | `us-central1-a` | 2026-12-31 08:41:08 | 2026-12-31 09:09:10 | 0:28:02 | preempted |
 | `LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWriteQKAdapterR16` | 2 | `us-central1-a` | 2026-12-31 08:36:04 | 2026-12-31 09:11:23 | 0:35:19 | preempted |
 | `LoomFormerXLSerialFFNMLinearEmbedAndFFNMNorm` | 13 | `us-central1-a` | 2026-12-31 09:26:17 | 2026-12-31 09:36:15 | 0:09:58 | preempted |
+| `LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm` | 11 | `us-central1-a` | 2026-12-31 09:25:15 | 2026-12-31 09:41:46 | 0:16:31 | preempted |
 | `LoomFormerXLSerialFFNMLinearEmbedAndFFNMNorm` | 14 | `us-central1-a` | 2026-12-31 09:50:06 | 2026-12-31 11:11:47 | 1:21:41 | preempted |
 | `LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWriteQKAdapterR16` | 3 | `us-central1-a` | 2026-12-31 09:23:30 | 2026-12-31 13:28:53 | 4:05:23 | completed, released |
 | `LoomFormerXLSerialFFNMLinearEmbedAndFFNMNorm` | 15 | `us-central1-a` | 2026-12-31 11:24:05 | 2026-12-31 14:01:15 | 2:37:10 | user stop, released |
+| `LoomFormerXLRoPEOverwriteEmbedAndFFNMNorm` | 11 | `us-central1-a` | 2026-12-31 09:25:52 | 2026-12-31 19:20:26 | 9:54:34 | preempted |
+| `LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm` | 12 | `us-central1-a` | 2026-12-31 09:54:16 | 2026-12-31 19:20:48 | 9:26:32 | preempted |
+| `LoomFormerXLRoPEOverwriteEmbedAndFFNMNorm` | 12 | `us-east5-a` | 2026-12-31 19:28:28 | 2026-12-31 19:36:51 | 0:08:23 | preempted |
+| `LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm` | 13 | `us-east5-a` | 2026-12-31 19:28:29 | 2026-12-31 19:37:39 | 0:09:10 | preempted |
+| `LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm` | 14 | `us-central1-a` | 2026-12-31 20:29:08 | 2026-12-31 21:49:54 | 1:20:46 | preempted |
+| `LoomFormerXLRoPEOverwriteEmbedAndFFNMNorm` | 13 | `us-central1-a` | 2026-12-31 20:21:04 | 2026-12-31 22:08:18 | 1:47:14 | preempted |
+| `LoomFormerXLRoPEOverwriteEmbedAndFFNMNorm` | 14 | `us-east5-a` | 2026-12-31 22:15:19 | 2026-12-31 22:49:49 | 0:34:30 | completed, released |
+| `LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm` | 15 | `us-east5-a` | 2026-12-31 21:58:04 | 2027-01-01 00:04:11 | 2:06:07 | completed, released |
 | `Llama2XLPropTruePileMHA` | 1 | `us-east5-a` | 2026-09-28 09:44:22 | by 2026-09-29 00:16:16 | ≤14h31m54s | paused for distinct-data extension; TPU/queue verified absent, no preemption |
 
 | `BamPythia2p8BSotaIndependentR768PallasShortTrainMemoryMLPRatio2to1AllR640SeparateVOKeys` | 1 | `us-east5-a` | 2026-10-25 14:23:32 | 2026-10-26 09:26:09 | 19h02m37s | common-horizon pause21554; P0; CP committed, all workers stopped, guard release plus independent node/queue absence checks, TB synced |

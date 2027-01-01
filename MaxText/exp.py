@@ -24746,9 +24746,25 @@ class LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWriteShar
     # ledger only: codex/loom-serial-width, /home/xd/.codex/worktrees/loom-serial-width/maxtext.
     # code_commit: c3ff4d6
     # xd-v5p-32-xlxw-1231-maxtext UC1a, steps 20-99 mean .56801 step/s.
+    # Stopped at CP21993/P3 for SymPreDC G4. Last five through 21.5k +.00215 / .98561x vs independent controls.
     model_name = 'LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWriteSharedXW'
     loom_share_write_xw = True
     base_mlp_dim = 5368  # 5235 + round(400 / 3). Total 1,432,396,996.
+    compare_runs = ['LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWrite']
+
+
+class LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWriteSymPreDCG4(LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWrite):
+    """Symmetric pre-compose within four groups and post-compose context for W_O only."""
+    # ledger only: codex/loom-xl-sym4, /home/xd/.codex/worktrees/loom-xl-sym4/maxtext.
+    # code_commit: 738d58b
+    # xd-v5p-32-xlxw-1231-maxtext UE5a, steps 20-99 mean .49990 step/s.
+    model_name = 'LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWriteSymPreDCG4'
+    loom_attention = 'pre_dc_flash'
+    loom_dc_num_groups = 4
+    loom_pre_dc_diag_gate = True
+    loom_ctx_head_mix = 'wo_only'
+    base_mlp_dim = 5174
+    loom_last_ffn_x_dim = 6202
     compare_runs = ['LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWrite']
 
 

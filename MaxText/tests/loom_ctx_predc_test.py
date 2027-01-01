@@ -215,7 +215,7 @@ class LoomCtxPreDCTest(unittest.TestCase):
               self.assertAlmostEqual(wd_val, cfg.adam_weight_decay, places=6, msg=f"{exp} {path}")
 
   def test_xl(self):
-    for exp in ["LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWriteSymPreDCG4", "LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWriteSymPreDCG4SenderGate"]:
+    for exp in ["LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWriteSymWOOnly", "LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWriteSymPreDCG4", "LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWriteSymPreDCG4SenderGate"]:
       with self.subTest(exp=exp):
         self._check_serial(exp)
 
@@ -225,7 +225,11 @@ class LoomCtxPreDCTest(unittest.TestCase):
       cfg = _init_cfg(tmp, [f'exp_name={exp}', 'per_device_batch_size=1', 'max_target_length=128'])
       self.assertEqual(cfg.loom_ffn_m_write_content_norm, exp.endswith('WriteNorm') or 'EmbedAndFFNMNorm' in exp)
       self.assertEqual(cfg.loom_embed_write_divisor, None)
-      self.assertEqual(cfg.loom_post_attn_write, True)
+      self.assertTrue(cfg.loom_post_attn_write)
+      if exp.endswith("SymWOOnly"):
+        self.assertEqual(cfg.loom_attention, "splash")
+        self.assertEqual(cfg.loom_ctx_head_mix, "wo_only")
+        self.assertFalse(cfg.loom_ctx_sender_gate)
       self.assertEqual(cfg.rope_overwrite, 'RoPEOverwrite' in exp)
       self.assertTrue((cfg.loom_serial_ffn_m == ('Serial' in exp)) and cfg.loom_pallas and cfg.loom_splash)
       model, mesh = _make_model_and_mesh(cfg)
@@ -234,7 +238,7 @@ class LoomCtxPreDCTest(unittest.TestCase):
         tree = jax.eval_shape(lambda key: model.init({'params': key}, tok, jnp.arange(128)[None],
             tok, tok.astype(jnp.float32), tok, enable_dropout=False), jax.random.PRNGKey(0))
       params = max_utils.unbox_logicallypartioned(tree['params'])
-      self.assertEqual(sum(np.prod(x.shape) for x in jax.tree.leaves(params)), 1432447156 + 53760 * int(exp.endswith('SenderGate')))
+      self.assertEqual(sum(np.prod(x.shape) for x in jax.tree.leaves(params)), 1432450276 if exp.endswith('SymWOOnly') else 1432447156 + 53760 * int(exp.endswith('SenderGate')))
 
   def test_native_and_fused_full_model_gradients(self):
     original_read, original_write = lp.read, lp.write
@@ -253,6 +257,7 @@ class LoomCtxPreDCTest(unittest.TestCase):
     with tempfile.TemporaryDirectory() as tmp:
       (Path(tmp) / "loom_merge_test").mkdir()
       for exp, extra in (
+          ("LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWriteSymWOOnly", ["base_emb_dim=640", "base_num_query_heads=20", "base_num_kv_heads=20"]),
           ("LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWriteSymPreDCG4", ["base_emb_dim=640", "base_num_query_heads=20", "base_num_kv_heads=20"]),
           ("LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWriteSymPreDCG4SenderGate", ["base_emb_dim=640", "base_num_query_heads=20", "base_num_kv_heads=20"]),
           ("LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO", []),

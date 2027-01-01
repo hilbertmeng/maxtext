@@ -1403,6 +1403,300 @@ def shifted_row_read(m, probes, *, shift=None, m_norm=None, scale=1.0, forward_t
   return _map_batch(local, args, batched, 1)
 
 
+def _ctx_assoc_kernel(read_eps, key_scale, inv_d, ch, shifted=False, m_norm=None):
+  def kernel(m_ref, ctx_ref, w_ref, cg_ref, cs_ref, *refs):
+    if shifted:
+      (sh_ref, mh_ref), refs = refs[:2], refs[2:]
+    o_ref, cg_scr = refs[0], refs[1]
+    t, vdim, kdim = m_ref.shape
+    np_ = ctx_ref.shape[1]
+    dt = m_ref.dtype
+    cg_scr[...] = _to_tokens(cg_ref[...].astype(F32))                         # [t, np_]
+    w_dt = w_ref[...].astype(dt)                                              # [np_, np_]
+    w_b = jnp.broadcast_to(w_dt[None], (ch, np_, np_))
+    cs = jax.lax.broadcast_in_dim(cs_ref[...].astype(F32), (ch, np_, vdim), (0, 1))
+
+    for t0 in range(0, t, ch):
+      mt = m_ref[pl.ds(t0, ch)].astype(F32)
+      mr = mt + _shift_gate(sh_ref, t0, ch, kdim) * (_prev_from(m_ref, mh_ref, t0, mt) - mt) if shifted else mt
+      if m_norm is not None:
+        mr = mr * _m_inv_rms(mr, m_norm)
+      m_blk = mr.astype(dt)                                                   # [ch, vdim, kdim]
+
+      c_raw = ctx_ref[pl.ds(t0, ch)].astype(F32)                              # [ch, np_, kdim]
+      s_c = jax.lax.rsqrt(jnp.sum(c_raw * c_raw, axis=2, keepdims=True) * inv_d + read_eps)
+      c_hat = (c_raw * s_c).astype(dt)                                        # [ch, np_, kdim]
+
+      s_row = (_bdot(c_hat, m_blk, 2, 2) * inv_d).astype(dt)                  # [ch, np_, vdim]
+      q_raw = _bdot(w_b, s_row, 2, 1)                                         # [ch, np_, vdim] F32
+      s_q = jax.lax.rsqrt(jnp.sum(q_raw * q_raw, axis=2, keepdims=True) / vdim + read_eps)
+      q_norm = q_raw * s_q                                                    # [ch, np_, vdim]
+      cg_blk = jax.lax.broadcast_in_dim(cg_scr[pl.ds(t0, ch), :], (ch, np_, vdim), (0, 1))
+      g_eff = (key_scale * cs) * _sigmoid(cg_blk)
+      q_dyn = (g_eff * q_norm).astype(dt)                                     # [ch, np_, vdim]
+
+      o_ctx = _bdot(q_dyn, m_blk, 2, 1)                                       # [ch, np_, kdim] F32
+      o_ref[pl.ds(t0, ch)] = o_ctx.astype(o_ref.dtype)
+  return kernel
+
+
+def _ctx_assoc_backward_kernel(read_eps, key_scale, inv_d, ch, shifted=False, m_norm=None, carry=False):
+  def kernel(m_ref, ctx_ref, w_ref, cg_ref, cs_ref, *refs):
+    if shifted:
+      (sh_ref, mh_ref), refs = refs[:2], refs[2:]
+    do_ref, dm_ref, dctx_ref, dwc_ref, dcg_ref, refs = refs[0], refs[1], refs[2], refs[3], refs[4], refs[5:]
+    if shifted and carry:
+      dsh_ref, refs = refs[0], refs[1:]
+    elif shifted:
+      (dsh_ref, bnd_ref), refs = refs[:2], refs[2:]
+    cg_scr, dcg_scr = refs[0], refs[1]
+    idx = 2
+    gb_scr = refs[idx] if shifted else None
+    idx += int(shifted)
+    carry_scr = refs[idx] if carry else None
+
+    t, vdim, kdim = m_ref.shape
+    np_ = ctx_ref.shape[1]
+    dt = m_ref.dtype
+    cg_scr[...] = _to_tokens(cg_ref[...].astype(F32))                         # [t, np_]
+    w_dt = w_ref[...].astype(dt)
+    w_b = jnp.broadcast_to(w_dt[None], (ch, np_, np_))
+    cs_2d = cs_ref[...].astype(F32)                                           # [ch, np_]
+    cs = jax.lax.broadcast_in_dim(cs_2d, (ch, np_, vdim), (0, 1))
+
+    if shifted:
+      _fill_shift_gate(sh_ref, gb_scr)
+    nxt = None
+    if carry:
+      @pl.when(pl.program_id(1) == 0)
+      def _():
+        carry_scr[...] = jnp.zeros(carry_scr.shape, F32)
+      nxt = carry_scr[...]
+
+    dw_acc = jnp.zeros((np_, np_), F32)
+    dcs_acc = jnp.zeros((ch, np_), F32)
+
+    for t0 in (range(0, t, ch)[::-1] if shifted else range(0, t, ch)):
+      if shifted:
+        mt = m_ref[pl.ds(t0, ch)].astype(F32)
+        d = _prev_from(m_ref, mh_ref, t0, mt) - mt
+        gk = _cchunk(gb_scr, t0, ch, vdim, t)
+        mr = mt + gk * d
+        if m_norm is not None:
+          s_m = _m_inv_rms(mr, m_norm)
+          m_blk = (mr * s_m).astype(dt)
+        else:
+          s_m = None
+          m_blk = mr.astype(dt)
+      elif m_norm is not None:
+        mt = m_ref[pl.ds(t0, ch)].astype(F32)
+        s_m = _m_inv_rms(mt, m_norm)
+        m_blk = (mt * s_m).astype(dt)
+      else:
+        mt = None
+        s_m = None
+        m_blk = m_ref[pl.ds(t0, ch)]
+
+      c_raw = ctx_ref[pl.ds(t0, ch)].astype(F32)
+      s_c = jax.lax.rsqrt(jnp.sum(c_raw * c_raw, axis=2, keepdims=True) * inv_d + read_eps)
+      c_norm = c_raw * s_c
+      c_hat = c_norm.astype(dt)
+
+      s_row = (_bdot(c_hat, m_blk, 2, 2) * inv_d).astype(dt)                  # [ch, np_, vdim]
+      q_raw = _bdot(w_b, s_row, 2, 1)                                         # [ch, np_, vdim] F32
+      s_q = jax.lax.rsqrt(jnp.sum(q_raw * q_raw, axis=2, keepdims=True) / vdim + read_eps)
+      q_norm = q_raw * s_q
+      cg_2d = cg_scr[pl.ds(t0, ch), :]                                        # [ch, np_]
+      sig_2d = _sigmoid(cg_2d)
+      sig = jax.lax.broadcast_in_dim(sig_2d, (ch, np_, vdim), (0, 1))
+      g_eff = (key_scale * cs) * sig
+      q_dyn = (g_eff * q_norm).astype(dt)
+
+      do = do_ref[pl.ds(t0, ch)].astype(dt)
+      dq_dyn = _bdot(do, m_blk, 2, 2)                                         # [ch, np_, vdim]
+      dm_col = _bdot(q_dyn, do, 1, 1)                                         # [ch, vdim, kdim]
+
+      dot_qn = jnp.sum(dq_dyn * q_norm, axis=2)                               # [ch, np_]
+      dcg_scr[pl.ds(t0, ch), :] = dot_qn * (key_scale * cs_2d) * sig_2d * (1.0 - sig_2d)
+      dcs_acc = dcs_acc + dot_qn * (key_scale * sig_2d)
+
+      dq_norm = dq_dyn * g_eff
+      dq_raw = s_q * (dq_norm - q_norm * (jnp.sum(dq_norm * q_norm, axis=2, keepdims=True) / vdim))
+      dq_dt = dq_raw.astype(dt)
+
+      dw_acc = dw_acc + jnp.sum(_bdot(dq_dt, s_row, 2, 2), axis=0)
+      ds_row = _bdot(w_b, dq_dt, 1, 1).astype(dt)                             # [ch, np_, vdim]
+
+      dc_hat = _bdot(ds_row, m_blk, 2, 1) * inv_d                             # [ch, np_, kdim]
+      dm_row = _bdot(ds_row, c_hat, 1, 1) * inv_d                             # [ch, vdim, kdim]
+      dc_raw = s_c * (dc_hat - c_norm * (jnp.sum(dc_hat * c_norm, axis=2, keepdims=True) * inv_d))
+      dctx_ref[pl.ds(t0, ch)] = dc_raw.astype(dctx_ref.dtype)
+
+      dm_tot = dm_col + dm_row
+      if shifted:
+        dmr = _m_norm_backward(mr, s_m, dm_tot) if m_norm is not None else dm_tot
+        col = jnp.sum(dmr * d, axis=-1, keepdims=True)
+        for i in range(ch):
+          dsh_ref[:, pl.ds(t0 + i, 1)] = col[i].astype(dsh_ref.dtype)
+        e = gk * dmr
+        tail = jnp.zeros_like(e[:1]) if nxt is None else nxt
+        dmv = dmr - e + jnp.concatenate((e[1:], tail), axis=0)
+        nxt = e[:1]
+      elif m_norm is not None:
+        dmv = _m_norm_backward(mt, s_m, dm_tot)
+      else:
+        dmv = dm_tot
+      dm_ref[pl.ds(t0, ch)] = dmv.astype(dm_ref.dtype)
+
+    dcg_ref[...] = _from_tokens(dcg_scr[...]).astype(dcg_ref.dtype)
+    dwc_ref[...] = jnp.concatenate((dw_acc, dcs_acc), axis=0)
+    if carry:
+      carry_scr[...] = nxt
+    elif shifted:
+      bnd_ref[...] = nxt[0]
+  return kernel
+
+
+def _ctx_assoc_forward_call(m, ctx, w, cg, cs, sh, opts):
+  b, t, vdim, kdim = m.shape
+  np_ = ctx.shape[2]
+  tile = min(opts['tile'], t)
+  ch = min(opts['chunk'], tile)
+  in_specs = (
+      [_token_spec((vdim, kdim), tile), _token_spec((np_, kdim), tile), _whole((np_, np_)), _spec((np_,), tile), _whole((ch, np_))]
+      + _shift_specs(m, sh, tile)
+  )
+  inputs = (m, ctx, w, cg, cs) + (() if sh is None else (sh, m))
+  out_specs = _token_spec((np_, kdim), tile)
+  out_shape = jax.ShapeDtypeStruct((b, t, np_, kdim), m.dtype)
+  scratch_shapes = [pltpu.VMEM((tile, np_), F32)]
+  return pl.pallas_call(
+      _ctx_assoc_kernel(opts['read_epsilon'], opts['key_scale'], 1.0 / float(kdim), ch,
+                        sh is not None, opts.get('m_norm')),
+      grid=(b, t // tile),
+      in_specs=in_specs,
+      out_specs=out_specs,
+      out_shape=out_shape,
+      scratch_shapes=scratch_shapes,
+      interpret=opts['interpret'],
+      compiler_params=_params(('parallel', 'parallel'), opts['vmem_mib']),
+      name='loom_ctx_assoc_read',
+  )(*inputs)
+
+
+def _ctx_assoc_backward_call(m, ctx, w, cg, cs, sh, do, opts):
+  b, t, vdim, kdim = m.shape
+  np_ = ctx.shape[2]
+  tile = min(opts['reverse_tile'], t)
+  ch = min(opts['chunk'], tile)
+  shifted = sh is not None
+  mode = opts.get('shift_carry')
+  carry = shifted and (mode is True or (mode == 'auto' and b >= 2))
+  in_specs = (
+      [_token_spec((vdim, kdim), tile), _token_spec((np_, kdim), tile), _whole((np_, np_)), _spec((np_,), tile), _whole((ch, np_))]
+      + _shift_specs(m, sh, tile)
+      + [_token_spec((np_, kdim), tile)]
+  )
+  inputs = (m, ctx, w, cg, cs) + (() if sh is None else (sh, m)) + (do,)
+  out_specs = [
+      _token_spec((vdim, kdim), tile),
+      _token_spec((np_, kdim), tile),
+      pl.BlockSpec((None, None, np_ + ch, np_), lambda bb, i: (bb, i, 0, 0)),
+      _spec((np_,), tile),
+  ]
+  out_shape = [
+      jax.ShapeDtypeStruct(m.shape, m.dtype),
+      jax.ShapeDtypeStruct(ctx.shape, ctx.dtype),
+      jax.ShapeDtypeStruct((b, t // tile, np_ + ch, np_), F32),
+      jax.ShapeDtypeStruct(cg.shape, cg.dtype),
+  ]
+  if shifted:
+    out_specs += [_spec(sh.shape[1:-1], tile)]
+    out_shape += [jax.ShapeDtypeStruct(sh.shape, sh.dtype)]
+    if not carry:
+      out_specs += [pl.BlockSpec((None, None, vdim, kdim), lambda bb, i: (bb, i, 0, 0))]
+      out_shape += [jax.ShapeDtypeStruct((b, t // tile, vdim, kdim), F32)]
+  cp = _cpad(vdim, False)
+  scratch_shapes = [pltpu.VMEM((tile, np_), F32), pltpu.VMEM((tile, np_), F32)]
+  if shifted:
+    scratch_shapes += [pltpu.VMEM((tile * cp, kdim), F32)]
+  if carry:
+    scratch_shapes += [pltpu.VMEM((1, vdim, kdim), F32)]
+    in_specs = [_reverse_tiles(s, t // tile) for s in in_specs]
+    out_specs = [_reverse_tiles(s, t // tile) for s in out_specs]
+  outs = pl.pallas_call(
+      _ctx_assoc_backward_kernel(opts['read_epsilon'], opts['key_scale'], 1.0 / float(kdim), ch,
+                                 shifted, opts.get('m_norm'), carry),
+      grid=(b, t // tile),
+      in_specs=in_specs,
+      out_specs=out_specs,
+      out_shape=tuple(out_shape),
+      scratch_shapes=scratch_shapes,
+      interpret=opts['interpret'],
+      compiler_params=_params(('parallel', 'arbitrary' if carry else 'parallel'), opts['vmem_mib']),
+      name='loom_ctx_assoc_read_backward',
+  )(*inputs)
+  dm, dctx, dwc, dcg = outs[:4]
+  tot = jnp.sum(dwc, axis=(0, 1))
+  dw = tot[:np_, :np_].astype(w.dtype)
+  dcs = tot[np_:, :].astype(cs.dtype)
+  dsh = None
+  if carry:
+    dsh = outs[4]
+  elif shifted:
+    dsh, bnd = outs[4], outs[5]
+    dm = _add_tile_boundary_gradients(dm, bnd, tile)
+  return dm, dctx, dw, dcg, dcs, dsh
+
+
+@partial(jax.custom_vjp, nondiff_argnums=(6,))
+def _ctx_assoc(m, ctx, w, cg, cs, sh, opts):
+  return _ctx_assoc_forward_call(m, ctx, w, cg, cs, sh, dict(opts))
+
+
+def _ctx_assoc_fwd(m, ctx, w, cg, cs, sh, opts):
+  return _ctx_assoc_forward_call(m, ctx, w, cg, cs, sh, dict(opts)), (m, ctx, w, cg, cs, sh)
+
+
+def _ctx_assoc_bwd(opts, res, do):
+  m, ctx, w, cg, cs, sh = res
+  return _ctx_assoc_backward_call(m, ctx, w, cg, cs, sh, do, dict(opts))
+
+
+_ctx_assoc.defvjp(_ctx_assoc_fwd, _ctx_assoc_bwd)
+
+
+def ctx_associative_read(m, context, w_cmix, cg_logits, c_scale, *, shift=None, m_norm=None,
+                         read_epsilon=1e-4, key_scale=0.1, forward_tile=128, reverse_tile=128,
+                         chunk=8, vmem_mib=None, shift_carry=False, interpret=False):
+  """Fused `MShift` + `m_norm` + two-hop `context -> row-read -> W_cmix -> gated col-read` in `[B, T, N, D]`."""
+  b, t, vdim, kdim = m.shape
+  n = context.shape[2]
+  assert context.shape == (b, t, n, kdim) and w_cmix.shape == (n, n) and cg_logits.shape == (b, t, n)
+  np_ = _pad_rows(n)
+  ctx_pad = jnp.pad(context, ((0, 0), (0, 0), (0, np_ - n), (0, 0))) if np_ > n else context
+  w_pad = jnp.pad(w_cmix.astype(F32), ((0, np_ - n), (0, np_ - n))) if np_ > n else w_cmix.astype(F32)
+  cg_pad = jnp.pad(_minor_t(cg_logits), ((0, 0), (0, np_ - n), (0, 0))) if np_ > n else _minor_t(cg_logits)
+  ch_eff = min(chunk, min(forward_tile, reverse_tile, t))
+  cs_pad = jnp.pad(c_scale.astype(F32), (0, np_ - n)) if np_ > n else c_scale.astype(F32)
+  cs_2d = jnp.broadcast_to(cs_pad[None, :], (ch_eff, np_))
+  opts = _freeze(dict(
+      heads=n, read_epsilon=float(read_epsilon), key_scale=float(key_scale),
+      tile=forward_tile, reverse_tile=reverse_tile, chunk=chunk,
+      vmem_mib=vmem_mib, interpret=interpret,
+      **({'shift_carry': shift_carry} if shift_carry and shift is not None else {}),
+      **({} if m_norm is None else {'m_norm': float(m_norm)}),
+  ))
+  args = (m, ctx_pad, w_pad, cg_pad, cs_2d) + ((_minor_t(shift),) if shift is not None else ())
+  batched = (True, True, False, True, False) + ((True,) if shift is not None else ())
+
+  def local(m_loc, c_loc, w_loc, cg_loc, cs_loc, *sh_loc):
+    return _ctx_assoc(m_loc, c_loc, w_loc, cg_loc, cs_loc, sh_loc[0] if sh_loc else None, opts)
+
+  out = _map_batch(local, args, batched, 1)
+  return out[:, :, :n, :] if np_ > n else out
+
+
 def _minor_t(x):
   """[B,T,...] -> [B,...,T]."""
   return jnp.moveaxis(x, 1, -1)
@@ -1700,6 +1994,8 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
       )
     if lc.loom_mha_head_gate:
       proj_paths += (("W_head_gate",),)
+    if getattr(lc, "loom_ctx_row_read_o", False):
+      proj_paths += (("W_cg",),)
     if getattr(lc, "loom_ctx_head_mix", "none") != "none":
       proj_paths += (("ctx_head_mix", "W_rg"), ("ctx_head_mix", "W_rg_bar"))
     if use_pre_dc:
@@ -1929,6 +2225,24 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
 
   attend_kwargs = {"dc_args": dc_args} if use_dc else {}
   context = mha.attend(q, k, v, segment_ids, window, seq_minor_default=False, **attend_kwargs)
+  if getattr(lc, "loom_ctx_row_read_o", False):
+    if fused:
+      w_cmix = jnp.eye(n, dtype=F32) + jnp.asarray(nn.meta.unbox(params["W_cmix_delta"]), F32)
+      cg_logits = raw[("W_cg",)] + jnp.asarray(nn.meta.unbox(params["b_rg_ctx"]), cfg.dtype)
+      o_m = o_m + ctx_associative_read(
+          M_in, context, w_cmix, cg_logits, c_vo.astype(F32) * ones_n,
+          shift=shift,
+          m_norm=float(cfg.normalization_layer_epsilon),
+          read_epsilon=read_eps,
+          key_scale=key_scale,
+          forward_tile=lc.loom_pallas_read_tile,
+          reverse_tile=128,
+          chunk=lc.loom_pallas_read_chunk,
+          vmem_mib=lc.loom_pallas_vmem_mib,
+          shift_carry="auto",
+      )
+    else:
+      o_m = o_m + mha.ctx_associative_o(M_in, x, context)
   gate_logits = raw[("W_head_gate",)] if fused and lc.loom_mha_head_gate else None
   mix_gates = (
       (raw[("ctx_head_mix", "W_rg")], raw[("ctx_head_mix", "W_rg_bar")])

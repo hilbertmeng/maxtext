@@ -90,6 +90,7 @@ class LoomConfig:
   loom_read_key_scale: float = 0.1
   loom_read_key_eps: float = 1e-4
   loom_row_read_probes: int = 0
+  loom_ctx_row_read_o: bool = False
   loom_write_eps: Optional[float] = None
   loom_ffn_m_write_content_norm: bool = False
   loom_embed_write_divisor: Optional[float] = None
@@ -152,7 +153,9 @@ class LoomConfig:
       raise ValueError("Serial or content-normalized FFN_m requires the Llama LoomFormer backbone")
     if not isinstance(self.loom_row_read_probes, int) or isinstance(self.loom_row_read_probes, bool) or self.loom_row_read_probes < 0:
       raise ValueError(f"loom_row_read_probes must be a non-negative int, got {self.loom_row_read_probes!r}")
-    if self.loom_row_read_probes > 0 and self.loom_backbone != "llama":
+    if not isinstance(self.loom_ctx_row_read_o, bool):
+      raise ValueError(f"loom_ctx_row_read_o must be bool, got {self.loom_ctx_row_read_o!r}")
+    if (self.loom_row_read_probes > 0 or self.loom_ctx_row_read_o) and self.loom_backbone != "llama":
       raise ValueError("Row-guided MRead requires the Llama LoomFormer backbone")
     if not isinstance(self.loom_mha_head_gate, bool):
       raise ValueError(f"loom_mha_head_gate must be bool, got {self.loom_mha_head_gate!r}")
@@ -907,7 +910,7 @@ class LoomMHA(nn.Module):
     self.c_vo = self.param("c_vo", nn.with_logical_partitioning(nn.initializers.ones, (None,)), (1,), cfg.weight_dtype)
 
     if lc.loom_dme_enabled:
-      e_cfg = dataclasses.replace(lc, loom_d_k=lc.loom_dme_slots, loom_row_read_probes=0)
+      e_cfg = dataclasses.replace(lc, loom_d_k=lc.loom_dme_slots, loom_row_read_probes=0, loom_ctx_row_read_o=False)
 
       def dme_vo_clone_init(_key, shape, dtype):
         source = nn.meta.unbox(parent.variables["params"]["dme_read_o"]["W_r2"]["kernel"])
@@ -924,6 +927,18 @@ class LoomMHA(nn.Module):
       self.W_row = dense_proj(
           (lc.loom_row_read_probes, d), loom_init, (up_lead, None, "kv"), cfg,
           in_features=d_r, use_bias=True, name="W_row",
+      )
+    if lc.loom_ctx_row_read_o:
+      zeros_init = nn.initializers.zeros
+      read_open = float(lc.loom_read_gate_init)
+      self.W_cg = dense_proj(n, zeros_init, ("embed", "q_heads"), cfg, name="W_cg")
+      self.b_rg_ctx = self.param(
+          "b_rg_ctx", nn.with_logical_partitioning(nn.initializers.constant(logit(read_open)), ("q_heads",)),
+          (n,), cfg.weight_dtype,
+      )
+      self.W_cmix_delta = self.param(
+          "W_cmix_delta", nn.with_logical_partitioning(zeros_init, ("q_heads", None)),
+          (n, n), cfg.weight_dtype,
       )
     self.W_q = dense_proj((n, r_dim), loom_init, ("embed", "q_heads", "kv"), cfg, name="W_q")
     self.W_k = dense_proj((n, r_dim), loom_init, ("embed", "kv_heads", "kv_head_dim"), cfg, name="W_k")
@@ -985,6 +1000,29 @@ class LoomMHA(nn.Module):
     """Shared unit-RMS row-read content probes `[B, T, R_c, d]` projected from `xr`."""
     read_eps = float(self.loom_cfg.loom_read_key_eps)
     return rms_norm_unit(self.W_row(xr), read_eps).astype(self.config.dtype)
+
+  def ctx_associative_o(self, M_tilde: Array, x: Array, context: Array, *, cg_raw=None) -> Array:
+    """Two-hop native U-space associative O-read: `context -> M_tilde row-read -> W_cmix -> M_tilde col-read`."""
+    cfg, lc = self.config, self.loom_cfg
+    n, d = cfg.num_query_heads, cfg.head_dim
+    read_eps = float(lc.loom_read_key_eps)
+    key_scale = float(lc.loom_read_key_scale)
+    prec = jax.lax.Precision(cfg.matmul_precision)
+
+    c_hat = rms_norm_unit(context, read_eps)                                  # btid
+    s_row = jnp.einsum(
+        "btid,btkd->btik", c_hat, M_tilde, precision=prec, preferred_element_type=jnp.float32
+    ) * (1.0 / float(d))
+    w_cmix = jnp.eye(n, dtype=cfg.dtype) + jnp.asarray(self.W_cmix_delta, cfg.dtype)
+    q_raw = jnp.einsum(
+        "ni,btik->btnk", w_cmix, s_row.astype(cfg.dtype), precision=prec, preferred_element_type=jnp.float32
+    )
+    cg_logits = (self.W_cg(x) if cg_raw is None else cg_raw) + jnp.asarray(self.b_rg_ctx, cfg.dtype)
+    g = (key_scale * self.c_vo[0].astype(jnp.float32)) * jax.nn.sigmoid(cg_logits.astype(jnp.float32))
+    q_dyn = (g[..., None] * rms_norm_unit(q_raw, read_eps).astype(jnp.float32)).astype(M_tilde.dtype)
+    return jnp.einsum(
+        "btnk,btkd->btnd", q_dyn, M_tilde, precision=prec, preferred_element_type=jnp.float32
+    ).astype(cfg.dtype)
 
   def compute_dc_args(self, x: Array, xr: Array, *, pre_dc_gates=None):
     lc = self.loom_cfg
@@ -1191,6 +1229,8 @@ class LoomMHA(nn.Module):
     dc_args = self.compute_dc_args(x, xr) if use_dc else None
     q_scaled = q / jnp.sqrt(jnp.asarray(d, cfg.dtype))
     context = self.attend(q_scaled, k, v, segment_ids, window, seq_minor_default=True, dc_args=dc_args)
+    if lc.loom_ctx_row_read_o:
+      o_m = o_m + self.ctx_associative_o(M_tilde, x, context)
     o_wo, o_write = resolve_attention_outputs(self, x, xr, context, o_m)
     dx = self.W_o(o_wo)                                                       # btnd,(nd)D->btD
 

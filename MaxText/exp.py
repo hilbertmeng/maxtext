@@ -23510,6 +23510,7 @@ class LoomArchitecture:
     loom_read_key_scale = 0.1
     loom_read_key_eps = 1e-4
     loom_row_read_probes = 0
+    loom_ctx_row_read_o = False
     loom_write_eps = None
     loom_ffn_m_write_content_norm = False
     loom_qk_scale_dim = 'head_dim'
@@ -24465,6 +24466,19 @@ class LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormRowReadR4(Loo
     loom_last_ffn_x_dim = 3874
     compare_runs = [
         'LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm',
+        'LoomFormerMediumRoPEOverwriteSerialFFNMLinear',
+    ]
+
+
+class LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormCtxRowReadO(LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm):
+    """Two-hop native U-space associative O-read (attention ctx -> M_tilde row-read -> W_cmix -> gated M_tilde col-read) on dual write RMSNorm."""
+    model_name = 'LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormCtxRowReadO'
+    loom_ctx_row_read_o = True
+    base_mlp_dim = 3233
+    loom_last_ffn_x_dim = 3892
+    compare_runs = [
+        'LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNorm',
+        'LoomFormerMediumRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormRowReadR4',
         'LoomFormerMediumRoPEOverwriteSerialFFNMLinear',
     ]
 

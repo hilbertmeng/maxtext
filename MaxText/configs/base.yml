@@ -829,6 +829,7 @@ loom_m_shift_init: 0.5
 loom_read_key_scale: 0.1
 loom_read_key_eps: 1.0e-4
 loom_row_read_probes: 0 # Shared content probes R_c for Row-Guided MRead (0 disables; >0 enables Kosko row->col slot routing)
+loom_ctx_row_read_o: False # Native U-space post-attention ctx row->col associative MRead_O (zero projection mismatch)
 loom_write_eps: null
 loom_ffn_m_write_content_norm: False # Parameter-free per-head RMSNorm on FFN_m content
 loom_embed_write_divisor: null

@@ -24752,6 +24752,18 @@ class LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWriteShar
     compare_runs = ['LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWrite']
 
 
+class undefinedSymPreDCG4(undefined):
+    """Symmetric pre-compose within four groups and post-compose context for W_O only."""
+    model_name = 'undefinedSymPreDCG4'
+    loom_attention = 'pre_dc_flash'
+    loom_dc_num_groups = 4
+    loom_pre_dc_diag_gate = True
+    loom_ctx_head_mix = 'wo_only'
+    base_mlp_dim = 5174
+    loom_last_ffn_x_dim = 6202
+    compare_runs = ['undefined']
+
+
 class LoomFormerXLSiTU(LoomFormerXL):
     """LoomFormer-XL with SiTU bounded gated FFN (beta1=4.0, beta2=7.0; 1,432,396,996 params)."""
     model_name = 'LoomFormerXLSiTU'

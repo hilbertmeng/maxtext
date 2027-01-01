@@ -1485,7 +1485,7 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
         ("read_q", "W_rg"), ("read_k", "W_rg"), ("read_v", "W_rg"), ("read_o", "W_rg"),
         ("read_q", "W_rg_bar"), ("read_k", "W_rg_bar"), ("read_v", "W_rg_bar"), ("read_o", "W_rg_bar"),
         ("m_shift", "W_sg"),
-    ) + ((("W_w1",), ("m_write", "W_wg")) if mha.write_M else ()) + ((("dc_proj", "dd"),) if fuse_dc_dd else ())
+    ) + ((("W_w1",), ("m_write", "W_wg")) if mha.write_M and not getattr(lc, "loom_post_attn_write", False) else ()) + ((("dc_proj", "dd"),) if fuse_dc_dd else ())
     if fuse_ram_rom:
       proj_paths += (
           ("dme_read_q", "W_rg"), ("dme_read_k", "W_rg"), ("dme_read_v", "W_rg"), ("dme_read_o", "W_rg"),
@@ -1706,6 +1706,8 @@ def mha_forward(mha, x, positions, segment_ids, M_in, window, *,
 
   if not mha.write_M:
     return dx, M_pass, None
+  if getattr(lc, "loom_post_attn_write", False):
+    return dx, M_pass, o_write
   if fused:
     xw = nn.gelu(raw[("W_w1",)])
     km_raw = mha.m_write.W_w2(xw)

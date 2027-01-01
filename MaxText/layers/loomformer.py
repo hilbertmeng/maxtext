@@ -55,6 +55,8 @@ class LoomConfig:
   rope_overwrite: bool = False  # Replace trailing M-read Q/K coordinates instead of appending RoPE.
   loom_ctx_head_mix: str = "none"  # 'none' | 'wo_only' | 'both'
   loom_serial_ffn_m: bool = False
+  loom_post_attn_write: bool = False
+  loom_ffn_m_write_content_norm: bool = False
   loom_ffn_m_type: str = "swiglu"
   loom_mha_head_gate: bool = False
   loom_dme_enabled: bool = False
@@ -146,7 +148,7 @@ class LoomConfig:
       raise ValueError(f"Unknown memory FFN type: {self.loom_ffn_m_type}")
     if self.loom_ffn_m_type != "swiglu" and not self.loom_serial_ffn_m:
       raise ValueError("Alternative memory FFNs require serial FFN_m")
-    if self.loom_serial_ffn_m and self.loom_backbone != "llama":
+    if (self.loom_serial_ffn_m or self.loom_post_attn_write or self.loom_ffn_m_write_content_norm) and self.loom_backbone != "llama":
       raise ValueError("Serial FFN_m requires the Llama LoomFormer backbone")
     if not isinstance(self.loom_mha_head_gate, bool):
       raise ValueError(f"loom_mha_head_gate must be bool, got {self.loom_mha_head_gate!r}")
@@ -960,6 +962,20 @@ class LoomMHA(nn.Module):
       self.W_w1 = dense_proj(d_r, loom_init, ("embed", None), cfg, name="W_w1")
       self.m_write = MWrite(config=cfg, loom_cfg=lc, up_lead_axis=up_lead, name="m_write")
 
+  def post_attn_write_factors(self, o_write: Array, h_post: Array):
+    cfg, lc = self.config, self.loom_cfg
+    if lc.loom_pallas and is_tpu_target(cfg, self.mesh) and not self.is_initializing():
+      params = self.variables["params"]
+      raw = loom_pallas._fused_x_projections(
+          h_post, params, (("W_w1",), ("m_write", "W_wg")), cfg.dtype, cfg.matmul_precision
+      )
+      xw = nn.gelu(raw[("W_w1",)])
+      km_raw = self.m_write.W_w2(xw)
+      wg_logits = raw[("m_write", "W_wg")] + jnp.asarray(nn.meta.unbox(params["m_write"]["b_wg"]), cfg.dtype)
+      return o_write, wg_logits, km_raw
+    xw = nn.gelu(self.W_w1(h_post))
+    return self.m_write.factors(o_write, h_post, xw)
+
   def compute_dc_args(self, x: Array, xr: Array, *, pre_dc_gates=None):
     lc = self.loom_cfg
     if lc.loom_attention in ("pre_dc_flash", "pre_dc_ref"):
@@ -1162,6 +1178,8 @@ class LoomMHA(nn.Module):
 
     if not self.write_M:
       return dx, M_in, None
+    if lc.loom_post_attn_write:
+      return dx, M_in, o_write
     xw = nn.gelu(self.W_w1(x))                                                # btD,Dm->btm
     return dx, M_in, self.m_write.factors(o_write, x, xw)
 
@@ -1252,6 +1270,8 @@ class LoomDecoderLayer(nn.Module):
 
     # 2. Dual-branch FFN (`ffn_x` -> vector stream `x`; `ffn_m` -> matrix stream `M`, Paper Eq. 9)
     h2 = nn.with_logical_constraint(self.ln_2(x_mid), ("activation_batch", "activation_norm_length", "activation_embed"))
+    if write_here and lc.loom_post_attn_write:
+      attn_write = self.loom_mha.post_attn_write_factors(attn_write, h2)
     df_x = self.ffn_x(h2, deterministic=deterministic)                        # btD->btD
     df_x = nn.with_logical_constraint(df_x, ("activation_batch", "activation_norm_length", "activation_embed"))
 
@@ -1273,13 +1293,15 @@ class LoomDecoderLayer(nn.Module):
       if lc.loom_pallas and is_tpu_target(cfg, self.mesh):
         M = loom_pallas.write(
             M, [attn_write, self.ffn_m_write.factors(o_ffn, hm, xw_f)],
-            epsilon=write_eps, content_divisors=(None, 1.0),
+            epsilon=write_eps, content_divisors=(None, None if lc.loom_ffn_m_write_content_norm else 1.0),
             forward_tile=128, reverse_tile=128, vmem_mib=lc.loom_pallas_vmem_mib,
         )
       else:
         o_attn, wg_a_logits, km_a_raw = attn_write
         km_a = rms_norm_unit(km_a_raw, write_eps) * jax.nn.sigmoid(wg_a_logits)[..., None]  # btnk,btn1->btnk
         dM_attn = jnp.einsum("btnk,btnd->btkd", km_a, rms_norm_unit(o_attn, write_eps))     # btnk,btnd->btkd
+        if lc.loom_ffn_m_write_content_norm:
+          o_ffn = rms_norm_unit(o_ffn, write_eps)
         dM_ffn = self.ffn_m_write(o_ffn, hm, xw_f)                                          # btnk,btnd->btkd
         M = (M + dM_attn + dM_ffn).astype(cfg.dtype)
 

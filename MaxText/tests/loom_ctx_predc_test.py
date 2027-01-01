@@ -214,6 +214,28 @@ class LoomCtxPreDCTest(unittest.TestCase):
             else:
               self.assertAlmostEqual(wd_val, cfg.adam_weight_decay, places=6, msg=f"{exp} {path}")
 
+  def test_xl(self):
+    for exp in ["LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWrite"]:
+      with self.subTest(exp=exp):
+        self._check_serial(exp)
+
+  def _check_serial(self, exp):
+    with tempfile.TemporaryDirectory() as tmp:
+      (Path(tmp) / "loom_merge_test").mkdir()
+      cfg = _init_cfg(tmp, [f'exp_name={exp}', 'per_device_batch_size=1', 'max_target_length=128'])
+      self.assertEqual(cfg.loom_ffn_m_write_content_norm, exp.endswith('WriteNorm') or 'EmbedAndFFNMNorm' in exp)
+      self.assertEqual(cfg.loom_embed_write_divisor, None)
+      self.assertEqual(cfg.loom_post_attn_write, True)
+      self.assertEqual(cfg.rope_overwrite, 'RoPEOverwrite' in exp)
+      self.assertTrue((cfg.loom_serial_ffn_m == ('Serial' in exp)) and cfg.loom_pallas and cfg.loom_splash)
+      model, mesh = _make_model_and_mesh(cfg)
+      tok = jnp.ones((1, 128), jnp.int32)
+      with mesh, nn_partitioning.axis_rules(cfg.logical_axis_rules):
+        tree = jax.eval_shape(lambda key: model.init({'params': key}, tok, jnp.arange(128)[None],
+            tok, tok.astype(jnp.float32), tok, enable_dropout=False), jax.random.PRNGKey(0))
+      params = max_utils.unbox_logicallypartioned(tree['params'])
+      self.assertEqual(sum(np.prod(x.shape) for x in jax.tree.leaves(params)), 1432447156)
+
   def test_native_and_fused_full_model_gradients(self):
     original_read, original_write = lp.read, lp.write
     original_pre_dc = dcp.pre_dc_flash_attention
@@ -231,6 +253,7 @@ class LoomCtxPreDCTest(unittest.TestCase):
     with tempfile.TemporaryDirectory() as tmp:
       (Path(tmp) / "loom_merge_test").mkdir()
       for exp, extra in (
+          ("undefinedSymPreDCG4", ["base_emb_dim=640", "base_num_query_heads=20", "base_num_kv_heads=20"]),
           ("LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO", []),
           ("LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG4", ["loom_dc_num_groups=2"]),
           ("LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOSymPreDCG4", ["loom_dc_num_groups=2"]),
@@ -245,7 +268,9 @@ class LoomCtxPreDCTest(unittest.TestCase):
               "loom_last_ffn_x_dim=192", "max_target_length=128", "per_device_batch_size=1",
               "dtype=float32", "weight_dtype=float32", "remat_policy=none", "loom_splash=False",
               "matmul_precision=highest", "logits_fp32_output_bf16_backward=False",
-          ] + extra
+          ]
+          overrides = {item.split("=")[0] for item in extra}
+          common = [item for item in common if item.split("=")[0] not in overrides] + extra
           ref_extra = ["loom_pallas=False"] + (["loom_attention=pre_dc_ref"] if "PreDC" in exp else [])
           cfg_ref = _init_cfg(tmp, common + ref_extra)
           cfg_opt = _init_cfg(tmp, common + ["loom_pallas=True"])

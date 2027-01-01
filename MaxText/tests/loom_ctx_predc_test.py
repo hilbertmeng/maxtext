@@ -215,7 +215,7 @@ class LoomCtxPreDCTest(unittest.TestCase):
               self.assertAlmostEqual(wd_val, cfg.adam_weight_decay, places=6, msg=f"{exp} {path}")
 
   def test_xl(self):
-    for exp in ["LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWrite"]:
+    for exp in ["LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWriteSymPreDCG4"]:
       with self.subTest(exp=exp):
         self._check_serial(exp)
 
@@ -253,7 +253,7 @@ class LoomCtxPreDCTest(unittest.TestCase):
     with tempfile.TemporaryDirectory() as tmp:
       (Path(tmp) / "loom_merge_test").mkdir()
       for exp, extra in (
-          ("undefinedSymPreDCG4", ["base_emb_dim=640", "base_num_query_heads=20", "base_num_kv_heads=20"]),
+          ("LoomFormerXLRoPEOverwriteSerialFFNMLinearEmbedAndFFNMNormPostAttnWriteSymPreDCG4", ["base_emb_dim=640", "base_num_query_heads=20", "base_num_kv_heads=20"]),
           ("LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWO", []),
           ("LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOPreDCG4", ["loom_dc_num_groups=2"]),
           ("LoomFormerMediumRoPEOverwriteSerialFFNMLinearCtxHeadMixWOSymPreDCG4", ["loom_dc_num_groups=2"]),
